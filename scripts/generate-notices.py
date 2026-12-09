@@ -1,15 +1,32 @@
 #!/usr/bin/env python3
-"""Collect dependency metadata and upstream license text for the macOS bundle.
+"""Collect dependency metadata and upstream license text for the desktop bundle.
+
+Covers the target being built: FLINT_TARGET (a Rust target triple) or the host.
 
 Includes build dependencies too; this is an inventory, not a legal compatibility audit.
 """
 import json
+import os
 from pathlib import Path
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "src-tauri/resources/licenses"
 OVERRIDES = json.loads((ROOT / "licenses/overrides.json").read_text())
+# Per-platform npm builds ship without a license file; their parent package
+# (same version, same project) carries it.
+PLATFORM_PARENTS = {
+    "@esbuild/": "esbuild",
+    "@rollup/rollup-": "rollup",
+    "@tauri-apps/cli-": "@tauri-apps/cli",
+}
+
+
+def target():
+    if os.environ.get("FLINT_TARGET"):
+        return os.environ["FLINT_TARGET"]
+    info = subprocess.check_output(["rustc", "-vV"], text=True, cwd=ROOT)
+    return next(line.split(": ", 1)[1] for line in info.splitlines() if line.startswith("host: "))
 
 
 def license_files(directory):
@@ -27,6 +44,9 @@ def main():
         if extra and extra.is_file() and extra not in files:
             files.append(extra)
         override = OVERRIDES.get(f"{kind}:{name}@{version}", {})
+        if kind == "npm" and not override:
+            parent = next((p for prefix, p in PLATFORM_PARENTS.items() if name.startswith(prefix)), None)
+            override = {"parentPackage": parent} if parent else {}
         if not files and override.get("file"):
             files = [ROOT / override["file"]]
         if not files and override.get("parentPackage"):
@@ -43,7 +63,7 @@ def main():
         for p in files:
             texts.append(f"\n--- {p.name} ---\n" + p.read_text(errors="replace") + "\n")
     metadata = json.loads(subprocess.check_output([
-        "cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", "aarch64-apple-darwin",
+        "cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", target(),
         "--manifest-path", str(ROOT / "src-tauri/Cargo.toml")], cwd=ROOT))
     nodes = {node["id"] for node in metadata["resolve"]["nodes"]}
     own = set(metadata["workspace_members"])

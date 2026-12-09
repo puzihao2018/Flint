@@ -6,6 +6,14 @@ The `flint` command drives the same Flint you see in the app. Scripts and coding
 
 Exactly one process manages a data folder at a time: the Flint app, or `flint serve` on a machine without a desktop. `flint` talks to that process, so the app and the command line always show the same state.
 
+## Where `flint` is
+
+The app ships `flint` next to itself:
+
+- **macOS:** `/Applications/Flint.app/Contents/MacOS/flint`. To put it on your PATH, run `sudo ln -s /Applications/Flint.app/Contents/MacOS/flint /usr/local/bin/flint`.
+- **Windows:** `%LOCALAPPDATA%\Flint\flint.exe` (the install folder).
+- **Linux:** `/usr/bin/flint` with the .deb package. With the AppImage, build `flint` from source (`cargo install --path crates/flint-cli`).
+
 ## Commands
 
 | Command | What it does |

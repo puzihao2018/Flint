@@ -23,6 +23,15 @@ The initial packages use **ad-hoc signing and are not notarized with Apple Devel
 
 The app declares macOS 13 as its minimum version. Installation and parsing have been tested on an Apple Silicon development machine, not across all macOS versions, chips, or memory configurations.
 
+### Windows and Linux (preview)
+
+Starting with the next release, each GitHub release also carries Windows and Linux builds. They run custom services from a `launcher.yaml` like the Mac app does. The built-in MinerU recipe is still macOS-only.
+
+- **Windows 10/11 (x64):** `Flint-<version>-windows-x64-setup.exe` installs for the current user, without administrator rights. The installer is not code-signed yet, so SmartScreen may warn you; choose **More info → Run anyway**. WebView2 is installed if it is missing.
+- **Linux (x86-64):** `Flint-<version>-linux-amd64.AppImage` runs without installing (`chmod +x`, then open it). On Debian and Ubuntu, `Flint-<version>-linux-amd64.deb` installs it with a menu entry and puts `flint` on your PATH. The tray icon needs a desktop with tray support, such as KDE or GNOME with the AppIndicator extension. Without one, closing the window leaves Flint running, and opening Flint again brings it back.
+
+Both include the `flint` [command line](CLI.md).
+
 ### Running in the background
 
 Closing the main window hides the Dock icon and leaves Flint in the menu bar while services keep running. Click the menu bar icon for quick controls; reopening the main window restores the Dock icon. **Stop services and quit** stops services launched by Flint. Services do not start automatically the next time Flint opens.

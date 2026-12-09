@@ -8,8 +8,14 @@
   "cargo:dispatch2@0.3.1": {
     "file": "licenses/vendor/objc2-8852b424.txt"
   },
-  "cargo:objc2@0.6.5": {
-    "file": "licenses/vendor/objc2-d7d2fa23.txt"
+  "cargo:dlopen2@0.8.2": {
+    "file": "licenses/vendor/dlopen2.txt"
+  },
+  "cargo:dlopen2_derive@0.4.3": {
+    "file": "licenses/vendor/dlopen2.txt"
+  },
+  "cargo:libappindicator-sys@0.9.0": {
+    "file": "licenses/vendor/libappindicator-rs.txt"
   },
   "cargo:objc2-app-kit@0.3.2": {
     "file": "licenses/vendor/objc2-7b1abfd7.txt"
@@ -41,14 +47,29 @@
   "cargo:objc2-web-kit@0.3.2": {
     "file": "licenses/vendor/objc2-7b1abfd7.txt"
   },
+  "cargo:objc2@0.6.5": {
+    "file": "licenses/vendor/objc2-d7d2fa23.txt"
+  },
   "cargo:selectors@0.38.0": {
     "file": "licenses/vendor/MPL-2.0.txt"
   },
   "cargo:tauri-plugin@2.7.2": {
     "file": "licenses/vendor/tauri-plugin-2.7.2.txt"
   },
+  "cargo:webview2-com-macros@0.8.1": {
+    "file": "licenses/vendor/webview2-rs.txt"
+  },
+  "cargo:webview2-com-sys@0.39.1": {
+    "file": "licenses/vendor/webview2-rs.txt"
+  },
+  "cargo:webview2-com@0.39.1": {
+    "file": "licenses/vendor/webview2-rs.txt"
+  },
   "npm:@esbuild/darwin-arm64@0.25.12": {
     "parentPackage": "esbuild"
+  },
+  "npm:@napi-rs/lzma-linux-x64-gnu@1.5.1": {
+    "file": "licenses/vendor/napi-rs-lzma.txt"
   },
   "npm:@rollup/rollup-darwin-arm64@4.66.0": {
     "parentPackage": "rollup"

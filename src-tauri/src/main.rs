@@ -170,10 +170,35 @@ fn toggle_quick_controls(app: tauri::AppHandle) {
             let sf = w.scale_factor().unwrap_or(1.0);
             let p = rect.position.to_physical::<f64>(sf);
             let sz = rect.size.to_physical::<f64>(sf);
-            let _ = w.set_position(tauri::PhysicalPosition::new(
-                (p.x + sz.width - 390.0 * sf).max(0.0),
-                p.y + sz.height + 6.0,
-            ));
+            let height = w
+                .outer_size()
+                .map(|s| s.height as f64)
+                .unwrap_or(480.0 * sf);
+            // The macOS menu bar is at the top; the Windows taskbar and most
+            // Linux panels with a tray are at the bottom. Open towards the
+            // middle of the screen, inside the monitor.
+            let monitor = w
+                .current_monitor()
+                .ok()
+                .flatten()
+                .map(|m| (*m.position(), *m.size()));
+            let below = match monitor {
+                Some((mp, ms)) => p.y - (mp.y as f64) < ms.height as f64 / 2.0,
+                None => true,
+            };
+            let y = if below {
+                p.y + sz.height + 6.0
+            } else {
+                (p.y - height - 6.0).max(0.0)
+            };
+            let mut x = (p.x + sz.width - 390.0 * sf).max(0.0);
+            if let Some((mp, ms)) = monitor {
+                x = x.clamp(
+                    mp.x as f64,
+                    (mp.x as f64 + ms.width as f64 - 390.0 * sf).max(mp.x as f64),
+                );
+            }
+            let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
         }
         let _ = w.show();
         let _ = w.set_focus();
@@ -205,7 +230,11 @@ fn main() {
             let root = std::env::var_os("FLINT_DATA_DIR")
                 .map(PathBuf::from)
                 .unwrap_or(app.path().app_data_dir()?);
-            let uv = app.path().resource_dir()?.join("resources/uv");
+            let uv = app
+                .path()
+                .resource_dir()?
+                .join("resources")
+                .join(format!("uv{}", std::env::consts::EXE_SUFFIX));
             let store = PreferenceStore::new(root.clone()).map_err(std::io::Error::other)?;
             let initial = store.get();
             // One host per data folder. The single-instance plugin covers a
@@ -269,10 +298,14 @@ fn main() {
             let menu = Menu::with_items(app, &[&show, &quit])?;
             app.manage(NativeMenu { show, quit });
             TrayIconBuilder::with_id("flint")
-                .icon(tauri::image::Image::from_bytes(include_bytes!(
-                    "../icons/tray-flint.png"
-                ))?)
-                .icon_as_template(true)
+                // macOS tints the monochrome template to match the menu bar;
+                // other systems show the icon as is, so use the colour one.
+                .icon(if cfg!(target_os = "macos") {
+                    tauri::image::Image::from_bytes(include_bytes!("../icons/tray-flint.png"))?
+                } else {
+                    tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?
+                })
+                .icon_as_template(cfg!(target_os = "macos"))
                 .tooltip(preferences::text(&initial.locale, "Flint · 本地服务"))
                 .menu(&menu)
                 .show_menu_on_left_click(false)
