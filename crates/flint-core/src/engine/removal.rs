@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Clone, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RemovalOptions {
     pub environment: bool,
@@ -36,7 +36,7 @@ impl Engine {
         paths
     }
     fn shared_release(&self, c: &Config) -> bool {
-        self.inner.lock().unwrap().values().any(|e| {
+        self.state().values().any(|e| {
             e.view.config.id != c.id
                 && e.view.config.recipe == c.recipe
                 && e.view.config.version == c.version
@@ -78,7 +78,7 @@ impl Engine {
     /// Stops owned work first, then deletes only explicitly selected managed paths.
     pub fn remove_with_options(&self, id: &str, options: RemovalOptions) -> Result<()> {
         let c = {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.state();
             let e = inner.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
             if e.removing {
                 return Err(msg!("service_being_removed"));
@@ -97,7 +97,7 @@ impl Engine {
         };
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.state();
             let e = inner.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
             if !e.busy {
                 e.busy = true;
@@ -141,7 +141,7 @@ impl Engine {
             validate_path(&self.root, path)?;
         }
         {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.state();
             let e = inner
                 .get_mut(&c.id)
                 .ok_or_else(|| msg!("service_not_found"))?;
@@ -169,7 +169,7 @@ impl Engine {
             }
             .map_err(|e| Message::raw(format!("{}: {e}", path.display())))?;
         }
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.state();
         let removed = inner
             .remove(&c.id)
             .ok_or_else(|| msg!("service_not_found"))?;

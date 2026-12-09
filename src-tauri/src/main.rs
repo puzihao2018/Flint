@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use flint_core::{
-    engine::{Config, Engine, RemovalOptions, RemovalPreview, View},
+    api::Request,
+    engine::{Engine, View},
     message::Message,
     msg,
 };
@@ -99,48 +100,13 @@ async fn install_update(app: tauri::AppHandle) -> Result<(), Message> {
     updates::install(app).await
 }
 
+/// Every service operation goes through the core's one entry point, the same
+/// one the CLI and the local socket use. Runs off the main thread because
+/// some requests (removal, starting) block briefly.
 #[tauri::command]
-fn snapshot(engine: State<Engine>) -> serde_json::Value {
-    serde_json::json!({"services":engine.views(),"catalog":engine.catalog(),"dataRoot":engine.root(),"platform":std::env::consts::OS})
-}
-#[tauri::command]
-fn save_service(engine: State<Engine>, config: Config) -> Result<String, Message> {
-    engine.upsert(config)
-}
-#[tauri::command]
-fn add_release(engine: State<Engine>, recipe: String, version: String) -> Result<String, Message> {
-    engine.add_release(&recipe, &version)
-}
-#[tauri::command]
-fn service_action(engine: State<Engine>, id: String, action: String) -> Result<(), Message> {
-    match action.as_str() {
-        "install" => engine.install(&id),
-        "start" => engine.start(&id),
-        "stop" => engine.stop(&id),
-        "remove" => engine.remove(&id),
-        "acknowledge" => engine.acknowledge(&id),
-        _ => Err(msg!("desktop.action_unsupported")),
-    }
-}
-#[tauri::command]
-fn service_logs(engine: State<Engine>, id: String) -> Result<String, Message> {
-    engine.logs(&id)
-}
-#[tauri::command]
-async fn removal_preview(engine: State<'_, Engine>, id: String) -> Result<RemovalPreview, Message> {
+async fn core(engine: State<'_, Engine>, request: Request) -> Result<serde_json::Value, Message> {
     let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.removal_preview(&id))
-        .await
-        .map_err(Message::raw)?
-}
-#[tauri::command]
-async fn remove_service(
-    engine: State<'_, Engine>,
-    id: String,
-    options: RemovalOptions,
-) -> Result<(), Message> {
-    let engine = engine.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || engine.remove_with_options(&id, options))
+    tauri::async_runtime::spawn_blocking(move || engine.handle(request))
         .await
         .map_err(Message::raw)?
 }
@@ -186,11 +152,6 @@ fn quit_app(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn read_manifest(path: String) -> Result<Config, Message> {
-    flint_core::manifest::read(&path)
-}
-
-#[tauri::command]
 fn toggle_quick_controls(app: tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("tray") {
         if w.is_visible().unwrap_or(false) {
@@ -214,6 +175,17 @@ fn toggle_quick_controls(app: tauri::AppHandle) {
     }
 }
 
+/// Push every core change to the windows as a `core-event`, so they redraw
+/// when something happens instead of polling.
+fn forward_events(app: tauri::AppHandle, engine: &Engine) {
+    let events = engine.subscribe();
+    std::thread::spawn(move || {
+        for event in events {
+            let _ = app.emit("core-event", &event);
+        }
+    });
+}
+
 fn main() {
     let quitting = Arc::new(AtomicBool::new(false));
     let q = quitting.clone();
@@ -233,6 +205,7 @@ fn main() {
             let initial = store.get();
             app.manage(store);
             let engine = Engine::new(root, uv).map_err(std::io::Error::other)?;
+            forward_events(app.handle().clone(), &engine);
             app.manage(engine);
             let tray_window = tauri::WebviewWindowBuilder::new(
                 app,
@@ -311,19 +284,12 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            snapshot,
+            core,
             get_preferences,
             set_language,
-            save_service,
-            add_release,
-            service_action,
-            service_logs,
-            removal_preview,
-            remove_service,
             open_service,
             show_main,
             quit_app,
-            read_manifest,
             toggle_quick_controls,
             set_check_updates,
             update_status,

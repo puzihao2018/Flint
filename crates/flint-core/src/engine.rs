@@ -10,14 +10,16 @@ use std::{
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
+        Arc,
     },
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 mod commands;
+mod events;
 pub use commands::CommandSpec;
+pub use events::Event;
 mod ports;
 pub(crate) mod recipes;
 mod removal;
@@ -168,7 +170,7 @@ impl std::fmt::Display for Status {
         f.write_str(self.as_str())
     }
 }
-struct Entry {
+pub(crate) struct Entry {
     view: View,
     cancel: Arc<AtomicBool>,
     busy: bool,
@@ -178,7 +180,7 @@ struct Entry {
 pub struct Engine {
     root: PathBuf,
     uv: PathBuf,
-    inner: Arc<Mutex<BTreeMap<String, Entry>>>,
+    registry: Arc<events::Registry>,
     closing: Arc<AtomicBool>,
 }
 
@@ -194,7 +196,7 @@ impl Engine {
         let engine = Self {
             root,
             uv,
-            inner: Arc::new(Mutex::new(BTreeMap::new())),
+            registry: Arc::default(),
             closing: Arc::new(AtomicBool::new(false)),
         };
         for mut c in configs {
@@ -214,7 +216,7 @@ impl Engine {
                 view.status = Status::Interrupted;
                 view.error = Some(msg!("previous_run_interrupted"));
             }
-            engine.inner.lock().unwrap().insert(
+            engine.state().insert(
                 view.config.id.clone(),
                 Entry {
                     view,
@@ -234,17 +236,10 @@ impl Engine {
         recipes::find(recipes::mineru::ID).unwrap().catalog()
     }
     pub fn views(&self) -> Vec<View> {
-        self.inner
-            .lock()
-            .unwrap()
-            .values()
-            .map(|e| e.view.clone())
-            .collect()
+        self.state().values().map(|e| e.view.clone()).collect()
     }
     pub fn view(&self, id: &str) -> Result<View> {
-        self.inner
-            .lock()
-            .unwrap()
+        self.state()
             .get(id)
             .map(|e| e.view.clone())
             .ok_or_else(|| msg!("service_not_found"))
@@ -299,7 +294,7 @@ impl Engine {
         }
     }
     fn save(&self) -> Result<()> {
-        let guard = self.inner.lock().unwrap();
+        let guard = self.state();
         self.save_entries(&guard)
     }
     fn save_entries(&self, guard: &BTreeMap<String, Entry>) -> Result<()> {
@@ -323,7 +318,7 @@ impl Engine {
             c.recipe = "custom".into();
         }
         {
-            let mut inner = self.inner.lock().unwrap();
+            let mut inner = self.state();
             if c.id.is_empty() {
                 c.id = uuid::Uuid::new_v4().to_string();
                 c.recipe = "custom".into();
@@ -367,7 +362,7 @@ impl Engine {
         let mut c = recipes::find(recipe)
             .ok_or_else(|| msg!("recipe_unknown"))?
             .new_instance(version)?;
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.state();
         if let Some(e) = inner
             .values()
             .find(|e| e.view.config.recipe == recipe && e.view.config.version == version)
@@ -400,7 +395,7 @@ impl Engine {
         Ok(id)
     }
     pub fn remove(&self, id: &str) -> Result<()> {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.state();
         let e = inner.get(id).ok_or_else(|| msg!("service_not_found"))?;
         if e.busy || e.removing || e.view.status == "interrupted" {
             return Err(msg!("stop_or_resolve_first"));
@@ -428,7 +423,7 @@ impl Engine {
         Ok(())
     }
     fn update(&self, id: &str, f: impl FnOnce(&mut Entry)) {
-        if let Some(e) = self.inner.lock().unwrap().get_mut(id) {
+        if let Some(e) = self.state().get_mut(id) {
             f(e)
         }
     }
@@ -436,7 +431,7 @@ impl Engine {
         if self.closing.load(Ordering::SeqCst) {
             return Err(msg!("flint_quitting"));
         }
-        let mut guard = self.inner.lock().unwrap();
+        let mut guard = self.state();
         let e = guard.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
         if e.busy || e.removing || e.view.status == "interrupted" {
             return Err(msg!("service_busy"));
@@ -732,7 +727,7 @@ impl Engine {
         }
     }
     pub fn stop(&self, id: &str) -> Result<()> {
-        let mut inner = self.inner.lock().unwrap();
+        let mut inner = self.state();
         let e = inner.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
         if !e.busy {
             return Ok(());
@@ -744,11 +739,11 @@ impl Engine {
     }
     pub fn shutdown(&self) {
         self.closing.store(true, Ordering::SeqCst);
-        for e in self.inner.lock().unwrap().values() {
+        for e in self.state().values() {
             e.cancel.store(true, Ordering::SeqCst);
         }
         let deadline = Instant::now() + Duration::from_secs(15);
-        while Instant::now() < deadline && self.inner.lock().unwrap().values().any(|e| e.busy) {
+        while Instant::now() < deadline && self.state().values().any(|e| e.busy) {
             thread::sleep(Duration::from_millis(100));
         }
     }

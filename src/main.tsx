@@ -114,6 +114,14 @@ const formatBytes = (bytes: number) =>
       ? `${(bytes / 1024 ** 2).toFixed(1)} MiB`
       : `${Math.ceil(bytes / 1024)} KiB`;
 
+/** Every service operation goes through the core's single entry point. */
+const core = <T = unknown,>(method: string, params?: object) =>
+  invoke<T>("core", {
+    request: params === undefined ? { method } : { method, params },
+  });
+type CoreEvent =
+  | { event: "service_changed"; service: Service }
+  | { event: "service_removed"; id: string };
 type Snapshot = {
   services: Service[];
   dataRoot: string;
@@ -340,15 +348,46 @@ function App() {
 
   const refresh = async () => {
     try {
-      setData(await invoke<Snapshot>("snapshot"));
+      setData(await core<Snapshot>("snapshot"));
     } catch (e) {
       setError(shown(e));
     }
   };
   useEffect(() => {
-    void refresh();
-    const t = setInterval(refresh, 1200);
-    return () => clearInterval(t);
+    // Subscribe before the first snapshot so no change falls in between. The
+    // slow poll only covers events a sleeping webview might have missed.
+    let unlisten: (() => void) | undefined;
+    let alive = true;
+    void listen<CoreEvent>("core-event", ({ payload }) =>
+      setData((prev) => {
+        if (!prev) return prev;
+        if (payload.event === "service_removed")
+          return {
+            ...prev,
+            services: prev.services.filter((s) => s.config.id !== payload.id),
+          };
+        const next = payload.service;
+        const known = prev.services.some((s) => s.config.id === next.config.id);
+        const services = known
+          ? prev.services.map((s) =>
+              s.config.id === next.config.id ? next : s,
+            )
+          : [...prev.services, next].sort((a, b) =>
+              a.config.id.localeCompare(b.config.id),
+            );
+        return { ...prev, services };
+      }),
+    ).then((stop) => {
+      if (alive) unlisten = stop;
+      else stop();
+      void refresh();
+    });
+    const t = setInterval(refresh, 15000);
+    return () => {
+      alive = false;
+      unlisten?.();
+      clearInterval(t);
+    };
   }, []);
   useEffect(() => {
     if (tray && data)
@@ -364,7 +403,7 @@ function App() {
     if (tab !== "logs" || !current) return;
     let alive = true;
     const read = () =>
-      invoke<string>("service_logs", { id: current.config.id })
+      core<string>("logs", { id: current.config.id })
         .then((s) => {
           if (alive) setLogs(s);
         })
@@ -386,8 +425,7 @@ function App() {
   const action = async (s: Service, a: string) => {
     setPending(true);
     try {
-      await invoke("service_action", { id: s.config.id, action: a });
-      await refresh();
+      await core(a, { id: s.config.id });
     } catch (e) {
       setError(shown(e));
     } finally {
@@ -407,7 +445,7 @@ function App() {
     setPending(true);
     try {
       setRemovalPreview(
-        await invoke<RemovalPreview>("removal_preview", { id: config.id }),
+        await core<RemovalPreview>("removal_preview", { id: config.id }),
       );
     } catch (e) {
       setRemovalError(shown(e));
@@ -420,10 +458,7 @@ function App() {
     setPending(true);
     setRemovalError("");
     try {
-      await invoke("remove_service", {
-        id: removal.id,
-        options: removalOptions,
-      });
+      await core("remove", { id: removal.id, options: removalOptions });
       const deletedFiles = Object.values(removalOptions).some(Boolean);
       setRemoval(null);
       setSelected("");
@@ -464,7 +499,7 @@ function App() {
         ],
       });
       if (typeof path === "string") {
-        const config = await invoke<Config>("read_manifest", { path });
+        const config = await core<Config>("read_manifest", { path });
         setModal(config);
         setNotice("清单已读入，请检查命令后保存。尚未执行。");
       }
@@ -477,7 +512,7 @@ function App() {
     if (!modal) return;
     setPending(true);
     try {
-      const id = await invoke<string>("save_service", { config: modal });
+      const { id } = await core<{ id: string }>("save", { config: modal });
       setModal(null);
       setSelected(id);
       setPage("services");
@@ -793,10 +828,10 @@ function App() {
                     onClick={async () => {
                       setPending(true);
                       try {
-                        const id = await invoke<string>("add_release", {
-                          recipe: "mineru",
-                          version: releaseVersion,
-                        });
+                        const { id } = await core<{ id: string }>(
+                          "add_release",
+                          { recipe: "mineru", version: releaseVersion },
+                        );
                         await refresh();
                         setSelected(id);
                         setPage("services");

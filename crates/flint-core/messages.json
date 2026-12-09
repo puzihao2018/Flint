@@ -355,10 +355,6 @@
     "zh-CN": "删除路径的父目录是符号链接，请先检查存储位置",
     "en": "A parent of the removal path is a symbolic link; check the storage location first"
   },
-  "desktop.action_unsupported": {
-    "zh-CN": "不支持的操作",
-    "en": "Unsupported action"
-  },
   "desktop.service_not_ready": {
     "zh-CN": "服务尚未通过检查",
     "en": "The service has not passed its readiness check"
