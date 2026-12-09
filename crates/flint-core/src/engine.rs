@@ -23,9 +23,10 @@ mod removal;
 pub use ports::ensure_port_free;
 pub use removal::{RemovalOptions, RemovalPreview};
 
-pub type Result<T> = std::result::Result<T, String>;
-fn err(e: impl std::fmt::Display) -> String {
-    e.to_string()
+pub use crate::message::Message;
+pub type Result<T> = std::result::Result<T, Message>;
+fn err(e: impl std::fmt::Display) -> Message {
+    Message::raw(e)
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -73,7 +74,7 @@ fn release(version: &str) -> Result<Value> {
         .iter()
         .find(|r| r["version"] == version)
         .cloned()
-        .ok_or("该 Release 尚无经过适配的安装配方".into())
+        .ok_or_else(|| msg!("release_not_adapted"))
 }
 
 impl Config {
@@ -102,34 +103,34 @@ impl Config {
             release(&self.version)?;
         }
         if self.name.trim().is_empty() || self.name.len() > 120 {
-            return Err("请填写服务名称（最多 120 字符）".into());
+            return Err(msg!("name_required"));
         }
         if self.port < 1024 {
-            return Err("端口需要在 1024–65535 之间".into());
+            return Err(msg!("port_out_of_range"));
         }
         if !["http-api", "mcp-http"].contains(&self.protocol.as_str()) {
-            return Err("不支持的协议".into());
+            return Err(msg!("protocol_unsupported"));
         }
         if !self.health_path.is_empty()
             && (!self.health_path.starts_with('/')
                 || self.health_path.starts_with("//")
                 || self.health_path.contains(['\n', '\r', '\\', '#']))
         {
-            return Err("健康检查路径需要是 / 开头的本地路径".into());
+            return Err(msg!("health_path_invalid"));
         }
         if !["standard", "basic", "flash"].contains(&self.tier.as_str())
             || !["huggingface", "modelscope"].contains(&self.model_source.as_str())
         {
-            return Err("不支持的部署配置".into());
+            return Err(msg!("deployment_unsupported"));
         }
         if let Some(run) = &self.run {
             run.validate()?;
             if !self.command.is_empty() {
-                return Err("不能同时设置结构化 run 与 shell command".into());
+                return Err(msg!("run_and_command_conflict"));
             }
         }
         if self.install_steps.len() > 32 {
-            return Err("安装步骤不能超过 32 项".into());
+            return Err(msg!("too_many_install_steps"));
         }
         for step in &self.install_steps {
             step.validate()?;
@@ -138,7 +139,7 @@ impl Config {
             && ((self.run.is_none() && self.command.trim().is_empty())
                 || !Path::new(&self.cwd).is_dir())
         {
-            return Err("请填写启动命令并选择存在的工作目录".into());
+            return Err(msg!("command_and_cwd_required"));
         }
         Ok(())
     }
@@ -148,13 +149,55 @@ impl Config {
 #[serde(rename_all = "camelCase")]
 pub struct View {
     pub config: Config,
-    pub status: String,
-    pub stage: String,
-    pub error: Option<String>,
+    pub status: Status,
+    /// What a busy service is doing right now, e.g. installing step 2 of 3.
+    pub stage: Option<Message>,
+    pub error: Option<Message>,
     pub pid: Option<u32>,
     pub started_at: Option<u64>,
     pub endpoint: String,
     pub command_preview: String,
+}
+/// Lifecycle state of a service, serialized in lowercase ("running").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Stopped,
+    Installing,
+    Starting,
+    Running,
+    /// The process runs but its health checks keep failing.
+    Unhealthy,
+    Stopping,
+    Removing,
+    Error,
+    /// Flint did not exit cleanly while this service was active.
+    Interrupted,
+}
+impl Status {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Status::Stopped => "stopped",
+            Status::Installing => "installing",
+            Status::Starting => "starting",
+            Status::Running => "running",
+            Status::Unhealthy => "unhealthy",
+            Status::Stopping => "stopping",
+            Status::Removing => "removing",
+            Status::Error => "error",
+            Status::Interrupted => "interrupted",
+        }
+    }
+}
+impl PartialEq<&str> for Status {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+impl std::fmt::Display for Status {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 struct Entry {
     view: View,
@@ -175,7 +218,7 @@ impl Engine {
         fs::create_dir_all(&root).map_err(err)?;
         let configs: Vec<Config> = if root.join("services.json").exists() {
             serde_json::from_slice(&fs::read(root.join("services.json")).map_err(err)?)
-                .map_err(|e| format!("服务配置损坏，未覆盖原文件：{e}"))?
+                .map_err(|e| msg!("config_corrupt", error = e.to_string()))?
         } else {
             vec![Config::mineru()]
         };
@@ -191,7 +234,7 @@ impl Engine {
                 c.name = format!("MinerU {}", c.version);
             }
             if !c.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || c.id.is_empty() {
-                return Err("无效的服务 ID".into());
+                return Err(msg!("service_id_invalid"));
             }
             let mut view = engine.make_view(c);
             if engine
@@ -199,8 +242,8 @@ impl Engine {
                 .join("active.json")
                 .exists()
             {
-                view.status = "interrupted".into();
-                view.error=Some("上次 Launcher 未正常退出。请查看日志并确认旧进程已结束，再点击清除中断记录。不会根据旧 PID 自动终止进程。".into());
+                view.status = Status::Interrupted;
+                view.error = Some(msg!("previous_run_interrupted"));
             }
             engine.inner.lock().unwrap().insert(
                 view.config.id.clone(),
@@ -235,7 +278,7 @@ impl Engine {
             .unwrap()
             .get(id)
             .map(|e| e.view.clone())
-            .ok_or("找不到服务".into())
+            .ok_or_else(|| msg!("service_not_found"))
     }
     fn instance_dir(&self, id: &str) -> PathBuf {
         self.root.join("instances").join(id)
@@ -280,8 +323,8 @@ impl Engine {
         );
         View {
             config: c,
-            status: "stopped".into(),
-            stage: String::new(),
+            status: Status::Stopped,
+            stage: None,
             error: None,
             pid: None,
             started_at: None,
@@ -321,13 +364,13 @@ impl Engine {
                 c.installed = c.install_steps.is_empty();
                 c.models_ready = true;
             } else {
-                let old = inner.get(&c.id).ok_or("找不到服务")?;
+                let old = inner.get(&c.id).ok_or_else(|| msg!("service_not_found"))?;
                 if old.busy || old.removing || old.view.status == "interrupted" {
-                    return Err("请先停止服务，再修改配置".into());
+                    return Err(msg!("stop_before_edit"));
                 }
                 c.recipe = old.view.config.recipe.clone();
                 if c.version != old.view.config.version {
-                    return Err("请在应用市场选择另一个 Release；已有实例的版本不可覆盖".into());
+                    return Err(msg!("release_immutable"));
                 }
                 c.installed = old.view.config.installed;
                 if c.recipe != "mineru"
@@ -356,7 +399,7 @@ impl Engine {
     /// Select an adapted release without replacing another installed version.
     pub fn add_release(&self, recipe: &str, version: &str) -> Result<String> {
         if recipe != "mineru" {
-            return Err("未知的应用配方".into());
+            return Err(msg!("recipe_unknown"));
         }
         release(version)?;
         let mut inner = self.inner.lock().unwrap();
@@ -365,7 +408,7 @@ impl Engine {
             .find(|e| e.view.config.recipe == recipe && e.view.config.version == version)
         {
             if e.removing {
-                return Err("该服务正在删除".into());
+                return Err(msg!("service_being_removed"));
             }
             return Ok(e.view.config.id.clone());
         }
@@ -379,7 +422,7 @@ impl Engine {
                 !inner.values().any(|e| e.view.config.port == *port)
                     && ensure_port_free(*port).is_ok()
             })
-            .ok_or("没有可用端口")?;
+            .ok_or_else(|| msg!("no_free_port"))?;
         let id = c.id.clone();
         inner.insert(
             id.clone(),
@@ -396,9 +439,9 @@ impl Engine {
     }
     pub fn remove(&self, id: &str) -> Result<()> {
         let mut inner = self.inner.lock().unwrap();
-        let e = inner.get(id).ok_or("找不到服务")?;
+        let e = inner.get(id).ok_or_else(|| msg!("service_not_found"))?;
         if e.busy || e.removing || e.view.status == "interrupted" {
-            return Err("请先停止或处理上次中断".into());
+            return Err(msg!("stop_or_resolve_first"));
         }
         let removed = inner.remove(id).unwrap();
         // Persist while holding the registry lock. If saving fails, leave the
@@ -412,12 +455,12 @@ impl Engine {
     pub fn acknowledge(&self, id: &str) -> Result<()> {
         let v = self.view(id)?;
         if v.status != "interrupted" {
-            return Err("服务没有中断记录".into());
+            return Err(msg!("no_interruption_record"));
         }
         ensure_port_free(v.config.port)?;
         fs::remove_file(self.instance_dir(id).join("active.json")).map_err(err)?;
         self.update(id, |e| {
-            e.view.status = "stopped".into();
+            e.view.status = Status::Stopped;
             e.view.error = None;
         });
         Ok(())
@@ -427,20 +470,20 @@ impl Engine {
             f(e)
         }
     }
-    fn reserve(&self, id: &str, status: &str) -> Result<(Config, Arc<AtomicBool>)> {
+    fn reserve(&self, id: &str, status: Status) -> Result<(Config, Arc<AtomicBool>)> {
         if self.closing.load(Ordering::SeqCst) {
-            return Err("Launcher 正在退出".into());
+            return Err(msg!("flint_quitting"));
         }
         let mut guard = self.inner.lock().unwrap();
-        let e = guard.get_mut(id).ok_or("找不到服务")?;
+        let e = guard.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
         if e.busy || e.removing || e.view.status == "interrupted" {
-            return Err("服务正在执行操作或需要处理上次中断".into());
+            return Err(msg!("service_busy"));
         }
         e.busy = true;
         e.cancel = Arc::new(AtomicBool::new(false));
-        e.view.status = status.into();
+        e.view.status = status;
         e.view.error = None;
-        e.view.stage.clear();
+        e.view.stage = None;
         Ok((e.view.config.clone(), e.cancel.clone()))
     }
     fn finish(&self, id: &str, result: Result<()>, cancelled: bool) {
@@ -450,25 +493,25 @@ impl Engine {
             e.busy = false;
             e.view.pid = None;
             e.view.started_at = None;
-            e.view.stage.clear();
+            e.view.stage = None;
             match result {
                 Ok(()) => {
-                    e.view.status = "stopped".into();
+                    e.view.status = Status::Stopped;
                     e.view.error = None;
                 }
                 Err(ref s) if cancelled => {
-                    e.view.status = "stopped".into();
-                    e.view.error = Some(format!("操作已取消：{s}"));
+                    e.view.status = Status::Stopped;
+                    e.view.error = Some(msg!("operation_cancelled", error = s));
                 }
                 Err(s) => {
-                    e.view.status = "error".into();
+                    e.view.status = Status::Error;
                     e.view.error = Some(s);
                 }
             }
         });
         let _ = self.save();
     }
-    fn log(&self, id: &str, line: &str) {
+    fn log(&self, id: &str, line: impl std::fmt::Display) {
         let dir = self.instance_dir(id);
         let _ = fs::create_dir_all(&dir);
         if let Ok(mut f) = OpenOptions::new()
@@ -498,7 +541,7 @@ impl Engine {
     pub fn logs(&self, id: &str) -> Result<String> {
         let p = self.log_path(id)?;
         if !p.exists() {
-            return Ok("尚无日志。安装或启动后，输出会显示在这里。".into());
+            return Ok(String::new());
         }
         let mut f = File::open(p).map_err(err)?;
         let len = f.metadata().map_err(err)?.len();
@@ -543,7 +586,8 @@ impl Engine {
         cmd.stdin(Stdio::null())
             .stdout(f.try_clone().map_err(err)?)
             .stderr(f);
-        let mut child = ProcessTree::spawn(cmd).map_err(|e| format!("无法执行命令：{e}"))?;
+        let mut child =
+            ProcessTree::spawn(cmd).map_err(|e| msg!("cannot_execute", error = e.to_string()))?;
         self.update(&c.id, |e| e.view.pid = Some(child.id()));
         if let Err(e) = fs::write(
             self.instance_dir(&c.id).join("active.json"),
@@ -554,18 +598,24 @@ impl Engine {
         }
         Ok(child)
     }
-    fn step(&self, c: &Config, cancel: &AtomicBool, label: &str, cmd: &mut Command) -> Result<()> {
+    fn step(
+        &self,
+        c: &Config,
+        cancel: &AtomicBool,
+        label: Message,
+        cmd: &mut Command,
+    ) -> Result<()> {
         if cancel.load(Ordering::SeqCst) {
-            return Err("任务已取消".into());
+            return Err(msg!("task_cancelled"));
         }
-        self.update(&c.id, |e| e.view.stage = label.into());
-        self.log(&c.id, label);
+        self.log(&c.id, &label);
+        self.update(&c.id, |e| e.view.stage = Some(label.clone()));
         let mut child = self.spawn(c, cmd)?;
         let start = Instant::now();
         loop {
             if cancel.load(Ordering::SeqCst) || start.elapsed() > Duration::from_secs(7200) {
                 child.terminate(GRACE);
-                return Err("任务取消或达到两小时超时限制".into());
+                return Err(msg!("task_cancelled_or_timed_out"));
             }
             if let Some(exit) = match child.try_wait() {
                 Ok(value) => value,
@@ -578,7 +628,7 @@ impl Engine {
                 return if exit.success() {
                     Ok(())
                 } else {
-                    Err(format!("{label}失败（{exit}），请查看日志"))
+                    Err(msg!("step_failed", label = label, exit = exit))
                 };
             }
             thread::sleep(Duration::from_millis(200));
@@ -587,9 +637,9 @@ impl Engine {
     pub fn install(&self, id: &str) -> Result<()> {
         let config = self.view(id)?.config;
         if config.recipe != "mineru" && config.install_steps.is_empty() {
-            return Err("此服务没有声明安装步骤".into());
+            return Err(msg!("no_install_steps"));
         }
-        let (c, cancel) = self.reserve(id, "installing")?;
+        let (c, cancel) = self.reserve(id, Status::Installing)?;
         let engine = self.clone();
         thread::spawn(move || {
             let result = engine.install_inner(&c, &cancel);
@@ -608,26 +658,32 @@ impl Engine {
                 self.step(
                     c,
                     cancel,
-                    &format!("安装步骤 {}/{}", index + 1, c.install_steps.len()),
+                    msg!(
+                        "stage_install_step",
+                        step = index + 1,
+                        total = c.install_steps.len()
+                    ),
                     &mut self.structured_command(c, spec)?,
                 )?;
             }
             if cancel.load(Ordering::SeqCst) {
-                return Err("安装已取消".into());
+                return Err(msg!("install_cancelled"));
             }
             self.update(&c.id, |e| e.view.config.installed = true);
             if let Err(error) = self.save() {
                 self.update(&c.id, |e| e.view.config.installed = false);
                 return Err(error);
             }
-            self.log(&c.id, "安装完成。点击启动服务。");
+            self.log(&c.id, msg!("install_complete"));
             return Ok(());
         }
         if !self.uv.is_file() {
-            return Err("缺少随应用附带的 uv 运行时，请重新构建安装包".into());
+            return Err(msg!("uv_missing"));
         }
         let spec = release(&c.version)?;
-        let python = spec["python"].as_str().ok_or("Release 缺少 Python 版本")?;
+        let python = spec["python"]
+            .as_str()
+            .ok_or_else(|| msg!("release_missing_python"))?;
         let cfg_dir = self.instance_dir(&c.id).join("data/mineru");
         fs::create_dir_all(&cfg_dir).map_err(err)?;
         let models = self.model_dir(c);
@@ -640,7 +696,7 @@ impl Engine {
             self.step(
                 c,
                 cancel,
-                &format!("准备 Python {python} 独立环境"),
+                msg!("stage_prepare_python", version = python),
                 Command::new(&self.uv)
                     .args(["venv", "--python", python])
                     .arg(self.env_dir(c)),
@@ -649,9 +705,7 @@ impl Engine {
         // Dependency locks exist only for Apple Silicon so far; other targets
         // get theirs once they are validated.
         if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            return Err(
-                "此 alpha 的 MinerU 配方仅在 Apple Silicon 上准备；其他平台尚待验证".into(),
-            );
+            return Err(msg!("mineru_platform_unsupported"));
         }
         let lock = self.env_dir(c).parent().unwrap().join("requirements.lock");
         fs::write(
@@ -659,14 +713,14 @@ impl Engine {
             match c.version.as_str() {
                 "4.0.12" => include_str!("../../../registry/mineru-4.0.12-macos-arm64.lock"),
                 "4.1.2" => include_str!("../../../registry/mineru-macos-arm64.lock"),
-                _ => return Err("缺少该 Release 的依赖锁".into()),
+                _ => return Err(msg!("release_lock_missing")),
             },
         )
         .map_err(err)?;
         self.step(
             c,
             cancel,
-            &format!("安装 MinerU {} 与固定依赖", c.version),
+            msg!("stage_install_mineru", version = &c.version),
             Command::new(&self.uv)
                 .args(["pip", "sync", "--python"])
                 .arg(self.bin(c, "python"))
@@ -678,7 +732,7 @@ impl Engine {
             self.step(
                 c,
                 cancel,
-                "下载解析模型（首次需要较长时间）",
+                msg!("stage_download_models"),
                 Command::new(self.bin(c, "mineru-kit")).args([
                     "models",
                     "download",
@@ -691,27 +745,27 @@ impl Engine {
             self.step(
                 c,
                 cancel,
-                "校验模型完整性",
+                msg!("stage_verify_models"),
                 Command::new(self.bin(c, "mineru-kit"))
                     .args(["models", "verify", "--tier", &c.tier]),
             )?;
         }
         self.update(&c.id, |e| e.view.config.models_ready = true);
         self.save()?;
-        self.log(&c.id, "部署完成。点击启动以运行本地服务。");
+        self.log(&c.id, msg!("deploy_complete"));
         Ok(())
     }
     pub fn start(&self, id: &str) -> Result<()> {
         let v = self.view(id)?;
         if !v.config.installed {
-            return Err("请先安装服务".into());
+            return Err(msg!("install_first"));
         }
         if v.config.recipe == "mineru" && !v.config.models_ready {
-            return Err("请先完成模型准备；可点击继续部署".into());
+            return Err(msg!("models_not_ready"));
         }
         // Reserve first: a repeated start must not bind the port while the first
         // worker is performing its own preflight or starting the real server.
-        let (c, cancel) = self.reserve(id, "starting")?;
+        let (c, cancel) = self.reserve(id, Status::Starting)?;
         if let Err(error) = ensure_port_free(c.port) {
             self.finish(id, Err(error.clone()), false);
             return Err(error);
@@ -732,7 +786,7 @@ impl Engine {
             if let Err(error) = self.step(
                 c,
                 cancel,
-                "检查本地模型文件",
+                msg!("stage_check_models"),
                 Command::new(self.bin(c, "mineru-kit"))
                     .args(["models", "verify", "--tier", &c.tier]),
             ) {
@@ -741,7 +795,7 @@ impl Engine {
                 }
                 return Err(error);
             }
-            self.update(&c.id, |e| e.view.stage = "启动本地 API".into());
+            self.update(&c.id, |e| e.view.stage = Some(msg!("stage_start_api")));
         }
 
         let mut cmd = if c.recipe == "mineru" {
@@ -766,9 +820,12 @@ impl Engine {
             cmd
         };
         if cfg!(target_os = "macos") && c.recipe == "mineru" {
-            self.log(&c.id, "模型权重串行加载：HF_DEACTIVATE_ASYNC_LOAD=1");
+            self.log(&c.id, msg!("serial_model_loading"));
         }
-        self.log(&c.id, &format!("启动 {}，端口 {}", c.name, c.port));
+        self.log(
+            &c.id,
+            msg!("starting_service", name = &c.name, port = c.port),
+        );
         let log_path = self.instance_dir(&c.id).join("service.log");
         let log_offset = fs::metadata(&log_path).map(|m| m.len()).unwrap_or(0);
         let mut child = self.spawn(c, &mut cmd)?;
@@ -779,7 +836,7 @@ impl Engine {
         loop {
             if cancel.load(Ordering::SeqCst) {
                 child.terminate(GRACE);
-                self.log(&c.id, "服务已停止，进程组已清理");
+                self.log(&c.id, msg!("service_stopped"));
                 return Ok(());
             }
             if let Some(exit) = match child.try_wait() {
@@ -796,7 +853,7 @@ impl Engine {
             }
             if !ready && beginning.elapsed() > Duration::from_secs(300) {
                 child.terminate(GRACE);
-                return Err("启动超过 300 秒，未通过服务检查。请查看日志。".into());
+                return Err(msg!("startup_timeout"));
             }
             if last_probe.elapsed() > Duration::from_secs(if ready { 5 } else { 1 }) {
                 last_probe = Instant::now();
@@ -805,14 +862,14 @@ impl Engine {
                     if !ready {
                         ready = true;
                         self.update(&c.id, |e| {
-                            e.view.status = "running".into();
+                            e.view.status = Status::Running;
                             e.view.started_at = Some(now());
-                            e.view.stage.clear();
+                            e.view.stage = None;
                         });
-                        self.log(&c.id, "服务检查通过");
+                        self.log(&c.id, msg!("check_passed"));
                     } else {
                         self.update(&c.id, |e| {
-                            e.view.status = "running".into();
+                            e.view.status = Status::Running;
                             e.view.error = None;
                         });
                     }
@@ -820,8 +877,8 @@ impl Engine {
                     misses += 1;
                     if misses >= 3 {
                         self.update(&c.id, |e| {
-                            e.view.status = "unhealthy".into();
-                            e.view.error = Some("进程仍在运行，但服务检查连续失败".into());
+                            e.view.status = Status::Unhealthy;
+                            e.view.error = Some(msg!("unhealthy"));
                         });
                     }
                 }
@@ -831,13 +888,13 @@ impl Engine {
     }
     pub fn stop(&self, id: &str) -> Result<()> {
         let mut inner = self.inner.lock().unwrap();
-        let e = inner.get_mut(id).ok_or("找不到服务")?;
+        let e = inner.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
         if !e.busy {
             return Ok(());
         }
         e.cancel.store(true, Ordering::SeqCst);
-        e.view.status = "stopping".into();
-        e.view.stage = "正在中断并清理进程".into();
+        e.view.status = Status::Stopping;
+        e.view.stage = Some(msg!("stage_stopping"));
         Ok(())
     }
     pub fn shutdown(&self) {
@@ -888,7 +945,7 @@ fn probe(c: &Config, already_ready: bool) -> Result<()> {
             loop {
                 let mut line = String::new();
                 if reader.read_line(&mut line).map_err(err)? == 0 {
-                    return Err("MCP 流结束但未返回 initialize 响应".into());
+                    return Err(msg!("mcp_stream_ended"));
                 }
                 if line.trim().is_empty() {
                     if !data.is_empty() {
@@ -938,7 +995,7 @@ fn probe(c: &Config, already_ready: bool) -> Result<()> {
                 .send();
         }
         if !valid || !initialized {
-            return Err("MCP 初始化失败（此版本探测支持 2025-03-26）".into());
+            return Err(msg!("mcp_initialize_failed"));
         }
         return Ok(());
     }
@@ -954,7 +1011,7 @@ fn probe(c: &Config, already_ready: bool) -> Result<()> {
         .send()
         .map_err(err)?;
     if !response.status().is_success() {
-        return Err("HTTP 检查失败".into());
+        return Err(msg!("http_check_failed"));
     }
     if c.recipe == "mineru" {
         let body: Value = response.json().map_err(err)?;
@@ -967,7 +1024,7 @@ fn probe(c: &Config, already_ready: bool) -> Result<()> {
             || body["version"] != c.version
             || !body["features"][feature].is_array()
         {
-            return Err(format!("响应不是预期的 MinerU {} API", c.version));
+            return Err(msg!("mineru_api_mismatch", version = &c.version));
         }
         let models: Value = http
             .get(format!("{base}/v1/models"))
@@ -980,7 +1037,7 @@ fn probe(c: &Config, already_ready: bool) -> Result<()> {
             .map(|a| a.iter().any(|m| m["id"] == format!("mineru-{}", c.version)))
             .unwrap_or(false)
         {
-            return Err("MinerU 版本与配方不符".into());
+            return Err(msg!("mineru_version_mismatch"));
         }
     }
     Ok(())

@@ -1,5 +1,6 @@
 import {
-  diagnostic,
+  describe,
+  type EngineMessage,
   resolveLocale,
   translate,
   type LanguagePreference,
@@ -58,7 +59,7 @@ type UpdateStatus = {
   releaseUrl?: string | null;
   downloaded: number;
   total?: number | null;
-  error?: string | null;
+  error?: EngineMessage | null;
   checkedAt?: number | null;
 };
 type CommandSpec = {
@@ -87,13 +88,19 @@ type Config = {
 type Service = {
   config: Config;
   status: string;
-  stage: string;
-  error: string | null;
+  stage: EngineMessage | null;
+  error: EngineMessage | null;
   pid: number | null;
   startedAt: number | null;
   endpoint: string;
   commandPreview: string;
 };
+/** An error to show: an engine message, or plain text such as a UI key. */
+type Shown = string | EngineMessage;
+const shown = (e: unknown): Shown =>
+  typeof e === "object" && e !== null && "code" in e
+    ? (e as EngineMessage)
+    : String(e);
 type RemovalOptions = { environment: boolean; models: boolean; data: boolean };
 type RemovalPreview = {
   managed: boolean;
@@ -169,7 +176,7 @@ function App() {
   const [languagePending, setLanguagePending] = useState(false);
   const t = (key: string, values?: Record<string, string | number>) =>
     translate(preferences.locale, key, values);
-  const d = (value: string) => diagnostic(preferences.locale, value);
+  const d = (value: unknown) => describe(preferences.locale, value);
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -180,7 +187,7 @@ function App() {
         });
         if (!disposed) setPreferences(result);
       } catch (error) {
-        if (!disposed) setError(String(error));
+        if (!disposed) setError(shown(error));
       }
     };
     void listen<Preferences>("preferences-changed", (event) => {
@@ -195,7 +202,7 @@ function App() {
       })
       .catch((error) => {
         if (!disposed) {
-          setError(String(error));
+          setError(shown(error));
           void sync();
         }
       });
@@ -220,7 +227,7 @@ function App() {
         }),
       );
     } catch (error) {
-      setError(String(error));
+      setError(shown(error));
     } finally {
       setLanguagePending(false);
     }
@@ -233,7 +240,7 @@ function App() {
     [tab, setTab] = useState("overview"),
     [logs, setLogs] = useState(""),
     [modal, setModal] = useState<Config | null>(null),
-    [error, setError] = useState(""),
+    [error, setError] = useState<Shown>(""),
     [notice, setNotice] = useState(""),
     [pending, setPending] = useState(false),
     [copied, setCopied] = useState("");
@@ -246,7 +253,7 @@ function App() {
     models: false,
     data: false,
   });
-  const [removalError, setRemovalError] = useState("");
+  const [removalError, setRemovalError] = useState<Shown>("");
   const removalBytes =
     removalPreview?.items.reduce(
       (sum, item) => sum + (removalOptions[item.key] ? item.bytes : 0),
@@ -277,7 +284,7 @@ function App() {
     try {
       setUpdate(await invoke<UpdateStatus>("check_for_updates"));
     } catch (e) {
-      setError(String(e));
+      setError(shown(e));
     }
   };
   const installUpdate = async () => {
@@ -291,7 +298,7 @@ function App() {
     try {
       await invoke("install_update");
     } catch (e) {
-      setError(String(e));
+      setError(shown(e));
     }
   };
   const toggleUpdateChecks = async (enabled: boolean) => {
@@ -301,7 +308,7 @@ function App() {
       );
       if (enabled) void checkForUpdates();
     } catch (e) {
-      setError(String(e));
+      setError(shown(e));
     }
   };
   const updateProgress = () =>
@@ -335,7 +342,7 @@ function App() {
     try {
       setData(await invoke<Snapshot>("snapshot"));
     } catch (e) {
-      setError(String(e));
+      setError(shown(e));
     }
   };
   useEffect(() => {
@@ -362,7 +369,7 @@ function App() {
           if (alive) setLogs(s);
         })
         .catch((e) => {
-          if (alive) setLogs(String(e));
+          if (alive) setLogs(d(e));
         });
     void read();
     const t = setInterval(read, 1200);
@@ -382,7 +389,7 @@ function App() {
       await invoke("service_action", { id: s.config.id, action: a });
       await refresh();
     } catch (e) {
-      setError(String(e));
+      setError(shown(e));
     } finally {
       setPending(false);
     }
@@ -403,7 +410,7 @@ function App() {
         await invoke<RemovalPreview>("removal_preview", { id: config.id }),
       );
     } catch (e) {
-      setRemovalError(String(e));
+      setRemovalError(shown(e));
     } finally {
       setPending(false);
     }
@@ -427,7 +434,7 @@ function App() {
         deletedFiles ? "服务及所选文件已删除" : "服务登记已删除，文件已保留",
       );
     } catch (e) {
-      setRemovalError(String(e));
+      setRemovalError(shown(e));
     } finally {
       setPending(false);
     }
@@ -445,7 +452,7 @@ function App() {
     try {
       await invoke("open_service", { id: s.config.id, target });
     } catch (e) {
-      setError(String(e));
+      setError(shown(e));
     }
   };
   const importManifest = async () => {
@@ -462,7 +469,7 @@ function App() {
         setNotice("清单已读入，请检查命令后保存。尚未执行。");
       }
     } catch (e) {
-      setError(String(e));
+      setError(shown(e));
     }
   };
   const save = async (e: React.FormEvent) => {
@@ -477,7 +484,7 @@ function App() {
       await refresh();
       setNotice("配置已保存");
     } catch (e) {
-      setError(String(e));
+      setError(shown(e));
     } finally {
       setPending(false);
     }
@@ -794,7 +801,7 @@ function App() {
                         setSelected(id);
                         setPage("services");
                       } catch (e) {
-                        setError(String(e));
+                        setError(shown(e));
                       } finally {
                         setPending(false);
                       }
@@ -883,7 +890,7 @@ function App() {
                     className="button quiet small"
                     onClick={() =>
                       invoke("open_release_notes").catch((e) =>
-                        setError(String(e)),
+                        setError(shown(e)),
                       )
                     }
                   >
@@ -1024,9 +1031,7 @@ function App() {
                   </button>
                 </div>
                 <pre>
-                  {logs === "尚无日志。安装或启动后，输出会显示在这里。"
-                    ? t(logs)
-                    : logs}
+                  {logs || t("尚无日志。安装或启动后，输出会显示在这里。")}
                 </pre>
               </div>
             ) : (

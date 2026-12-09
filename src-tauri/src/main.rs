@@ -1,5 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use flint_core::engine::{Config, Engine, RemovalOptions, RemovalPreview, View};
+use flint_core::{
+    engine::{Config, Engine, RemovalOptions, RemovalPreview, View},
+    message::Message,
+    msg,
+};
 mod preferences;
 mod updates;
 use preferences::{Language, PreferenceStore, Preferences};
@@ -21,33 +25,32 @@ struct NativeMenu {
     show: MenuItem<tauri::Wry>,
     quit: MenuItem<tauri::Wry>,
 }
-fn update_language(app: &tauri::AppHandle, prefs: &Preferences) -> Result<(), String> {
+fn update_language(app: &tauri::AppHandle, prefs: &Preferences) -> Result<(), Message> {
     let menu = app.state::<NativeMenu>();
     menu.show
         .set_text(preferences::text(&prefs.locale, "打开 Flint"))
-        .map_err(|e| e.to_string())?;
+        .map_err(Message::raw)?;
     menu.quit
         .set_text(preferences::text(&prefs.locale, "停止服务并退出"))
-        .map_err(|e| e.to_string())?;
+        .map_err(Message::raw)?;
     if let Some(tray) = app.tray_by_id("flint") {
         tray.set_tooltip(Some(preferences::text(&prefs.locale, "Flint · 本地服务")))
-            .map_err(|e| e.to_string())?;
+            .map_err(Message::raw)?;
     }
     if let Some(window) = app.get_webview_window("main") {
         window
             .set_title(&preferences::text(&prefs.locale, "Flint · 本地服务"))
-            .map_err(|e| e.to_string())?;
+            .map_err(Message::raw)?;
     }
-    app.emit("preferences-changed", prefs)
-        .map_err(|e| e.to_string())
+    app.emit("preferences-changed", prefs).map_err(Message::raw)
 }
 #[tauri::command]
 fn get_preferences(
     app: tauri::AppHandle,
     store: State<PreferenceStore>,
     system_locale: String,
-) -> Result<Preferences, String> {
-    let prefs = store.set(None, &system_locale)?;
+) -> Result<Preferences, Message> {
+    let prefs = store.set(None, &system_locale).map_err(Message::raw)?;
     update_language(&app, &prefs)?;
     Ok(prefs)
 }
@@ -57,8 +60,10 @@ fn set_language(
     store: State<PreferenceStore>,
     language: Language,
     system_locale: String,
-) -> Result<Preferences, String> {
-    let prefs = store.set(Some(language), &system_locale)?;
+) -> Result<Preferences, Message> {
+    let prefs = store
+        .set(Some(language), &system_locale)
+        .map_err(Message::raw)?;
     update_language(&app, &prefs)?;
     Ok(prefs)
 }
@@ -67,10 +72,10 @@ fn set_check_updates(
     app: tauri::AppHandle,
     store: State<PreferenceStore>,
     enabled: bool,
-) -> Result<Preferences, String> {
-    let prefs = store.set_check_updates(enabled)?;
+) -> Result<Preferences, Message> {
+    let prefs = store.set_check_updates(enabled).map_err(Message::raw)?;
     app.emit("preferences-changed", &prefs)
-        .map_err(|e| e.to_string())?;
+        .map_err(Message::raw)?;
     Ok(prefs)
 }
 #[tauri::command]
@@ -82,12 +87,15 @@ async fn check_for_updates(app: tauri::AppHandle) -> UpdateStatus {
     updates::check(app).await
 }
 #[tauri::command]
-fn open_release_notes(updates: State<Updates>) -> Result<(), String> {
-    let url = updates.status().release_url.ok_or("没有可显示的发布说明")?;
-    open::that(url).map_err(|e| e.to_string())
+fn open_release_notes(updates: State<Updates>) -> Result<(), Message> {
+    let url = updates
+        .status()
+        .release_url
+        .ok_or_else(|| msg!("update.no_release_notes"))?;
+    open::that(url).map_err(Message::raw)
 }
 #[tauri::command]
-async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+async fn install_update(app: tauri::AppHandle) -> Result<(), Message> {
     updates::install(app).await
 }
 
@@ -96,63 +104,64 @@ fn snapshot(engine: State<Engine>) -> serde_json::Value {
     serde_json::json!({"services":engine.views(),"catalog":engine.catalog(),"dataRoot":engine.root(),"platform":std::env::consts::OS})
 }
 #[tauri::command]
-fn save_service(engine: State<Engine>, config: Config) -> Result<String, String> {
+fn save_service(engine: State<Engine>, config: Config) -> Result<String, Message> {
     engine.upsert(config)
 }
 #[tauri::command]
-fn add_release(engine: State<Engine>, recipe: String, version: String) -> Result<String, String> {
+fn add_release(engine: State<Engine>, recipe: String, version: String) -> Result<String, Message> {
     engine.add_release(&recipe, &version)
 }
 #[tauri::command]
-fn service_action(engine: State<Engine>, id: String, action: String) -> Result<(), String> {
+fn service_action(engine: State<Engine>, id: String, action: String) -> Result<(), Message> {
     match action.as_str() {
         "install" => engine.install(&id),
         "start" => engine.start(&id),
         "stop" => engine.stop(&id),
         "remove" => engine.remove(&id),
         "acknowledge" => engine.acknowledge(&id),
-        _ => Err("不支持的操作".into()),
+        _ => Err(msg!("desktop.action_unsupported")),
     }
 }
 #[tauri::command]
-fn service_logs(engine: State<Engine>, id: String) -> Result<String, String> {
+fn service_logs(engine: State<Engine>, id: String) -> Result<String, Message> {
     engine.logs(&id)
 }
 #[tauri::command]
-async fn removal_preview(engine: State<'_, Engine>, id: String) -> Result<RemovalPreview, String> {
+async fn removal_preview(engine: State<'_, Engine>, id: String) -> Result<RemovalPreview, Message> {
     let engine = engine.inner().clone();
     tauri::async_runtime::spawn_blocking(move || engine.removal_preview(&id))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(Message::raw)?
 }
 #[tauri::command]
 async fn remove_service(
     engine: State<'_, Engine>,
     id: String,
     options: RemovalOptions,
-) -> Result<(), String> {
+) -> Result<(), Message> {
     let engine = engine.inner().clone();
     tauri::async_runtime::spawn_blocking(move || engine.remove_with_options(&id, options))
         .await
-        .map_err(|e| e.to_string())?
+        .map_err(Message::raw)?
 }
 #[tauri::command]
-fn open_service(engine: State<Engine>, id: String, target: String) -> Result<(), String> {
+fn open_service(engine: State<Engine>, id: String, target: String) -> Result<(), Message> {
     let v: View = engine.view(&id)?;
     match target.as_str() {
         "endpoint" => {
             if v.status != "running" {
-                return Err("服务尚未通过检查".into());
+                return Err(msg!("desktop.service_not_ready"));
             }
-            open::that(&v.endpoint).map_err(|e| e.to_string())
+            open::that(&v.endpoint).map_err(Message::raw)
         }
-        "docs" => open::that(format!("http://127.0.0.1:{}/docs", v.config.port))
-            .map_err(|e| e.to_string()),
+        "docs" => {
+            open::that(format!("http://127.0.0.1:{}/docs", v.config.port)).map_err(Message::raw)
+        }
         "source" if v.config.recipe == "mineru" => {
-            open::that("https://github.com/opendatalab/MinerU").map_err(|e| e.to_string())
+            open::that("https://github.com/opendatalab/MinerU").map_err(Message::raw)
         }
-        "logs" => open::that(engine.log_path(&id)?).map_err(|e| e.to_string()),
-        _ => Err("不支持的链接".into()),
+        "logs" => open::that(engine.log_path(&id)?).map_err(Message::raw),
+        _ => Err(msg!("desktop.link_unsupported")),
     }
 }
 #[tauri::command]
@@ -177,7 +186,7 @@ fn quit_app(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn read_manifest(path: String) -> Result<Config, String> {
+fn read_manifest(path: String) -> Result<Config, Message> {
     flint_core::manifest::read(&path)
 }
 

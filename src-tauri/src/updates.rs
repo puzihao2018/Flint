@@ -8,7 +8,7 @@
 //! signature against the public key compiled into the app before anything is
 //! installed. Drafts are never offered, so a release reaches users only once
 //! it has been reviewed and published.
-use flint_core::engine::Engine;
+use flint_core::{engine::Engine, message::Message, msg};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::sync::{
@@ -52,7 +52,7 @@ pub struct UpdateStatus {
     pub release_url: Option<String>,
     pub downloaded: u64,
     pub total: Option<u64>,
-    pub error: Option<String>,
+    pub error: Option<Message>,
     /// Unix seconds of the last finished check.
     pub checked_at: Option<u64>,
 }
@@ -122,7 +122,7 @@ fn configured(app: &AppHandle) -> bool {
         .is_some_and(|k| !k.trim().is_empty())
 }
 
-fn fetch_releases() -> Result<Vec<GithubRelease>, String> {
+fn fetch_releases() -> Result<Vec<GithubRelease>, Message> {
     reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(20))
         .user_agent(concat!("Flint/", env!("CARGO_PKG_VERSION")))
@@ -136,7 +136,7 @@ fn fetch_releases() -> Result<Vec<GithubRelease>, String> {
         })
         .and_then(|r| r.error_for_status())
         .and_then(|r| r.json())
-        .map_err(|e| e.to_string())
+        .map_err(Message::raw)
 }
 
 impl Updates {
@@ -200,7 +200,7 @@ pub async fn check(app: AppHandle) -> UpdateStatus {
         }
         Err(error) => updates.publish(&app, |s| {
             s.state = UpdateState::Failed;
-            s.error = Some(format!("检查更新失败：{error}"));
+            s.error = Some(msg!("update.check_failed", error = error));
             s.checked_at = Some(now());
         }),
     }
@@ -209,33 +209,37 @@ pub async fn check(app: AppHandle) -> UpdateStatus {
     updates.status()
 }
 
-async fn find_update(app: &AppHandle) -> Result<Option<(Update, String)>, String> {
+async fn find_update(app: &AppHandle) -> Result<Option<(Update, String)>, Message> {
     let releases = tauri::async_runtime::spawn_blocking(fetch_releases)
         .await
-        .map_err(|e| e.to_string())??;
+        .map_err(Message::raw)??;
     let Some(candidate) = newest_release(&releases, INCLUDE_PRERELEASES) else {
         return Ok(None);
     };
     if candidate.version <= app.package_info().version {
         return Ok(None);
     }
-    let manifest = candidate.manifest.parse().map_err(|_| "无效的更新地址")?;
+    let manifest = candidate
+        .manifest
+        .parse()
+        .map_err(|_| msg!("update.invalid_address"))?;
     let update = app
         .updater_builder()
         .endpoints(vec![manifest])
         .and_then(|b| b.build())
-        .map_err(|e| e.to_string())?
+        .map_err(Message::raw)?
         .check()
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(Message::raw)?;
     match update {
         // The manifest is not signed, only the archive is. Binding the manifest to
         // the release tag it was published under stops a mismatched manifest from
         // passing an older signed archive off as a newer version.
         Some(update) if update.version.trim_start_matches('v') != candidate.version.to_string() => {
-            Err(format!(
-                "更新清单版本 {} 与发布版本 {} 不一致",
-                update.version, candidate.version
+            Err(msg!(
+                "update.version_mismatch",
+                manifest = &update.version,
+                release = candidate.version.to_string()
             ))
         }
         Some(update) => Ok(Some((update, candidate.page))),
@@ -245,13 +249,13 @@ async fn find_update(app: &AppHandle) -> Result<Option<(Update, String)>, String
 
 /// Downloads and verifies the update found by the last check, installs it,
 /// stops the managed services and relaunches Flint.
-pub async fn install(app: AppHandle) -> Result<(), String> {
+pub async fn install(app: AppHandle) -> Result<(), Message> {
     let updates = app.state::<Updates>();
     let Some(update) = updates.pending.lock().unwrap().clone() else {
-        return Err("没有可安装的更新，请先检查更新".into());
+        return Err(msg!("update.nothing_to_install"));
     };
     if updates.busy.swap(true, Ordering::SeqCst) {
-        return Err("更新正在进行中".into());
+        return Err(msg!("update.in_progress"));
     }
     let result = download_and_install(&app, update).await;
     if let Err(error) = &result {
@@ -264,7 +268,7 @@ pub async fn install(app: AppHandle) -> Result<(), String> {
     result
 }
 
-async fn download_and_install(app: &AppHandle, update: Update) -> Result<(), String> {
+async fn download_and_install(app: &AppHandle, update: Update) -> Result<(), Message> {
     let updates = app.state::<Updates>();
     updates.publish(app, |s| {
         s.state = UpdateState::Downloading;
@@ -293,7 +297,7 @@ async fn download_and_install(app: &AppHandle, update: Update) -> Result<(), Str
             || {},
         )
         .await
-        .map_err(|e| format!("下载更新失败：{e}"))?;
+        .map_err(|e| msg!("update.download_failed", error = e.to_string()))?;
     updates.publish(app, |s| s.state = UpdateState::Installing);
     let engine = app.state::<Engine>().inner().clone();
     // Windows installers terminate this process themselves, so services stop
@@ -305,14 +309,14 @@ async fn download_and_install(app: &AppHandle, update: Update) -> Result<(), Str
         move || engine.shutdown()
     })
     .await
-    .map_err(|e| e.to_string())?;
+    .map_err(Message::raw)?;
     tauri::async_runtime::spawn_blocking(move || update.install(bytes))
         .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| format!("安装更新失败：{e}"))?;
+        .map_err(Message::raw)?
+        .map_err(|e| msg!("update.install_failed", error = e.to_string()))?;
     tauri::async_runtime::spawn_blocking(move || engine.shutdown())
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(Message::raw)?;
     app.restart();
 }
 

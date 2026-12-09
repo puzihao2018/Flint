@@ -40,14 +40,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut previous = String::new();
     loop {
         let v = engine.view(&id)?;
-        let fingerprint = format!("{}:{}", v.status, v.stage);
+        let fingerprint = format!(
+            "{}:{}",
+            v.status,
+            v.stage.as_ref().map(|s| s.render("en")).unwrap_or_default()
+        );
         if previous != fingerprint {
             println!("{}", serde_json::to_string(&v)?);
             previous = fingerprint;
         }
         if v.status == "error" {
             engine.shutdown();
-            return Err(v.error.unwrap_or_default().into());
+            return Err(v.error.map(|e| e.render("en")).unwrap_or_default().into());
         }
         if mode == "install" && v.status == "stopped" {
             if v.config.models_ready {

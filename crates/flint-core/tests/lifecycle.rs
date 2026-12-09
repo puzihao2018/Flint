@@ -64,7 +64,7 @@ fn http_lifecycle_config_and_port_conflict() {
     let id = add(&e, root.path(), "http");
     let c = e.view(&id).unwrap().config;
     let listener = TcpListener::bind(("127.0.0.1", c.port)).unwrap();
-    assert!(e.start(&id).unwrap_err().contains("已被占用"));
+    assert!(e.start(&id).unwrap_err().code().starts_with("port_in_use"));
     drop(listener);
     e.start(&id).unwrap();
     for _ in 0..30 {
@@ -447,6 +447,8 @@ fn port_preflight_detects_ipv4_and_ipv6_loopback_and_wildcard_listeners() {
         };
         let port = listener.local_addr().unwrap().port();
         let error = ensure_port_free(port).unwrap_err();
+        assert_eq!(error.code(), "port_in_use_by");
+        let error = error.to_string();
         assert!(error.contains(&format!("端口 {port} 已被占用")), "{error}");
         assert!(
             error.contains(&format!("PID {}", std::process::id())),
@@ -471,6 +473,12 @@ fn startup_collision_is_clear_and_old_errors_do_not_taint_later_failures() {
     e.start(&id).unwrap();
     wait(&e, &id, "error");
     let message = e.view(&id).unwrap().error.unwrap();
+    assert_eq!(message.code(), "startup_failed");
+    assert!(
+        message.render("en").contains("is already in use"),
+        "{message}"
+    );
+    let message = message.to_string();
     assert!(message.contains("已被占用"), "{message}");
     assert!(message.contains("修改此服务的端口"), "{message}");
     let mut config = e.view(&id).unwrap().config;
@@ -479,6 +487,8 @@ fn startup_collision_is_clear_and_old_errors_do_not_taint_later_failures() {
     e.start(&id).unwrap();
     wait(&e, &id, "error");
     let message = e.view(&id).unwrap().error.unwrap();
+    assert_eq!(message.code(), "exited_unexpectedly");
+    let message = message.to_string();
     assert!(message.contains("服务意外退出"), "{message}");
     assert!(!message.contains("已被占用"), "{message}");
 }
@@ -505,7 +515,7 @@ fn structured_manifest_install_run_persist_and_reconfigure() {
     assert!(!project.join("arguments.txt").exists());
     let id = e.upsert(c).unwrap();
     assert!(!project.join("arguments.txt").exists());
-    assert!(e.start(&id).unwrap_err().contains("安装"));
+    assert_eq!(e.start(&id).unwrap_err().code(), "install_first");
     e.install(&id).unwrap();
     wait(&e, &id, "stopped");
     assert!(e.view(&id).unwrap().config.installed);
@@ -550,6 +560,7 @@ fn structured_manifest_install_run_persist_and_reconfigure() {
         .unwrap()
         .error
         .unwrap()
+        .to_string()
         .contains("安装步骤"));
 }
 

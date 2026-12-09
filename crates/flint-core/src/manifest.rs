@@ -37,18 +37,19 @@ struct Service {
 }
 pub fn parse(text: &str, base: &Path) -> Result<Config> {
     if text.len() > 65536 {
-        return Err("清单不得超过 64 KB".into());
+        return Err(msg!("manifest_too_large"));
     }
     let value: serde_yaml::Value =
-        serde_yaml::from_str(text).map_err(|e| format!("清单格式不受支持：{e}"))?;
+        serde_yaml::from_str(text).map_err(|e| msg!("manifest_invalid", error = e.to_string()))?;
     match value.get("schemaVersion").and_then(|v| v.as_str()) {
         Some("0.2") => return parse_v2(text, base),
         Some("0.1") => (),
-        _ => return Err("不支持的 schemaVersion；请使用字符串 0.1 或 0.2".into()),
+        _ => return Err(msg!("schema_version_unsupported")),
     }
-    let m: Manifest = serde_yaml::from_str(text).map_err(|e| format!("清单格式不受支持：{e}"))?;
+    let m: Manifest =
+        serde_yaml::from_str(text).map_err(|e| msg!("manifest_invalid", error = e.to_string()))?;
     if m.schema_version != "0.1" || m.category != "service" || m.environment.mode != "existing" {
-        return Err("本版导入仅支持 schemaVersion 0.1、category service、environment.mode existing；受管安装目前使用内置 MinerU 配方。".into());
+        return Err(msg!("manifest_v01_scope"));
     }
     let mut c = Config::mineru();
     c.id.clear();
@@ -62,7 +63,7 @@ pub fn parse(text: &str, base: &Path) -> Result<Config> {
     c.cwd = base
         .join(m.service.cwd)
         .canonicalize()
-        .map_err(|e| format!("工作目录不存在：{e}"))?
+        .map_err(|e| msg!("cwd_missing", error = e.to_string()))?
         .display()
         .to_string();
     c.installed = true;
@@ -101,9 +102,10 @@ fn project_root() -> String {
     ".".into()
 }
 fn parse_v2(text: &str, base: &Path) -> Result<Config> {
-    let m: ManifestV2 = serde_yaml::from_str(text).map_err(|e| format!("清单格式不受支持：{e}"))?;
+    let m: ManifestV2 =
+        serde_yaml::from_str(text).map_err(|e| msg!("manifest_invalid", error = e.to_string()))?;
     if m.schema_version != "0.2" || m.environment.mode != "existing" {
-        return Err("0.2 仅支持 environment.mode: existing；通用 managed 环境尚未实现".into());
+        return Err(msg!("manifest_v02_environment"));
     }
     if m.id.is_empty()
         || m.id.len() > 120
@@ -113,24 +115,22 @@ fn parse_v2(text: &str, base: &Path) -> Result<Config> {
             .chars()
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || ".-_".contains(c))
     {
-        return Err(
-            "应用 id 需以小写字母开头，只含小写字母、数字、点、横线或下划线，最多 120 字符".into(),
-        );
+        return Err(msg!("app_id_invalid"));
     }
     if m.version.trim().is_empty()
         || m.version.len() > 80
         || m.version.chars().any(char::is_control)
     {
-        return Err("version 需是非空字符串，最多 80 字符".into());
+        return Err(msg!("app_version_invalid"));
     }
     if m.platforms
         .iter()
         .any(|p| !["macos", "linux", "windows"].contains(&p.as_str()))
     {
-        return Err("platforms 仅接受 macos、linux、windows".into());
+        return Err(msg!("platforms_invalid"));
     }
     if !m.platforms.is_empty() && !m.platforms.iter().any(|p| p == std::env::consts::OS) {
-        return Err("此清单未声明支持当前平台".into());
+        return Err(msg!("platform_not_declared"));
     }
     let _ = m.extensions;
     let mut c = Config::mineru();
@@ -143,7 +143,7 @@ fn parse_v2(text: &str, base: &Path) -> Result<Config> {
     c.cwd = base
         .join(m.service.cwd)
         .canonicalize()
-        .map_err(|e| format!("工作目录不存在：{e}"))?
+        .map_err(|e| msg!("cwd_missing", error = e.to_string()))?
         .display()
         .to_string();
     c.run = Some(m.service.run);
@@ -151,9 +151,7 @@ fn parse_v2(text: &str, base: &Path) -> Result<Config> {
     c.protocol = m.service.protocol;
     c.health_path = match m.service.health_path {
         Some(path) if !path.is_empty() => path,
-        _ if c.protocol == "mcp-http" => {
-            return Err("MCP 服务需要显式声明 healthPath，例如 /mcp".into())
-        }
+        _ if c.protocol == "mcp-http" => return Err(msg!("mcp_health_path_required")),
         _ => "/".into(),
     };
     c.installed = c.install_steps.is_empty();
@@ -163,11 +161,18 @@ fn parse_v2(text: &str, base: &Path) -> Result<Config> {
 }
 pub fn read(path: &str) -> Result<Config> {
     let path = Path::new(path);
-    if std::fs::metadata(path).map_err(|e| e.to_string())?.len() > 65536 {
-        return Err("清单不得超过 64 KB".into());
+    if std::fs::metadata(path)
+        .map_err(crate::message::Message::raw)?
+        .len()
+        > 65536
+    {
+        return Err(msg!("manifest_too_large"));
     }
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    parse(&text, path.parent().ok_or("清单目录不存在")?)
+    let text = std::fs::read_to_string(path).map_err(crate::message::Message::raw)?;
+    parse(
+        &text,
+        path.parent().ok_or_else(|| msg!("manifest_dir_missing"))?,
+    )
 }
 #[cfg(test)]
 mod tests {

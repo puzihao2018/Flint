@@ -29,7 +29,7 @@ walk(ast);
 const bundled = await build({entryPoints:['src/i18n.ts'], bundle:true, platform:'node', format:'cjs', write:false});
 const context = {module:{exports:{}}};
 vm.runInNewContext(bundled.outputFiles[0].text, context);
-const {translate:t, diagnostic:d, resolveLocale:r} = context.module.exports;
+const {translate:t, describe:d, resolveLocale:r} = context.module.exports;
 assert.equal(r('system','zh-Hant-TW'), 'zh-CN');
 assert.equal(r('system','de-DE'), 'en');
 assert.equal(r('en','zh-CN'), 'en');
@@ -38,21 +38,33 @@ assert.equal(t('en','删除 {name}', {name:'中文 app ${port}'}), 'Remove 中�
 assert.equal(t('zh-CN','删除 {name}', {name:'Demo'}), '删除 Demo');
 assert.ok(t('en','使用前台常驻命令。支持 ${port} 占位符；现有服务的依赖需已准备好。').includes('${port}'));
 assert.equal(t('en','unknown'), 'unknown');
-assert.equal(d('en','toString'), 'toString');
-assert.equal(d('en','HTTP 检查失败'), 'HTTP check failed');
-assert.equal(d('en','安装步骤 2/3'), 'Installation step 2/3');
-const conflict='端口 3000 已被占用：node（PID 42，IPv6 *:3000）。请先停止占用进程，或修改此服务的端口后再启动。';
-assert.ok(d('en',conflict).startsWith('Port 3000 is already in use'));
-assert.ok(d('en',conflict).includes('PID 42'));
-assert.ok(d('en',`启动失败（exit status: 1）：${conflict}`).startsWith('Startup failed (exit status: 1): Port 3000'));
-assert.equal(d('en','操作已取消：安装已取消'),'Operation cancelled: Installation cancelled');
-assert.equal(d('en','安装步骤 1/2失败（exit status: 7），请查看日志'), 'Installation step 1/2 failed (exit status: 7); see the logs');
-assert.equal(d('en','不支持的占位符：${unknown}'), 'Unsupported placeholder: ${unknown}');
-assert.equal(d('en','raw unknown 中文 error'), 'raw unknown 中文 error');
-assert.equal(d('en','检查更新失败：HTTP 403'), 'Update check failed: HTTP 403');
-assert.equal(d('zh-CN',conflict), conflict);
+// Engine messages are rendered from their code, at every nesting level.
+const m = (code, params = {}) => ({code, params, message: `<${code}>`});
+assert.equal(d('en', m('http_check_failed')), 'HTTP check failed');
+assert.equal(d('en', m('stage_install_step', {step:'2', total:'3'})), 'Installation step 2/3');
+const conflict = m('port_in_use_by', {port:'3000', owners:'node (PID 42, IPv6 *:3000)'});
+assert.ok(d('en', conflict).startsWith('Port 3000 is already in use by node (PID 42'));
+assert.ok(d('zh-CN', conflict).startsWith('端口 3000 已被占用：node (PID 42'));
+assert.ok(d('en', m('startup_failed', {exit:'exit status: 1', error:conflict})).startsWith('Startup failed (exit status: 1): Port 3000'));
+assert.equal(d('en', m('operation_cancelled', {error: m('install_cancelled')})), 'Operation cancelled: Installation cancelled');
+assert.equal(d('en', m('step_failed', {label: m('stage_install_step', {step:'1', total:'2'}), exit:'exit status: 7'})), 'Installation step 1/2 failed (exit status: 7); see the logs');
+assert.equal(d('en', m('placeholder_unsupported', {placeholder:'${unknown}'})), 'Unsupported placeholder: ${unknown}');
+assert.equal(d('en', m('raw', {text:'disk full'})), 'disk full');
+assert.equal(d('en', m('update.check_failed', {error:'HTTP 403'})), 'Update check failed: HTTP 403');
+// Unknown codes fall back to the English message the engine sent.
+assert.equal(d('zh-CN', m('some_future_code')), '<some_future_code>');
+// UI keys translate; anything else is shown unchanged.
+assert.equal(d('en', '复制失败，请手动复制地址'), 'Copy failed. Please copy the address manually.');
+assert.equal(d('en', 'raw unknown 中文 error'), 'raw unknown 中文 error');
+assert.equal(d('en', 'toString'), 'toString');
+assert.equal(d('en', null), '');
+const engineCatalog = JSON.parse(fs.readFileSync('crates/flint-core/messages.json', 'utf8'));
+for (const [code, texts] of Object.entries(engineCatalog)) {
+  assert.ok(texts.en.trim() && texts['zh-CN'].trim(), `Missing text: ${code}`);
+  assert.deepEqual(placeholders(texts['zh-CN']), placeholders(texts.en), `Placeholders: ${code}`);
+}
 const catalog=JSON.parse(fs.readFileSync('registry/mineru.json','utf8'));
 for(const value of [catalog.description,...catalog.releases.flatMap(r=>[r.label,r.notes])]) {
   if(/\p{Script=Han}/u.test(value)) assert.ok(Object.hasOwn(en,value), `Untranslated catalog: ${value}`);
 }
-console.log(`i18n checks passed: ${Object.keys(en).length} bilingual messages, interpolation, diagnostics, fallback, JSX, and catalog coverage.`);
+console.log(`i18n checks passed: ${Object.keys(en).length} UI messages, ${Object.keys(engineCatalog).length} engine messages, interpolation, nesting, fallback, JSX, and catalog coverage.`);
