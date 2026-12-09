@@ -1046,7 +1046,7 @@ dependencies = [
 
 [[package]]
 name = "flint-core"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "flint-platform",
  "libc",
@@ -1060,7 +1060,7 @@ dependencies = [
 
 [[package]]
 name = "flint-platform"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -3594,7 +3594,7 @@ dependencies = [
 
 [[package]]
 name = "service-launcher"
-version = "0.1.13"
+version = "0.1.14"
 dependencies = [
  "flint-core",
  "open",

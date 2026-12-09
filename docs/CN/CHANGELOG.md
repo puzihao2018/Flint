@@ -2,9 +2,11 @@
 
 [English](../EN/CHANGELOG.md)
 
-## 未发布
+## 0.1.14 — 2026-12-09
 
 新增从 GitHub Release 一键应用内更新。Flint 在启动时和每天两次检查更新（可关闭），在侧栏、菜单栏面板和设置中显示新版本，校验更新签名后停止服务并重启。标签发布现在会附带签名的更新压缩包和 `latest.json`。
+
+内部结构上，引擎拆分为不依赖桌面框架的 `flint-core` crate，并新增 `flint-platform` 层，在 macOS、Linux 和 Windows 上统一处理进程、端口和 shell 查找。核心已在三个系统上测试；本版仍只发布 macOS 安装包。
 
 ## 0.1.13 — 2026-11-02
 
