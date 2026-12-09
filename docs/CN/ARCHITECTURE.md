@@ -16,7 +16,9 @@ macOS 数据根目录：`~/Library/Application Support/local.flint.services/`。
 | `instances/<id>/service.log` | 安装和服务日志 |
 | `cache/` | 可复用下载缓存 |
 
-服务固定监听选定端口，冲突时失败；启动后检查端口是否归属受管进程组。停止先发 SIGINT，等待后升级到 SIGTERM/SIGKILL。意外退出保留中断记录，不根据旧 PID 自动接管或终止其他进程。主动脱离进程组的后台程序不受完整管理。
+服务固定监听选定端口，冲突时失败；启动后检查端口是否归属受管进程树（macOS 用 lsof，Linux 读 /proc，Windows 读 TCP 表）。macOS 和 Linux 上每个服务在独立进程组中运行：停止先发 SIGINT，等待后升级到 SIGTERM/SIGKILL。Windows 上每个服务在 Job Object 中运行：停止时一次结束整个 Job，Flint 意外退出时 Job 也会结束。意外退出保留中断记录，不根据旧 PID 自动接管或终止其他进程。macOS 和 Linux 上，主动脱离进程组的后台程序不受完整管理。
+
+命令按用户终端的方式查找：macOS 和 Linux 通过用户的登录 shell（`$SHELL` 为 sh、bash、zsh、dash 或 ksh 时使用它，否则用 zsh 或 sh），Windows 通过 PATH 和 PATHEXT，因此 `npm` 能找到 `npm.cmd`。所有操作系统相关代码集中在 `crates/flint-platform`。
 
 自定义命令在当前用户权限下执行，独立环境不是安全沙箱。命令参数 `${port}` 仅替换为已验证整数；其他 shell 语法保持原意。导入清单先展示配置，不立即执行。
 

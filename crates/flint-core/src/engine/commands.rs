@@ -77,21 +77,9 @@ impl Engine {
             output
         };
         let args: Vec<_> = spec.args.iter().map(|v| expand(v)).collect();
-        // Keep the same login-shell runtime lookup as legacy commands (nvm, uv,
-        // Homebrew), but pass program and args as positional data, never source.
-        #[cfg(unix)]
-        let mut cmd = {
-            let shell = if std::path::Path::new("/bin/zsh").exists() {
-                "/bin/zsh"
-            } else {
-                "/bin/sh"
-            };
-            let mut cmd = Command::new(shell);
-            cmd.args(["-lc", "exec \"$@\"", "flint-run", &spec.program]);
-            cmd
-        };
-        #[cfg(not(unix))]
-        let mut cmd = Command::new(&spec.program);
+        // Resolve the program like the user's terminal would (login PATH on
+        // Unix, PATHEXT on Windows); arguments stay data, never shell source.
+        let mut cmd = flint_platform::shell::program(&spec.program);
         cmd.args(args).current_dir(&c.cwd);
         cmd.envs(spec.env.iter().map(|(k, v)| (k, expand(v))));
         Ok(cmd)

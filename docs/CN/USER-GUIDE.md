@@ -81,6 +81,7 @@ npm run release:mac  # 构建 .app，打包 DMG / ZIP 和校验文件
 | 位置 | 内容 |
 |---|---|
 | `src/` | 主窗口、菜单栏快捷面板与共享样式 |
+| `crates/flint-platform/` | 所有 macOS、Linux、Windows 相关代码：数据目录、进程树、端口归属、shell 与 PATH 查找 |
 | `crates/flint-core/` | 不依赖界面的引擎：服务生命周期、受管安装、健康检查、清单导入，以及无界面工具 `flint-manifest` / `flint-verify` |
 | `src-tauri/` | 桌面外壳：菜单栏、窗口、偏好设置，以及转发到 flint-core 的 Tauri 命令 |
 | `registry/` | 已适配 MinerU Release 元数据和依赖锁 |

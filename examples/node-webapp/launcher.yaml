@@ -2,7 +2,7 @@ schemaVersion: "0.2"
 id: example.node-webapp
 version: "1.0.0"
 name: Node Web App
-platforms: [macos, linux]
+platforms: [macos, linux, windows]
 environment:
   mode: existing
 parameters:

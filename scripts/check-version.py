@@ -14,10 +14,10 @@ assert json.loads((root / "src-tauri/tauri.conf.json").read_text())["version"] =
 # Every crate inherits the workspace version.
 cargo = (root / "Cargo.toml").read_text()
 assert re.search(r'(?m)^version = "([^"]+)"', cargo).group(1) == version, "Cargo version mismatch"
-for crate in ("src-tauri", "crates/flint-core"):
+for crate in ("src-tauri", "crates/flint-core", "crates/flint-platform"):
     assert re.search(r"(?m)^version\.workspace = true$", (root / crate / "Cargo.toml").read_text()), f"{crate} must inherit the workspace version"
 cargo_lock = (root / "Cargo.lock").read_text()
-for name in ("service-launcher", "flint-core"):
+for name in ("service-launcher", "flint-core", "flint-platform"):
     assert re.search(rf'name = "{name}"\nversion = "([^"]+)"', cargo_lock).group(1) == version, "Cargo lock version mismatch"
 if os.environ.get("GITHUB_REF_TYPE") == "tag":
     assert os.environ.get("GITHUB_REF_NAME") == "v" + version, "Tag must match package version"

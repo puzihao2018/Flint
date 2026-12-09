@@ -84,6 +84,7 @@ Use a separate data directory for development, for example `FLINT_DATA_DIR=/tmp/
 | Location | Contents |
 |---|---|
 | `src/` | Main window, menu bar quick controls, and shared styles |
+| `crates/flint-platform/` | Everything specific to macOS, Linux or Windows: data folder, process trees, port owners, shell and PATH lookup |
 | `crates/flint-core/` | Engine with no UI dependency: service lifecycle, managed installs, health checks, manifest import, and the headless `flint-manifest` / `flint-verify` tools |
 | `src-tauri/` | Desktop shell: tray, windows, preferences, and Tauri commands that forward to flint-core |
 | `registry/` | Supported MinerU release metadata and dependency locks |

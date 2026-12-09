@@ -1,3 +1,4 @@
+use flint_platform::process::{ProcessTree, GRACE};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -6,7 +7,7 @@ use std::{
     io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     net::{Ipv4Addr, SocketAddrV4, TcpListener},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -536,29 +537,19 @@ impl Engine {
             .env("LAUNCHER_HOST", "127.0.0.1");
         Ok(())
     }
-    fn spawn(&self, c: &Config, cmd: &mut Command) -> Result<Child> {
+    fn spawn(&self, c: &Config, cmd: &mut Command) -> Result<ProcessTree> {
         self.process_env(c, cmd)?;
         let f = self.log_file(&c.id)?;
         cmd.stdin(Stdio::null())
             .stdout(f.try_clone().map_err(err)?)
             .stderr(f);
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            cmd.process_group(0);
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x00000200 | 0x08000000);
-        }
-        let mut child = cmd.spawn().map_err(|e| format!("无法执行命令：{e}"))?;
+        let mut child = ProcessTree::spawn(cmd).map_err(|e| format!("无法执行命令：{e}"))?;
         self.update(&c.id, |e| e.view.pid = Some(child.id()));
         if let Err(e) = fs::write(
             self.instance_dir(&c.id).join("active.json"),
             json!({"pid":child.id(),"startedAt":now(),"port":c.port}).to_string(),
         ) {
-            terminate(&mut child);
+            child.terminate(GRACE);
             return Err(err(e));
         }
         Ok(child)
@@ -573,17 +564,17 @@ impl Engine {
         let start = Instant::now();
         loop {
             if cancel.load(Ordering::SeqCst) || start.elapsed() > Duration::from_secs(7200) {
-                terminate(&mut child);
+                child.terminate(GRACE);
                 return Err("任务取消或达到两小时超时限制".into());
             }
             if let Some(exit) = match child.try_wait() {
                 Ok(value) => value,
                 Err(e) => {
-                    terminate(&mut child);
+                    child.terminate(GRACE);
                     return Err(err(e));
                 }
             } {
-                cleanup_group(child.id());
+                child.kill_remaining();
                 return if exit.success() {
                     Ok(())
                 } else {
@@ -770,18 +761,7 @@ impl Engine {
             self.structured_command(c, run)?
         } else {
             let expanded = c.command.replace("${port}", &c.port.to_string());
-            let mut cmd = if cfg!(windows) {
-                let mut x = Command::new("cmd.exe");
-                x.args(["/D", "/S", "/C", &expanded]);
-                x
-            } else {
-                let mut x = Command::new("/bin/zsh");
-                if !Path::new("/bin/zsh").exists() {
-                    x = Command::new("/bin/sh");
-                }
-                x.args(["-lc", &expanded]);
-                x
-            };
+            let mut cmd = flint_platform::shell::script(&expanded);
             cmd.current_dir(&c.cwd);
             cmd
         };
@@ -798,29 +778,29 @@ impl Engine {
         let mut misses = 0;
         loop {
             if cancel.load(Ordering::SeqCst) {
-                terminate(&mut child);
+                child.terminate(GRACE);
                 self.log(&c.id, "服务已停止，进程组已清理");
                 return Ok(());
             }
             if let Some(exit) = match child.try_wait() {
                 Ok(value) => value,
                 Err(e) => {
-                    terminate(&mut child);
+                    child.terminate(GRACE);
                     return Err(err(e));
                 }
             } {
-                cleanup_group(child.id());
+                child.kill_remaining();
                 return Err(ports::exit_error(
                     c.port, exit, ready, &log_path, log_offset,
                 ));
             }
             if !ready && beginning.elapsed() > Duration::from_secs(300) {
-                terminate(&mut child);
+                child.terminate(GRACE);
                 return Err("启动超过 300 秒，未通过服务检查。请查看日志。".into());
             }
             if last_probe.elapsed() > Duration::from_secs(if ready { 5 } else { 1 }) {
                 last_probe = Instant::now();
-                if probe(c, ready).is_ok() && owns_listener(child.id(), c.port) {
+                if probe(c, ready).is_ok() && ports::owned_by(&child, c.port) {
                     misses = 0;
                     if !ready {
                         ready = true;
@@ -1004,71 +984,4 @@ fn probe(c: &Config, already_ready: bool) -> Result<()> {
         }
     }
     Ok(())
-}
-#[cfg(unix)]
-fn signal_group(pid: u32, signal: i32) {
-    unsafe {
-        libc::kill(-(pid as i32), signal);
-    }
-}
-fn cleanup_group(pid: u32) {
-    #[cfg(unix)]
-    signal_group(pid, libc::SIGKILL);
-    #[cfg(windows)]
-    {
-        let _ = Command::new("taskkill")
-            .args(["/PID", &pid.to_string(), "/T", "/F"])
-            .output();
-    }
-}
-fn terminate(child: &mut Child) {
-    #[cfg(unix)]
-    {
-        signal_group(child.id(), libc::SIGINT);
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < deadline {
-            if child.try_wait().ok().flatten().is_some() {
-                cleanup_group(child.id());
-                return;
-            }
-            thread::sleep(Duration::from_millis(100));
-        }
-        signal_group(child.id(), libc::SIGTERM);
-        thread::sleep(Duration::from_millis(500));
-        cleanup_group(child.id());
-    }
-    #[cfg(windows)]
-    cleanup_group(child.id());
-    let _ = child.kill();
-    let _ = child.wait();
-}
-fn owns_listener(pid: u32, port: u16) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        let Ok(out) = Command::new("/usr/sbin/lsof")
-            .args(["-nP", "-t", &format!("-iTCP:{port}"), "-sTCP:LISTEN"])
-            .output()
-        else {
-            return false;
-        };
-        for listener in String::from_utf8_lossy(&out.stdout).lines() {
-            if listener == pid.to_string() {
-                return true;
-            }
-            if let Ok(p) = Command::new("/bin/ps")
-                .args(["-p", listener, "-o", "pgid="])
-                .output()
-            {
-                if String::from_utf8_lossy(&p.stdout).trim() == pid.to_string() {
-                    return true;
-                }
-            }
-        }
-        false
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (pid, port);
-        true
-    }
 }

@@ -47,65 +47,31 @@ fn conflict_message(port: u16, owners: &[String]) -> String {
     };
     format!("端口 {port} 已被占用{detail}。请先停止占用进程，或修改此服务的端口后再启动。")
 }
-#[cfg(target_os = "macos")]
+/// Human-readable owners of a listening port, for conflict messages.
 fn listener_details(port: u16) -> Vec<String> {
-    let Ok(out) = Command::new("/usr/sbin/lsof")
-        .args(["-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN", "-Fpcnt"])
-        .output()
-    else {
-        return Vec::new();
-    };
-    parse_listeners(&String::from_utf8_lossy(&out.stdout))
-}
-#[cfg(not(target_os = "macos"))]
-fn listener_details(_port: u16) -> Vec<String> {
-    Vec::new()
-}
-
-// Parses lsof -F output; only the macOS lookup uses it until other platforms
-// get their own listener lookup.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn parse_listeners(text: &str) -> Vec<String> {
-    let (mut pid, mut name, mut family) = (String::new(), String::new(), String::new());
-    let mut result = Vec::new();
-    for line in text.lines() {
-        if line.is_empty() {
-            continue;
-        }
-        let Some(value) = line.get(1..) else {
-            continue;
-        };
-        let value: String = value
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(120)
-            .collect();
-        match line.as_bytes()[0] {
-            b'p' => {
-                pid = value;
-                name.clear();
-                family.clear();
-            }
-            b'c' => name = value,
-            b'f' => family.clear(),
-            b't' => family = value,
-            b'n' if !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit()) => {
-                let item = format!(
-                    "{}（PID {}，{} {}）",
-                    if name.is_empty() { "进程" } else { &name },
-                    pid,
-                    family,
-                    value
-                );
-                if !result.contains(&item) {
-                    result.push(item);
-                }
-            }
-            _ => {}
+    let mut owners: Vec<String> = Vec::new();
+    for l in flint_platform::ports::listeners(port) {
+        let item = format!(
+            "{}（PID {}，{} {}）",
+            if l.name.is_empty() { "进程" } else { &l.name },
+            l.pid,
+            l.family,
+            l.address
+        );
+        if !owners.contains(&item) {
+            owners.push(item);
         }
     }
-    result.truncate(4);
-    result
+    owners.truncate(4);
+    owners
+}
+
+/// Whether the service's own process tree is listening on its port, so a
+/// health check is not answered by an unrelated process.
+pub(super) fn owned_by(tree: &flint_platform::process::ProcessTree, port: u16) -> bool {
+    flint_platform::ports::listeners(port)
+        .iter()
+        .any(|l| tree.contains(l.pid))
 }
 
 pub(super) fn exit_error(
@@ -134,19 +100,4 @@ pub(super) fn exit_error(
         }
     }
     format!("服务意外退出（{exit}）。请查看运行日志中的具体错误。")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn listener_output_keeps_ipv4_and_ipv6_process_details() {
-        let owners = parse_listeners(
-            "p123\ncnode\nf12\ntIPv6\nn*:3000\np456\ncpython\nf8\ntIPv4\nn127.0.0.1:3000\n",
-        );
-        assert_eq!(owners.len(), 2);
-        assert!(owners[0].contains("node（PID 123，IPv6 *:3000）"));
-        assert!(owners[1].contains("python（PID 456，IPv4 127.0.0.1:3000）"));
-        assert!(parse_listeners("garbage\npnot-a-pid\nn*:3000").is_empty());
-    }
 }
