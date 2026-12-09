@@ -12,7 +12,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "src-tauri/resources/licenses"
-OVERRIDES = json.loads((ROOT / "licenses/overrides.json").read_text())
+OVERRIDES = json.loads((ROOT / "licenses/overrides.json").read_text(encoding="utf-8"))
 # Per-platform npm builds ship without a license file; their parent package
 # (same version, same project) carries it.
 PLATFORM_PARENTS = {
@@ -38,7 +38,7 @@ def license_files(directory):
 
 
 def main():
-    entries, texts = [], ["Flint and third-party license texts\nIncludes runtime and build dependencies.\n", (ROOT / "LICENSE").read_text()]
+    entries, texts = [], ["Flint and third-party license texts\nIncludes runtime and build dependencies.\n", (ROOT / "LICENSE").read_text(encoding="utf-8")]
     def add(kind, name, version, license_id, repository, directory, extra=None):
         files = license_files(directory)
         if extra and extra.is_file() and extra not in files:
@@ -51,7 +51,7 @@ def main():
             files = [ROOT / override["file"]]
         if not files and override.get("parentPackage"):
             parent = ROOT / "node_modules" / override["parentPackage"]
-            if json.loads((parent / "package.json").read_text())["version"] != version:
+            if json.loads((parent / "package.json").read_text(encoding="utf-8"))["version"] != version:
                 raise SystemExit(f"License parent version mismatch: {name}")
             files = license_files(parent)
         if not files:
@@ -61,7 +61,7 @@ def main():
                             repository=repository, licenseFiles=[p.name for p in files]))
         texts.append(f"\n{'=' * 72}\n{kind}: {name} {version}\nDeclared license: {license_id or 'not declared'}\nCorresponding source: {source}\n")
         for p in files:
-            texts.append(f"\n--- {p.name} ---\n" + p.read_text(errors="replace") + "\n")
+            texts.append(f"\n--- {p.name} ---\n" + p.read_text(encoding="utf-8", errors="replace") + "\n")
     metadata = json.loads(subprocess.check_output([
         "cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", target(),
         "--manifest-path", str(ROOT / "src-tauri/Cargo.toml")], cwd=ROOT))
@@ -73,16 +73,16 @@ def main():
         directory = Path(item["manifest_path"]).parent
         extra = Path(item["license_file"]) if item.get("license_file") else None
         add("cargo", item["name"], item["version"], item.get("license"), item.get("repository"), directory, extra)
-    lock = json.loads((ROOT / "package-lock.json").read_text())
+    lock = json.loads((ROOT / "package-lock.json").read_text(encoding="utf-8"))
     for location, item in sorted(lock["packages"].items()):
         directory = ROOT / location
         if not location or not (directory / "package.json").is_file():
             continue  # Optional packages for other platforms are not bundled.
-        package = json.loads((directory / "package.json").read_text())
+        package = json.loads((directory / "package.json").read_text(encoding="utf-8"))
         add("npm", package["name"], package["version"], package.get("license"), package.get("repository"), directory)
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "THIRD-PARTY-LICENSES.txt").write_text("\n".join(texts))
-    (OUT / "dependencies.json").write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n")
+    (OUT / "THIRD-PARTY-LICENSES.txt").write_text("\n".join(texts), encoding="utf-8")
+    (OUT / "dependencies.json").write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"Collected {len(entries)} dependency records and available license texts.")
 
 
