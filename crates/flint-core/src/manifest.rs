@@ -243,7 +243,20 @@ mod v2_tests {
     fn checked_in_examples_parse() {
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
         for name in ["http-service", "node-webapp", "python-webapp"] {
-            let c = read(base.join(name).join("launcher.yaml").to_str().unwrap()).unwrap();
+            let path = base.join(name).join("launcher.yaml");
+            let yaml: serde_yaml::Value =
+                serde_yaml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let platforms = yaml["platforms"].as_sequence().cloned().unwrap_or_default();
+            if !platforms.is_empty()
+                && !platforms
+                    .iter()
+                    .any(|p| p.as_str() == Some(std::env::consts::OS))
+            {
+                // An example that does not list this OS must be refused here.
+                assert!(read(path.to_str().unwrap()).is_err(), "{name}");
+                continue;
+            }
+            let c = read(path.to_str().unwrap()).unwrap();
             assert!(Path::new(&c.cwd).is_dir());
             assert_eq!(c.install_steps.is_empty(), name == "http-service");
         }
