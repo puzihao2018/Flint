@@ -5,7 +5,7 @@ fn main() {
         eprintln!("Usage: flint-manifest check /path/to/launcher.yaml");
         std::process::exit(2);
     }
-    match launcher_core::manifest::read(&args[2]) {
+    match flint_core::manifest::read(&args[2]) {
         Ok(c) => println!(
             "{}",
             serde_json::json!({

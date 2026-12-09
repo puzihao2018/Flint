@@ -84,7 +84,8 @@ Use a separate data directory for development, for example `FLINT_DATA_DIR=/tmp/
 | Location | Contents |
 |---|---|
 | `src/` | Main window, menu bar quick controls, and shared styles |
-| `src-tauri/src/` | Service lifecycle, managed installs, health checks, and manifest import |
+| `crates/flint-core/` | Engine with no UI dependency: service lifecycle, managed installs, health checks, manifest import, and the headless `flint-manifest` / `flint-verify` tools |
+| `src-tauri/` | Desktop shell: tray, windows, preferences, and Tauri commands that forward to flint-core |
 | `registry/` | Supported MinerU release metadata and dependency locks |
 | `scripts/` | Build resources, license notices, and macOS packaging |
 | `examples/` | Importable example services |

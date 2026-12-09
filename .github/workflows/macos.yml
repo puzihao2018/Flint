@@ -30,6 +30,10 @@ jobs:
         run: npm run check:version
       - name: Test lifecycle and manifests
         run: npm test
+      - name: Format and lint the workspace
+        run: |
+          cargo fmt --all --check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Build macOS distributables
         id: build
         run: |

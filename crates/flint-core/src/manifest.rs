@@ -241,7 +241,7 @@ mod v2_tests {
     }
     #[test]
     fn checked_in_examples_parse() {
-        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples");
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
         for name in ["http-service", "node-webapp", "python-webapp"] {
             let c = read(base.join(name).join("launcher.yaml").to_str().unwrap()).unwrap();
             assert!(Path::new(&c.cwd).is_dir());
