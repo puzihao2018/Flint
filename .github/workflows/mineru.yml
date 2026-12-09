@@ -29,7 +29,6 @@ jobs:
       run:
         shell: bash
     env:
-      FLINT_DATA_DIR: ${{ runner.temp }}/flint-data
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
@@ -42,10 +41,13 @@ jobs:
           rustup default 1.99.1
       - name: Fetch the pinned uv and build flint
         run: |
+          echo "FLINT_DATA_DIR=$RUNNER_TEMP/flint-data" >> "$GITHUB_ENV"
           python scripts/prepare-runtime.py --uv-only
           cargo build --locked --release -p flint-cli
-          echo "FLINT_UV=$(ls "$PWD"/src-tauri/resources/uv* | head -1)" >> "$GITHUB_ENV"
-          echo "$PWD/target/release" >> "$GITHUB_PATH"
+          # Native paths: on Windows, bash paths like /d/a/... mean nothing to flint.
+          native() { if command -v cygpath > /dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
+          echo "FLINT_UV=$(native "$(ls "$PWD"/src-tauri/resources/uv* | head -1)")" >> "$GITHUB_ENV"
+          echo "$(native "$PWD/target/release")" >> "$GITHUB_PATH"
       - name: Host Flint headless
         run: |
           flint serve > "$RUNNER_TEMP/serve.log" 2>&1 &
