@@ -6,6 +6,14 @@
 
 同一时间只有一个进程管理一个数据目录：Flint 应用，或者在没有桌面的机器上运行的 `flint serve`。`flint` 与这个进程通信，所以应用和命令行看到的状态始终一致。
 
+## `flint` 在哪里
+
+应用把 `flint` 安装在自身旁边：
+
+- **macOS：** `/Applications/Flint.app/Contents/MacOS/flint`。加入 PATH：`sudo ln -s /Applications/Flint.app/Contents/MacOS/flint /usr/local/bin/flint`。
+- **Windows：** `%LOCALAPPDATA%\Flint\flint.exe`（安装目录）。
+- **Linux：** 使用 .deb 安装时为 `/usr/bin/flint`；使用 AppImage 时请从源码构建（`cargo install --path crates/flint-cli`）。
+
 ## 命令
 
 | 命令 | 作用 |

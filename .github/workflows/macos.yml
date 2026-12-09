@@ -1,4 +1,4 @@
-name: macOS build and draft release
+name: Desktop builds and draft release
 on:
   pull_request:
   push:
@@ -53,9 +53,74 @@ jobs:
           name: Flint-macOS-arm64
           path: release/${{ steps.build.outputs.version }}/*
           if-no-files-found: error
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            artifact: Flint-windows-x64
+          # The oldest supported Ubuntu, so the AppImage runs on older glibc.
+          - os: ubuntu-22.04
+            artifact: Flint-linux-amd64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    env:
+      # Read and write repository text as UTF-8 on Windows too.
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Make python3 available (npm scripts call it)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command python3 -ErrorAction SilentlyContinue)) {
+            $python = (Get-Command python).Source
+            Copy-Item $python (Join-Path (Split-Path $python) 'python3.exe')
+          }
+          python3 --version
+      - name: Install Linux webview and tray libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - name: Set up pinned Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component clippy
+          rustup default 1.99.1
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Build installers
+        id: build
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            python3 scripts/release-desktop.py --require-updater
+          else
+            python3 scripts/release-desktop.py
+          fi
+          echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+      - name: Lint the desktop app for this OS
+        run: cargo clippy --locked -p service-launcher -- -D warnings
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: release/${{ steps.build.outputs.version }}/*
+          if-no-files-found: error
   draft-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: macos
+    needs: [macos, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -63,7 +128,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: Flint-macOS-arm64
+          pattern: Flint-*
+          merge-multiple: true
           path: release-assets
       - name: Write the in-app update manifest
         run: python3 scripts/updater-manifest.py release-assets --tag "${{ github.ref_name }}"

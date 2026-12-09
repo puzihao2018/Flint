@@ -5,6 +5,8 @@ target/
 src-tauri/target/
 src-tauri/gen/
 src-tauri/resources/uv
+src-tauri/resources/uv.exe
+src-tauri/binaries/
 src-tauri/resources/licenses/THIRD-PARTY-LICENSES.txt
 src-tauri/resources/licenses/dependencies.json
 .DS_Store

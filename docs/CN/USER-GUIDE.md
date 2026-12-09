@@ -24,6 +24,15 @@ Flint 面向希望通过图形界面托管服务的用户。对于提供清单�
 
 应用声明最低 macOS 13；真实安装与解析验证来自 Apple Silicon 开发机，尚未覆盖所有 macOS 版本、芯片及内存容量。
 
+### Windows 与 Linux（预览）
+
+从下一个版本起，每个 GitHub Release 都会同时提供 Windows 和 Linux 版本。它们和 Mac 版一样可以运行 `launcher.yaml` 描述的自定义服务；内置的 MinerU 配方暂时仍只支持 macOS。
+
+- **Windows 10/11（x64）：** `Flint-<版本>-windows-x64-setup.exe` 为当前用户安装，不需要管理员权限。安装包暂未代码签名，SmartScreen 可能提示风险，选择「更多信息 → 仍要运行」。缺少 WebView2 时会自动安装。
+- **Linux（x86-64）：** `Flint-<版本>-linux-amd64.AppImage` 无需安装（`chmod +x` 后打开）。Debian 和 Ubuntu 可使用 `Flint-<版本>-linux-amd64.deb` 安装，会添加菜单项并把 `flint` 放到 PATH。托盘图标需要桌面环境支持托盘，例如 KDE，或安装了 AppIndicator 扩展的 GNOME；没有托盘时，关闭窗口后 Flint 继续运行，再次打开 Flint 即可回到窗口。
+
+两者都包含 `flint` [命令行](CLI.md)。
+
 ### 后台运行
 
 关闭主窗口后只保留菜单栏图标，Dock 图标隐藏，服务继续运行。点击菜单栏可打开快捷面板，再打开主窗口时恢复 Dock 图标。「停止服务并退出」会停止 Flint 启动的服务；下一次打开不会自动启动服务。

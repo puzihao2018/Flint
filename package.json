@@ -17,6 +17,7 @@
     "pretest": "npm run prepare:runtime",
     "prepackage": "npm run check:version",
     "release:mac": "python3 scripts/release-macos.py",
+    "release:desktop": "python3 scripts/release-desktop.py",
     "manifest:check": "cargo run --quiet --locked -p flint-core --bin flint-manifest -- check",
     "test:i18n": "node scripts/test-i18n.mjs",
     "site:build": "python3 scripts/build-website.py"

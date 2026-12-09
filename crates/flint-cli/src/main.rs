@@ -435,8 +435,9 @@ fn serve(root: PathBuf, json: bool) -> Outcome {
     Ok(Value::Null)
 }
 
-/// The uv used for built-in apps: FLINT_UV, the copy shipped next to this
-/// binary (or in a macOS app bundle's Resources), else `uv` on PATH.
+/// The uv used for built-in apps: FLINT_UV, else the copy the app ships
+/// (next to this binary on Windows, in Resources in a macOS bundle, under
+/// lib/Flint in a Linux package), else `uv` on PATH.
 fn uv() -> PathBuf {
     if let Some(uv) = std::env::var_os("FLINT_UV") {
         return PathBuf::from(uv);
@@ -450,6 +451,7 @@ fn uv() -> PathBuf {
             dir.join(name),
             dir.join("resources").join(name),
             dir.join("../Resources/resources").join(name),
+            dir.join("../lib/Flint/resources").join(name),
         ] {
             if candidate.is_file() {
                 return candidate;
