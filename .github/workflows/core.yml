@@ -1,6 +1,7 @@
 name: Core on Linux and Windows
-# flint-core has no UI dependency, so it builds and tests without a webview.
-# The desktop app is still built and released on macOS by macos.yml.
+# flint-platform and flint-core have no UI dependency, so they build and test
+# without a webview. The desktop app is still built and released on macOS by
+# macos.yml, which also runs these tests there.
 on:
   pull_request:
   push:
@@ -29,25 +30,20 @@ jobs:
       - name: Format
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
-      - name: Lint core
-        if: runner.os == 'Linux'
-        run: cargo clippy --locked -p flint-core --all-targets -- -D warnings
-      # The lifecycle tests still use Unix process tools; they are ported to
-      # Windows together with the platform layer.
-      - name: Lint core (library and tools)
-        if: runner.os == 'Windows'
-        run: cargo clippy --locked -p flint-core --lib --bins -- -D warnings
+      - name: Lint
+        run: cargo clippy --locked -p flint-platform -p flint-core --all-targets -- -D warnings
       - uses: actions/setup-node@v4
-        if: runner.os == 'Linux'
         with:
           node-version-file: .nvmrc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: astral-sh/setup-uv@v6
-        if: runner.os == 'Linux'
         with:
           version: "0.12.5"
-      - name: Test core
-        if: runner.os == 'Linux'
-        run: FLINT_TEST_UV="$(command -v uv)" cargo test --locked -p flint-core -- --test-threads=1
-      - name: Test core (library and tools)
-        if: runner.os == 'Windows'
-        run: cargo test --locked -p flint-core --lib --bins
+      - name: Test
+        shell: bash
+        run: |
+          export FLINT_TEST_UV="$(python -c 'import shutil; print(shutil.which("uv"))')"
+          export FLINT_TEST_PYTHON="$(python -c 'import sys; print(sys.executable)')"
+          cargo test --locked -p flint-platform -p flint-core -- --test-threads=1

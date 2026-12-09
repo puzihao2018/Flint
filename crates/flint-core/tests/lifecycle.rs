@@ -13,6 +13,11 @@ fn port() -> u16 {
         .unwrap()
         .port()
 }
+/// The Python used by the fixtures: FLINT_TEST_PYTHON, or python3 (python on Windows).
+fn python() -> String {
+    std::env::var("FLINT_TEST_PYTHON")
+        .unwrap_or_else(|_| if cfg!(windows) { "python" } else { "python3" }.into())
+}
 fn engine() -> (tempfile::TempDir, Engine) {
     let root = tempfile::tempdir().unwrap();
     let e = Engine::new(root.path().to_path_buf(), PathBuf::from("/missing-uv")).unwrap();
@@ -27,8 +32,10 @@ fn add(e: &Engine, dir: &std::path::Path, mode: &str) -> String {
     c.port = port();
     c.health_path = "/health".into();
     let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/service.py");
+    // Double quotes work in both sh and cmd.exe.
     c.command = format!(
-        "/usr/bin/python3 '{}' --port ${{port}} --mode {mode}",
+        "{} \"{}\" --port ${{port}} --mode {mode}",
+        python(),
         fixture.display()
     );
     if mode.starts_with("mcp") {
@@ -86,28 +93,16 @@ fn descendants_are_stopped() {
     wait(&e, &id, "running");
     let pid = fs::read_to_string(root.path().join("child.pid"))
         .unwrap()
-        .parse::<i32>()
+        .parse::<u32>()
         .unwrap();
     e.stop(&id).unwrap();
     wait(&e, &id, "stopped");
     ensure_port_free(e.view(&id).unwrap().config.port).unwrap();
     thread::sleep(Duration::from_millis(300));
-    assert!(!alive(pid), "descendant {pid} survived stop");
-}
-/// A killed process whose parent already exited is reparented to PID 1. Under a
-/// container init that does not reap, it lingers as a zombie: dead, but still
-/// visible to kill(pid, 0).
-fn alive(pid: i32) -> bool {
-    if unsafe { libc::kill(pid, 0) } != 0 {
-        return false;
-    }
-    #[cfg(target_os = "linux")]
-    if let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) {
-        if let Some((_, rest)) = stat.rsplit_once(')') {
-            return !rest.trim_start().starts_with('Z');
-        }
-    }
-    true
+    assert!(
+        !flint_platform::process::is_running(pid),
+        "descendant {pid} survived stop"
+    );
 }
 #[test]
 fn crash_and_wrong_health_are_not_running() {
@@ -438,11 +433,18 @@ fn uninstall_persistence_failure_happens_before_file_deletion() {
     assert!(!env.exists());
 }
 
-#[cfg(target_os = "macos")]
 #[test]
 fn port_preflight_detects_ipv4_and_ipv6_loopback_and_wildcard_listeners() {
     for address in ["127.0.0.1:0", "0.0.0.0:0", "[::1]:0", "[::]:0"] {
-        let listener = TcpListener::bind(address).unwrap();
+        let listener = match TcpListener::bind(address) {
+            Ok(listener) => listener,
+            // Hosts without IPv6 (some containers) cannot run the IPv6 cases.
+            Err(error) if address.starts_with('[') => {
+                eprintln!("skipping {address}: {error}");
+                continue;
+            }
+            Err(error) => panic!("{address}: {error}"),
+        };
         let port = listener.local_addr().unwrap().port();
         let error = ensure_port_free(port).unwrap_err();
         assert!(error.contains(&format!("端口 {port} 已被占用")), "{error}");
@@ -493,11 +495,11 @@ fn structured_manifest_install_run_persist_and_reconfigure() {
     let manifest = serde_json::json!({
         "schemaVersion":"0.2", "id":"example.test", "version":"1.0.0", "name":"Structured",
         "environment":{"mode":"existing"}, "parameters":{"port":{"default":port()}},
-        "install":[{"program":"/usr/bin/python3", "args":["-c",
+        "install":[{"program":python(), "args":["-c",
           "import os,sys,pathlib; pathlib.Path('arguments.txt').write_text(sys.argv[1]); pathlib.Path('port.txt').write_text(os.environ['TEST_PORT']); assert os.path.isdir(os.environ['LAUNCHER_CACHE_DIR'])", literal],
           "env":{"TEST_PORT":"${port}"}}],
         "service":{"protocol":"http-api", "healthPath":"/health", "run":{
-          "program":"/usr/bin/python3", "args":[fixture.to_str().unwrap(),"--port","${port}","--mode","http"]}}
+          "program":python(), "args":[fixture.to_str().unwrap(),"--port","${port}","--mode","http"]}}
     });
     let c = manifest::parse(&manifest.to_string(), &project).unwrap();
     assert!(!project.join("arguments.txt").exists());
@@ -557,7 +559,7 @@ fn custom_install_cancellation_keeps_start_disabled() {
     let id = add(&e, root.path(), "http");
     let mut c = e.view(&id).unwrap().config;
     c.install_steps = vec![flint_core::engine::CommandSpec {
-        program: "/usr/bin/python3".into(),
+        program: python(),
         args: vec!["-c".into(), "import time; time.sleep(60)".into()],
         env: Default::default(),
     }];
@@ -598,8 +600,7 @@ fn bundled_webapp_examples_install_serve_change_port_and_stop() {
             for spec in c.install_steps.iter_mut().chain(c.run.iter_mut()) {
                 spec.program = uv.display().to_string();
                 spec.env.insert("UV_OFFLINE".into(), "true".into());
-                spec.env
-                    .insert("UV_PYTHON".into(), "/usr/bin/python3".into());
+                spec.env.insert("UV_PYTHON".into(), python());
                 spec.env
                     .insert("UV_PYTHON_DOWNLOADS".into(), "never".into());
             }
