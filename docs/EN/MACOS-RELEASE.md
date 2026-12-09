@@ -12,7 +12,7 @@ On a clean checkout, install Xcode Command Line Tools, Python 3.9+, Node 24, and
 npm ci
 npm test
 npm run release:mac
-cd release/0.1.13
+cd release/0.1.14
 shasum -a 256 -c SHA256SUMS.txt
 ```
 

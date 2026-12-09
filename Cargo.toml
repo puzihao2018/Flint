@@ -3,6 +3,6 @@ resolver = "2"
 members = ["crates/flint-platform", "crates/flint-core", "src-tauri"]
 
 [workspace.package]
-version = "0.1.13"
+version = "0.1.14"
 edition = "2021"
 license = "MIT"

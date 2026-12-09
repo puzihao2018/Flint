@@ -2,9 +2,11 @@
 
 [简体中文](../CN/CHANGELOG.md)
 
-## Unreleased
+## 0.1.14 — 2026-12-09
 
 Added one-click in-app updates from GitHub releases. Flint checks at launch and twice a day (can be turned off), shows the new version in the sidebar, menu bar panel, and settings, verifies the update's signature, then stops its services and relaunches. Tagged releases now publish a signed update archive and `latest.json`.
+
+Under the hood, the engine moved into a separate `flint-core` crate with no desktop dependency, and a new `flint-platform` layer handles processes, ports, and shell lookup on macOS, Linux, and Windows. The core is now tested on all three systems; this release still ships for macOS only.
 
 ## 0.1.13 — 2026-11-02
 
