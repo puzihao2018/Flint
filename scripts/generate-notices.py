@@ -46,8 +46,9 @@ def main():
         "cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", "aarch64-apple-darwin",
         "--manifest-path", str(ROOT / "src-tauri/Cargo.toml")], cwd=ROOT))
     nodes = {node["id"] for node in metadata["resolve"]["nodes"]}
+    own = set(metadata["workspace_members"])
     for item in sorted(metadata["packages"], key=lambda x: (x["name"], x["version"])):
-        if item["id"] not in nodes or item["name"] == "service-launcher":
+        if item["id"] not in nodes or item["id"] in own:
             continue
         directory = Path(item["manifest_path"]).parent
         extra = Path(item["license_file"]) if item.get("license_file") else None

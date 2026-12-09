@@ -65,7 +65,7 @@ fn legacy_release() -> String {
 
 fn release(version: &str) -> Result<Value> {
     let catalog: Value =
-        serde_json::from_str(include_str!("../../registry/mineru.json")).map_err(err)?;
+        serde_json::from_str(include_str!("../../../registry/mineru.json")).map_err(err)?;
     catalog["releases"]
         .as_array()
         .unwrap()
@@ -218,7 +218,7 @@ impl Engine {
         self.root.display().to_string()
     }
     pub fn catalog(&self) -> Value {
-        serde_json::from_str(include_str!("../../registry/mineru.json")).unwrap()
+        serde_json::from_str(include_str!("../../../registry/mineru.json")).unwrap()
     }
     pub fn views(&self) -> Vec<View> {
         self.inner
@@ -655,34 +655,32 @@ impl Engine {
                     .arg(self.env_dir(c)),
             )?;
         }
-        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-        {
-            let lock = self.env_dir(c).parent().unwrap().join("requirements.lock");
-            fs::write(
-                &lock,
-                match c.version.as_str() {
-                    "4.0.12" => include_str!("../../registry/mineru-4.0.12-macos-arm64.lock"),
-                    "4.1.2" => include_str!("../../registry/mineru-macos-arm64.lock"),
-                    _ => return Err("缺少该 Release 的依赖锁".into()),
-                },
-            )
-            .map_err(err)?;
-            self.step(
-                c,
-                cancel,
-                &format!("安装 MinerU {} 与固定依赖", c.version),
-                Command::new(&self.uv)
-                    .args(["pip", "sync", "--python"])
-                    .arg(self.bin(c, "python"))
-                    .arg(&lock),
-            )?;
-        }
-        #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-        {
+        // Dependency locks exist only for Apple Silicon so far; other targets
+        // get theirs once they are validated.
+        if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
             return Err(
                 "此 alpha 的 MinerU 配方仅在 Apple Silicon 上准备；其他平台尚待验证".into(),
             );
         }
+        let lock = self.env_dir(c).parent().unwrap().join("requirements.lock");
+        fs::write(
+            &lock,
+            match c.version.as_str() {
+                "4.0.12" => include_str!("../../../registry/mineru-4.0.12-macos-arm64.lock"),
+                "4.1.2" => include_str!("../../../registry/mineru-macos-arm64.lock"),
+                _ => return Err("缺少该 Release 的依赖锁".into()),
+            },
+        )
+        .map_err(err)?;
+        self.step(
+            c,
+            cancel,
+            &format!("安装 MinerU {} 与固定依赖", c.version),
+            Command::new(&self.uv)
+                .args(["pip", "sync", "--python"])
+                .arg(self.bin(c, "python"))
+                .arg(&lock),
+        )?;
         self.update(&c.id, |e| e.view.config.installed = true);
         self.save()?;
         if c.tier != "flash" {

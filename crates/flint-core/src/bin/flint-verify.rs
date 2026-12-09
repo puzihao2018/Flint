@@ -1,5 +1,5 @@
 //! Headless integration harness. Does not connect to, or control, a running GUI.
-use launcher_core::engine::Engine;
+use flint_core::engine::Engine;
 use std::{
     path::PathBuf,
     thread,

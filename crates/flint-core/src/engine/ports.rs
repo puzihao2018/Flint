@@ -62,6 +62,9 @@ fn listener_details(_port: u16) -> Vec<String> {
     Vec::new()
 }
 
+// Parses lsof -F output; only the macOS lookup uses it until other platforms
+// get their own listener lookup.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn parse_listeners(text: &str) -> Vec<String> {
     let (mut pid, mut name, mut family) = (String::new(), String::new(), String::new());
     let mut result = Vec::new();

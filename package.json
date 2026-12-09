@@ -9,7 +9,7 @@
     "tauri": "tauri",
     "desktop": "tauri dev",
     "package": "tauri build --bundles app -- --locked",
-    "test": "npm run test:i18n && cargo test --locked --manifest-path src-tauri/Cargo.toml -- --test-threads=1",
+    "test": "npm run test:i18n && cargo test --locked --workspace -- --test-threads=1",
     "format": "prettier --write src vite.config.ts",
     "prepare:runtime": "python3 scripts/prepare-runtime.py",
     "notices": "python3 scripts/generate-notices.py",
@@ -17,7 +17,7 @@
     "pretest": "npm run prepare:runtime",
     "prepackage": "npm run check:version",
     "release:mac": "python3 scripts/release-macos.py",
-    "manifest:check": "cargo run --quiet --locked --manifest-path src-tauri/Cargo.toml --bin flint-manifest -- check",
+    "manifest:check": "cargo run --quiet --locked -p flint-core --bin flint-manifest -- check",
     "test:i18n": "node scripts/test-i18n.mjs",
     "site:build": "python3 scripts/build-website.py"
   },

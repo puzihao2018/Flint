@@ -1,0 +1,53 @@
+name: Core on Linux and Windows
+# flint-core has no UI dependency, so it builds and tests without a webview.
+# The desktop app is still built and released on macOS by macos.yml.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up pinned Rust toolchain
+        shell: bash
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+          rustup default 1.99.1
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+      - name: Lint core
+        if: runner.os == 'Linux'
+        run: cargo clippy --locked -p flint-core --all-targets -- -D warnings
+      # The lifecycle tests still use Unix process tools; they are ported to
+      # Windows together with the platform layer.
+      - name: Lint core (library and tools)
+        if: runner.os == 'Windows'
+        run: cargo clippy --locked -p flint-core --lib --bins -- -D warnings
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux'
+        with:
+          node-version-file: .nvmrc
+      - uses: astral-sh/setup-uv@v6
+        if: runner.os == 'Linux'
+        with:
+          version: "0.12.5"
+      - name: Test core
+        if: runner.os == 'Linux'
+        run: FLINT_TEST_UV="$(command -v uv)" cargo test --locked -p flint-core -- --test-threads=1
+      - name: Test core (library and tools)
+        if: runner.os == 'Windows'
+        run: cargo test --locked -p flint-core --lib --bins

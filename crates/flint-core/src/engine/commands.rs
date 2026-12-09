@@ -1,7 +1,7 @@
 //! Argument boundaries are preserved; structured arguments are never shell source.
 use super::{Config, Engine, Result};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, path::Path, process::Command};
+use std::{collections::BTreeMap, process::Command};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -81,7 +81,7 @@ impl Engine {
         // Homebrew), but pass program and args as positional data, never source.
         #[cfg(unix)]
         let mut cmd = {
-            let shell = if Path::new("/bin/zsh").exists() {
+            let shell = if std::path::Path::new("/bin/zsh").exists() {
                 "/bin/zsh"
             } else {
                 "/bin/sh"

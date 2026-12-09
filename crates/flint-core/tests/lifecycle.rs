@@ -1,4 +1,4 @@
-use launcher_core::engine::{ensure_port_free, Config, Engine};
+use flint_core::engine::{ensure_port_free, Config, Engine};
 use std::{
     fs,
     net::TcpListener,
@@ -26,7 +26,7 @@ fn add(e: &Engine, dir: &std::path::Path, mode: &str) -> String {
     c.cwd = dir.display().to_string();
     c.port = port();
     c.health_path = "/health".into();
-    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/service.py");
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/service.py");
     c.command = format!(
         "/usr/bin/python3 '{}' --port ${{port}} --mode {mode}",
         fixture.display()
@@ -92,7 +92,22 @@ fn descendants_are_stopped() {
     wait(&e, &id, "stopped");
     ensure_port_free(e.view(&id).unwrap().config.port).unwrap();
     thread::sleep(Duration::from_millis(300));
-    assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+    assert!(!alive(pid), "descendant {pid} survived stop");
+}
+/// A killed process whose parent already exited is reparented to PID 1. Under a
+/// container init that does not reap, it lingers as a zombie: dead, but still
+/// visible to kill(pid, 0).
+fn alive(pid: i32) -> bool {
+    if unsafe { libc::kill(pid, 0) } != 0 {
+        return false;
+    }
+    #[cfg(target_os = "linux")]
+    if let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) {
+        if let Some((_, rest)) = stat.rsplit_once(')') {
+            return !rest.trim_start().starts_with('Z');
+        }
+    }
+    true
 }
 #[test]
 fn crash_and_wrong_health_are_not_running() {
@@ -275,8 +290,8 @@ fn uninstall_options(
     environment: bool,
     models: bool,
     data: bool,
-) -> launcher_core::engine::RemovalOptions {
-    launcher_core::engine::RemovalOptions {
+) -> flint_core::engine::RemovalOptions {
+    flint_core::engine::RemovalOptions {
         environment,
         models,
         data,
@@ -468,11 +483,11 @@ fn startup_collision_is_clear_and_old_errors_do_not_taint_later_failures() {
 
 #[test]
 fn structured_manifest_install_run_persist_and_reconfigure() {
-    use launcher_core::manifest;
+    use flint_core::manifest;
     let (root, e) = engine();
     let project = root.path().join("project with spaces");
     fs::create_dir(&project).unwrap();
-    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/service.py");
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/service.py");
     // These metacharacters must remain literal arguments, never shell source.
     let literal = "space ' quote ; $(touch SHOULD_NOT_EXIST) `touch ALSO_NOT`";
     let manifest = serde_json::json!({
@@ -541,7 +556,7 @@ fn custom_install_cancellation_keeps_start_disabled() {
     let (root, e) = engine();
     let id = add(&e, root.path(), "http");
     let mut c = e.view(&id).unwrap().config;
-    c.install_steps = vec![launcher_core::engine::CommandSpec {
+    c.install_steps = vec![flint_core::engine::CommandSpec {
         program: "/usr/bin/python3".into(),
         args: vec!["-c".into(), "import time; time.sleep(60)".into()],
         env: Default::default(),
@@ -557,7 +572,7 @@ fn custom_install_cancellation_keeps_start_disabled() {
 
 #[test]
 fn bundled_webapp_examples_install_serve_change_port_and_stop() {
-    let examples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../examples");
+    let examples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     for name in ["node-webapp", "python-webapp"] {
         let (root, e) = engine();
         let project = root.path().join("project with spaces");
@@ -569,11 +584,17 @@ fn bundled_webapp_examples_install_serve_change_port_and_stop() {
             }
         }
         let mut c =
-            launcher_core::manifest::read(project.join("launcher.yaml").to_str().unwrap()).unwrap();
+            flint_core::manifest::read(project.join("launcher.yaml").to_str().unwrap()).unwrap();
         c.port = port();
         // Use the verified bundled uv and existing CI Python; no network/model downloads.
         if name == "python-webapp" {
-            let uv = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/uv");
+            // The desktop build bundles uv here; CI on other platforms may point
+            // FLINT_TEST_UV at a pinned uv instead.
+            let uv = std::env::var_os("FLINT_TEST_UV")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| {
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/uv")
+                });
             for spec in c.install_steps.iter_mut().chain(c.run.iter_mut()) {
                 spec.program = uv.display().to_string();
                 spec.env.insert("UV_OFFLINE".into(), "true".into());

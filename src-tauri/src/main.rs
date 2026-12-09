@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use launcher_core::engine::{Config, Engine, RemovalOptions, RemovalPreview, View};
-use launcher_core::preferences::{self, Language, PreferenceStore, Preferences};
+use flint_core::engine::{Config, Engine, RemovalOptions, RemovalPreview, View};
+mod preferences;
+use preferences::{Language, PreferenceStore, Preferences};
 use std::{
     path::PathBuf,
     sync::{
@@ -147,7 +148,7 @@ fn quit_app(app: tauri::AppHandle) {
 
 #[tauri::command]
 fn read_manifest(path: String) -> Result<Config, String> {
-    launcher_core::manifest::read(&path)
+    flint_core::manifest::read(&path)
 }
 
 #[tauri::command]

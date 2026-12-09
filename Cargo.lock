@@ -1016,6 +1016,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "flint-core"
+version = "0.1.13"
+dependencies = [
+ "libc",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
 name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3388,18 +3401,15 @@ dependencies = [
 name = "service-launcher"
 version = "0.1.13"
 dependencies = [
- "libc",
+ "flint-core",
  "open",
- "reqwest 0.12.28",
  "serde",
  "serde_json",
- "serde_yaml",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
  "tempfile",
- "uuid",
 ]
 
 [[package]]
