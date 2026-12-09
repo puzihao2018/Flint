@@ -1,0 +1,82 @@
+name: MinerU on Linux and Windows
+# Installs each built-in MinerU release from its committed lock through the
+# real `flint` CLI, starts it, and parses a one-page PDF. Runs when a lock or
+# the recipe changes, weekly (upstream wheels can disappear), and on demand.
+on:
+  pull_request:
+    paths:
+      - registry/**
+      - crates/flint-core/src/engine/recipes/**
+      - .github/workflows/mineru.yml
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mineru-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mineru:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+        version: ["4.1.2", "4.0.12"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      FLINT_DATA_DIR: ${{ runner.temp }}/flint-data
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+      - name: Fetch the pinned uv and build flint
+        run: |
+          python scripts/prepare-runtime.py --uv-only
+          cargo build --locked --release -p flint-cli
+          echo "FLINT_UV=$(ls "$PWD"/src-tauri/resources/uv* | head -1)" >> "$GITHUB_ENV"
+          echo "$PWD/target/release" >> "$GITHUB_PATH"
+      - name: Host Flint headless
+        run: |
+          flint serve > "$RUNNER_TEMP/serve.log" 2>&1 &
+          for _ in $(seq 30); do flint --json call hello && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/serve.log"; exit 1
+      - name: Register MinerU ${{ matrix.version }} with the flash tier
+        run: |
+          id=$(flint --json add-release mineru "${{ matrix.version }}" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          flint --json get "$id" | python -c '
+          import json, sys
+          config = json.load(sys.stdin)["config"]
+          config["tier"] = "flash"
+          print(json.dumps({"config": config}))' > "$RUNNER_TEMP/save.json"
+          flint --json call save "$(cat "$RUNNER_TEMP/save.json")"
+          echo "MINERU_ID=$id" >> "$GITHUB_ENV"
+      - name: Install from the lock
+        run: flint install "$MINERU_ID" --timeout 2400 || { flint logs "$MINERU_ID" | tail -80; exit 1; }
+      - name: Start and pass Flint's health and API checks
+        run: |
+          flint --json start "$MINERU_ID" --timeout 600 > "$RUNNER_TEMP/started.json" || { flint logs "$MINERU_ID" | tail -80; exit 1; }
+          cat "$RUNNER_TEMP/started.json"
+          python -c 'import json,sys; print("ENDPOINT=" + json.load(open(sys.argv[1]))["endpoint"])' "$RUNNER_TEMP/started.json" >> "$GITHUB_ENV"
+      - name: Parse a one-page PDF
+        run: |
+          if [ "${{ matrix.version }}" = 4.0.12 ]; then
+            python scripts/verify-mineru-4.0.py --base "$ENDPOINT" --tier flash --out "$RUNNER_TEMP/out" tests/fixtures/hello.pdf
+          else
+            python scripts/verify-mineru.py --base "$ENDPOINT" --tier flash --out "$RUNNER_TEMP/out" tests/fixtures/hello.pdf
+          fi || { flint logs "$MINERU_ID" | tail -80; exit 1; }
+      - name: Stop
+        if: always()
+        run: |
+          flint stop "$MINERU_ID" --timeout 60 || true
+          flint logs "$MINERU_ID" | tail -40 || true
