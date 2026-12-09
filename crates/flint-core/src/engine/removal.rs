@@ -59,10 +59,10 @@ impl Engine {
         c.validate()?;
         if options.environment || options.models {
             if c.recipe != "mineru" {
-                return Err("自定义服务的项目与环境不由 Flint 安装，不能卸载".into());
+                return Err(msg!("custom_not_uninstallable"));
             }
             if self.shared_release(c) {
-                return Err("其他服务仍共用此版本，不能卸载其环境或模型".into());
+                return Err(msg!("release_shared"));
             }
         }
         Ok(())
@@ -92,35 +92,35 @@ impl Engine {
     pub fn remove_with_options(&self, id: &str, options: RemovalOptions) -> Result<()> {
         let c = {
             let mut inner = self.inner.lock().unwrap();
-            let e = inner.get_mut(id).ok_or("找不到服务")?;
+            let e = inner.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
             if e.removing {
-                return Err("服务正在删除".into());
+                return Err(msg!("service_being_removed"));
             }
             if e.view.status == "interrupted" {
-                return Err("请先确认旧进程已结束并清除中断记录".into());
+                return Err(msg!("interrupted_confirm_first"));
             }
             e.removing = true;
             e.view.error = None;
             if e.busy {
                 e.cancel.store(true, Ordering::SeqCst);
-                e.view.status = "stopping".into();
-                e.view.stage = "正在停止服务，以便删除".into();
+                e.view.status = Status::Stopping;
+                e.view.stage = Some(msg!("stage_stopping_for_removal"));
             }
             e.view.config.clone()
         };
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let mut inner = self.inner.lock().unwrap();
-            let e = inner.get_mut(id).ok_or("找不到服务")?;
+            let e = inner.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
             if !e.busy {
                 e.busy = true;
-                e.view.status = "removing".into();
-                e.view.stage = "正在删除所选内容".into();
+                e.view.status = Status::Removing;
+                e.view.stage = Some(msg!("stage_removing_files"));
                 break;
             }
             if Instant::now() >= deadline {
                 e.removing = false;
-                return Err("服务尚未停止，未删除文件；请稍后重试".into());
+                return Err(msg!("not_stopped_no_files_removed"));
             }
             drop(inner);
             thread::sleep(Duration::from_millis(100));
@@ -130,9 +130,9 @@ impl Engine {
             self.update(id, |e| {
                 e.busy = false;
                 e.removing = false;
-                e.view.status = "error".into();
-                e.view.stage.clear();
-                e.view.error = Some(format!("删除未完成：{error}。服务登记已保留，可重试。"));
+                e.view.status = Status::Error;
+                e.view.stage = None;
+                e.view.error = Some(msg!("removal_incomplete", error = error));
             });
         }
         result
@@ -155,7 +155,9 @@ impl Engine {
         }
         {
             let mut inner = self.inner.lock().unwrap();
-            let e = inner.get_mut(&c.id).ok_or("找不到服务")?;
+            let e = inner
+                .get_mut(&c.id)
+                .ok_or_else(|| msg!("service_not_found"))?;
             let before = e.view.config.clone();
             if options.environment {
                 e.view.config.installed = false;
@@ -178,10 +180,12 @@ impl Engine {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
                 Err(e) => Err(e),
             }
-            .map_err(|e| format!("{}: {e}", path.display()))?;
+            .map_err(|e| Message::raw(format!("{}: {e}", path.display())))?;
         }
         let mut inner = self.inner.lock().unwrap();
-        let removed = inner.remove(&c.id).ok_or("找不到服务")?;
+        let removed = inner
+            .remove(&c.id)
+            .ok_or_else(|| msg!("service_not_found"))?;
         if let Err(error) = self.save_entries(&inner) {
             inner.insert(c.id.clone(), removed);
             return Err(error);
@@ -194,21 +198,21 @@ fn validate_path(root: &Path, path: &Path) -> Result<()> {
     use std::path::Component;
     let relative = path
         .strip_prefix(root)
-        .map_err(|_| "删除路径不属于 Flint 数据目录")?;
+        .map_err(|_| msg!("removal_path_outside"))?;
     let components: Vec<_> = relative.components().collect();
     if components.is_empty()
         || components
             .iter()
             .any(|c| !matches!(c, Component::Normal(_)))
     {
-        return Err("无效的删除路径".into());
+        return Err(msg!("removal_path_invalid"));
     }
     let mut parent = root.to_path_buf();
     for component in &components[..components.len() - 1] {
         parent.push(component);
         match fs::symlink_metadata(&parent) {
             Ok(meta) if meta.file_type().is_symlink() => {
-                return Err("删除路径的父目录是符号链接，请先检查存储位置".into())
+                return Err(msg!("removal_parent_symlink"))
             }
             Ok(_) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,

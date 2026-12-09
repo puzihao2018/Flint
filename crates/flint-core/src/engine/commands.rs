@@ -18,7 +18,7 @@ impl CommandSpec {
             || self.program.contains(['\0', '\n', '\r'])
             || self.program.contains("${")
         {
-            return Err("program 必须是可执行文件名称或路径，不接受占位符".into());
+            return Err(msg!("program_invalid"));
         }
         for (key, value) in &self.env {
             if key.is_empty()
@@ -26,7 +26,7 @@ impl CommandSpec {
                 || key.as_bytes()[0].is_ascii_digit()
                 || key.to_ascii_uppercase().starts_with("LAUNCHER_")
             {
-                return Err("env 名称无效，且不能覆盖 LAUNCHER_ 保留变量".into());
+                return Err(msg!("env_name_invalid"));
             }
             validate_template(value)?;
         }
@@ -42,13 +42,18 @@ impl CommandSpec {
 }
 fn validate_template(value: &str) -> Result<()> {
     if value.contains('\0') {
-        return Err("命令参数不能包含 NUL".into());
+        return Err(msg!("argument_has_nul"));
     }
     let mut rest = value;
     while let Some((_, tail)) = rest.split_once("${") {
-        let (key, suffix) = tail.split_once('}').ok_or("占位符缺少结束括号")?;
+        let (key, suffix) = tail
+            .split_once('}')
+            .ok_or_else(|| msg!("placeholder_unclosed"))?;
         if !["port", "host", "dataDir", "cacheDir"].contains(&key) {
-            return Err(format!("不支持的占位符：${{{key}}}"));
+            return Err(msg!(
+                "placeholder_unsupported",
+                placeholder = format!("${{{key}}}")
+            ));
         }
         rest = suffix;
     }

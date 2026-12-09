@@ -18,7 +18,14 @@ pub fn ensure_port_free(port: u16) -> Result<()> {
             Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {
                 return Err(conflict_message(port, &listener_details(port)));
             }
-            Err(error) => return Err(format!("无法检查端口 {port}（{address}）：{error}")),
+            Err(error) => {
+                return Err(msg!(
+                    "port_check_failed",
+                    port = port,
+                    address = address.to_string(),
+                    error = error.to_string()
+                ))
+            }
         }
     }
     Ok(())
@@ -39,25 +46,23 @@ fn ipv6_unavailable(error: &std::io::Error) -> bool {
     }
     false
 }
-fn conflict_message(port: u16, owners: &[String]) -> String {
-    let detail = if owners.is_empty() {
-        String::new()
+fn conflict_message(port: u16, owners: &[String]) -> Message {
+    if owners.is_empty() {
+        msg!("port_in_use", port = port)
     } else {
-        format!("：{}", owners.join("；"))
-    };
-    format!("端口 {port} 已被占用{detail}。请先停止占用进程，或修改此服务的端口后再启动。")
+        msg!("port_in_use_by", port = port, owners = owners.join("; "))
+    }
 }
 /// Human-readable owners of a listening port, for conflict messages.
 fn listener_details(port: u16) -> Vec<String> {
     let mut owners: Vec<String> = Vec::new();
     for l in flint_platform::ports::listeners(port) {
-        let item = format!(
-            "{}（PID {}，{} {}）",
-            if l.name.is_empty() { "进程" } else { &l.name },
-            l.pid,
-            l.family,
-            l.address
-        );
+        // Language-neutral on purpose: it is embedded in every locale's message.
+        let item = if l.name.is_empty() {
+            format!("PID {} ({} {})", l.pid, l.family, l.address)
+        } else {
+            format!("{} (PID {}, {} {})", l.name, l.pid, l.family, l.address)
+        };
         if !owners.contains(&item) {
             owners.push(item);
         }
@@ -80,7 +85,7 @@ pub(super) fn exit_error(
     ready: bool,
     log_path: &Path,
     offset: u64,
-) -> String {
+) -> Message {
     if !ready {
         // Only inspect output from this attempt, not an old failed launch.
         let collision = (|| -> std::io::Result<bool> {
@@ -96,8 +101,12 @@ pub(super) fn exit_error(
         .unwrap_or(false);
         let owners = listener_details(port);
         if collision || !owners.is_empty() {
-            return format!("启动失败（{exit}）：{}", conflict_message(port, &owners));
+            return msg!(
+                "startup_failed",
+                exit = exit,
+                error = conflict_message(port, &owners)
+            );
         }
     }
-    format!("服务意外退出（{exit}）。请查看运行日志中的具体错误。")
+    msg!("exited_unexpectedly", exit = exit)
 }

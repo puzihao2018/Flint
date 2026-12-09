@@ -10,13 +10,13 @@ Under **Settings & storage → Language**, Flint supports Follow system, Simplif
 - src/i18n.ts resolves the locale, looks up messages, and interpolates values locally.
 - src-tauri/src/preferences.rs writes preferences.json in the data directory using a temporary file and replacement. A failed write leaves the in-memory preference unchanged. Preferences are independent of service configuration.
 - The main window and menu bar synchronize through the preferences-changed event. The WebView supplies the system language on startup. An explicit preference takes precedence.
-- src/locales/backend-templates.json maps known engine diagnostics to translated display strings. Unknown errors and original logs retain their text. Prefer error codes and structured arguments for new complex diagnostics.
+- crates/flint-core/messages.json is the catalog of engine and desktop messages (errors, progress stages, log lines). Each has a stable code such as `port_in_use_by` and Chinese and English text with named placeholders. The engine returns `{"code", "params", "message"}`, where `message` is English and a parameter can itself be a message. The UI renders the code in the chosen locale (`describe()` in src/i18n.ts), and scripts and agents can branch on the code. Unknown codes fall back to `message`. Service logs stay in Chinese for now.
 
 ## Editing copy
 
 Use t() with a complete message key and named parameters. Keep keys and placeholder sets identical in both resources. Treat command examples such as `${port}` as literal text. Translate Flint's empty-log placeholder but preserve user-provided names, paths, commands, versions, and logs. Native file pickers follow the operating system.
 
-Add translations for static engine messages and full templates for dynamic diagnostics. Preserve ports, PIDs, paths, and other diagnostic values. Apply templates only to the diagnostic display.
+To add an engine message, add a code with both texts to messages.json and return `msg!("code", name = value)`. Never format a sentence in Rust. Keep ports, PIDs, paths and other diagnostic values as parameters. A Rust test fails if a code is used but missing from the catalog, defined but unused, or has mismatched placeholders.
 
 ## Adding a language
 

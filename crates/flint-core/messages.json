@@ -1,0 +1,402 @@
+{
+  "raw": {
+    "zh-CN": "{text}",
+    "en": "{text}"
+  },
+  "release_not_adapted": {
+    "zh-CN": "该 Release 尚无经过适配的安装配方",
+    "en": "There is no adapted installation recipe for this release"
+  },
+  "name_required": {
+    "zh-CN": "请填写服务名称（最多 120 字符）",
+    "en": "Enter a service name (up to 120 characters)"
+  },
+  "port_out_of_range": {
+    "zh-CN": "端口需要在 1024–65535 之间",
+    "en": "The port must be between 1024 and 65535"
+  },
+  "protocol_unsupported": {
+    "zh-CN": "不支持的协议",
+    "en": "Unsupported protocol"
+  },
+  "health_path_invalid": {
+    "zh-CN": "健康检查路径需要是 / 开头的本地路径",
+    "en": "The health check must use a local path starting with /"
+  },
+  "deployment_unsupported": {
+    "zh-CN": "不支持的部署配置",
+    "en": "Unsupported installation configuration"
+  },
+  "run_and_command_conflict": {
+    "zh-CN": "不能同时设置结构化 run 与 shell command",
+    "en": "Structured run and shell command cannot both be set"
+  },
+  "too_many_install_steps": {
+    "zh-CN": "安装步骤不能超过 32 项",
+    "en": "There can be at most 32 installation steps"
+  },
+  "command_and_cwd_required": {
+    "zh-CN": "请填写启动命令并选择存在的工作目录",
+    "en": "Enter a startup command and choose an existing working directory"
+  },
+  "config_corrupt": {
+    "zh-CN": "服务配置损坏，未覆盖原文件：{error}",
+    "en": "Service configuration is invalid; the original file was not overwritten: {error}"
+  },
+  "service_id_invalid": {
+    "zh-CN": "无效的服务 ID",
+    "en": "Invalid service ID"
+  },
+  "previous_run_interrupted": {
+    "zh-CN": "上次 Launcher 未正常退出。请查看日志并确认旧进程已结束，再点击清除中断记录。不会根据旧 PID 自动终止进程。",
+    "en": "Flint did not exit cleanly last time. Check the logs and confirm the old process has ended before clearing the record. Processes are not terminated automatically using old PIDs."
+  },
+  "service_not_found": {
+    "zh-CN": "找不到服务",
+    "en": "Service not found"
+  },
+  "stop_before_edit": {
+    "zh-CN": "请先停止服务，再修改配置",
+    "en": "Stop the service before changing its configuration"
+  },
+  "release_immutable": {
+    "zh-CN": "请在应用市场选择另一个 Release；已有实例的版本不可覆盖",
+    "en": "Choose another release in the app catalog; an existing instance's version cannot be overwritten"
+  },
+  "recipe_unknown": {
+    "zh-CN": "未知的应用配方",
+    "en": "Unknown app recipe"
+  },
+  "service_being_removed": {
+    "zh-CN": "服务正在删除",
+    "en": "The service is being removed"
+  },
+  "no_free_port": {
+    "zh-CN": "没有可用端口",
+    "en": "No available port"
+  },
+  "stop_or_resolve_first": {
+    "zh-CN": "请先停止或处理上次中断",
+    "en": "Stop the service or resolve its previous interrupted run first"
+  },
+  "no_interruption_record": {
+    "zh-CN": "服务没有中断记录",
+    "en": "The service has no interruption record"
+  },
+  "flint_quitting": {
+    "zh-CN": "Launcher 正在退出",
+    "en": "Flint is quitting"
+  },
+  "service_busy": {
+    "zh-CN": "服务正在执行操作或需要处理上次中断",
+    "en": "The service is busy or its previous interrupted run needs attention"
+  },
+  "operation_cancelled": {
+    "zh-CN": "操作已取消：{error}",
+    "en": "Operation cancelled: {error}"
+  },
+  "cannot_execute": {
+    "zh-CN": "无法执行命令：{error}",
+    "en": "Cannot execute command: {error}"
+  },
+  "task_cancelled": {
+    "zh-CN": "任务已取消",
+    "en": "Task cancelled"
+  },
+  "task_cancelled_or_timed_out": {
+    "zh-CN": "任务取消或达到两小时超时限制",
+    "en": "The task was cancelled or exceeded the two-hour timeout"
+  },
+  "step_failed": {
+    "zh-CN": "{label}失败（{exit}），请查看日志",
+    "en": "{label} failed ({exit}); see the logs"
+  },
+  "no_install_steps": {
+    "zh-CN": "此服务没有声明安装步骤",
+    "en": "This service has no installation steps"
+  },
+  "stage_install_step": {
+    "zh-CN": "安装步骤 {step}/{total}",
+    "en": "Installation step {step}/{total}"
+  },
+  "install_cancelled": {
+    "zh-CN": "安装已取消",
+    "en": "Installation cancelled"
+  },
+  "install_complete": {
+    "zh-CN": "安装完成。点击启动服务。",
+    "en": "Installation complete. Click Start service."
+  },
+  "uv_missing": {
+    "zh-CN": "缺少随应用附带的 uv 运行时，请重新构建安装包",
+    "en": "The bundled uv runtime is missing; rebuild or reinstall Flint"
+  },
+  "release_missing_python": {
+    "zh-CN": "Release 缺少 Python 版本",
+    "en": "The release is missing its Python version"
+  },
+  "stage_prepare_python": {
+    "zh-CN": "准备 Python {version} 独立环境",
+    "en": "Preparing an isolated Python {version} environment"
+  },
+  "mineru_platform_unsupported": {
+    "zh-CN": "此 alpha 的 MinerU 配方仅在 Apple Silicon 上准备；其他平台尚待验证",
+    "en": "This alpha's MinerU recipe is prepared for Apple Silicon only; other platforms have not been validated"
+  },
+  "release_lock_missing": {
+    "zh-CN": "缺少该 Release 的依赖锁",
+    "en": "The dependency lock for this release is missing"
+  },
+  "stage_install_mineru": {
+    "zh-CN": "安装 MinerU {version} 与固定依赖",
+    "en": "Installing MinerU {version} and locked dependencies"
+  },
+  "stage_download_models": {
+    "zh-CN": "下载解析模型（首次需要较长时间）",
+    "en": "Downloading parsing models (the first download may take a while)"
+  },
+  "stage_verify_models": {
+    "zh-CN": "校验模型完整性",
+    "en": "Verifying model files"
+  },
+  "deploy_complete": {
+    "zh-CN": "部署完成。点击启动以运行本地服务。",
+    "en": "Installation complete. Start the service to run it locally."
+  },
+  "install_first": {
+    "zh-CN": "请先安装服务",
+    "en": "Install the service first"
+  },
+  "models_not_ready": {
+    "zh-CN": "请先完成模型准备；可点击继续部署",
+    "en": "Prepare the models first; click Continue installation"
+  },
+  "stage_check_models": {
+    "zh-CN": "检查本地模型文件",
+    "en": "Checking local model files"
+  },
+  "stage_start_api": {
+    "zh-CN": "启动本地 API",
+    "en": "Starting the local API"
+  },
+  "serial_model_loading": {
+    "zh-CN": "模型权重串行加载：HF_DEACTIVATE_ASYNC_LOAD=1",
+    "en": "Loading model weights serially: HF_DEACTIVATE_ASYNC_LOAD=1"
+  },
+  "starting_service": {
+    "zh-CN": "启动 {name}，端口 {port}",
+    "en": "Starting {name} on port {port}"
+  },
+  "service_stopped": {
+    "zh-CN": "服务已停止，进程组已清理",
+    "en": "Service stopped; its processes were cleaned up"
+  },
+  "startup_timeout": {
+    "zh-CN": "启动超过 300 秒，未通过服务检查。请查看日志。",
+    "en": "Startup exceeded 300 seconds without passing readiness checks. See the logs."
+  },
+  "check_passed": {
+    "zh-CN": "服务检查通过",
+    "en": "Service check passed"
+  },
+  "unhealthy": {
+    "zh-CN": "进程仍在运行，但服务检查连续失败",
+    "en": "The process is running, but service checks keep failing"
+  },
+  "stage_stopping": {
+    "zh-CN": "正在中断并清理进程",
+    "en": "Interrupting and cleaning up processes"
+  },
+  "mcp_stream_ended": {
+    "zh-CN": "MCP 流结束但未返回 initialize 响应",
+    "en": "The MCP stream ended without an initialize response"
+  },
+  "mcp_initialize_failed": {
+    "zh-CN": "MCP 初始化失败（此版本探测支持 2025-03-26）",
+    "en": "MCP initialization failed (this probe supports protocol 2025-03-26)"
+  },
+  "http_check_failed": {
+    "zh-CN": "HTTP 检查失败",
+    "en": "HTTP check failed"
+  },
+  "mineru_api_mismatch": {
+    "zh-CN": "响应不是预期的 MinerU {version} API",
+    "en": "The response does not match the expected MinerU {version} API"
+  },
+  "mineru_version_mismatch": {
+    "zh-CN": "MinerU 版本与配方不符",
+    "en": "The MinerU version does not match the recipe"
+  },
+  "port_check_failed": {
+    "zh-CN": "无法检查端口 {port}（{address}）：{error}",
+    "en": "Cannot check port {port} ({address}): {error}"
+  },
+  "port_in_use": {
+    "zh-CN": "端口 {port} 已被占用。请先停止占用进程，或修改此服务的端口后再启动。",
+    "en": "Port {port} is already in use. Stop the process using it, or change this service's port before starting."
+  },
+  "port_in_use_by": {
+    "zh-CN": "端口 {port} 已被占用：{owners}。请先停止占用进程，或修改此服务的端口后再启动。",
+    "en": "Port {port} is already in use by {owners}. Stop the process using it, or change this service's port before starting."
+  },
+  "startup_failed": {
+    "zh-CN": "启动失败（{exit}）：{error}",
+    "en": "Startup failed ({exit}): {error}"
+  },
+  "exited_unexpectedly": {
+    "zh-CN": "服务意外退出（{exit}）。请查看运行日志中的具体错误。",
+    "en": "The service exited unexpectedly ({exit}). See runtime logs for details."
+  },
+  "program_invalid": {
+    "zh-CN": "program 必须是可执行文件名称或路径，不接受占位符",
+    "en": "program must be an executable name or path; placeholders are not accepted"
+  },
+  "env_name_invalid": {
+    "zh-CN": "env 名称无效，且不能覆盖 LAUNCHER_ 保留变量",
+    "en": "Invalid environment variable name; reserved LAUNCHER_ variables cannot be overridden"
+  },
+  "argument_has_nul": {
+    "zh-CN": "命令参数不能包含 NUL",
+    "en": "Command arguments must not contain NUL"
+  },
+  "placeholder_unclosed": {
+    "zh-CN": "占位符缺少结束括号",
+    "en": "A placeholder is missing its closing brace"
+  },
+  "placeholder_unsupported": {
+    "zh-CN": "不支持的占位符：{placeholder}",
+    "en": "Unsupported placeholder: {placeholder}"
+  },
+  "manifest_too_large": {
+    "zh-CN": "清单不得超过 64 KB",
+    "en": "The manifest must not exceed 64 KB"
+  },
+  "manifest_invalid": {
+    "zh-CN": "清单格式不受支持：{error}",
+    "en": "Unsupported manifest format: {error}"
+  },
+  "schema_version_unsupported": {
+    "zh-CN": "不支持的 schemaVersion；请使用字符串 0.1 或 0.2",
+    "en": "Unsupported schemaVersion; use the string 0.1 or 0.2"
+  },
+  "manifest_v01_scope": {
+    "zh-CN": "本版导入仅支持 schemaVersion 0.1、category service、environment.mode existing；受管安装目前使用内置 MinerU 配方。",
+    "en": "Version 0.1 requires category service and environment.mode existing. Managed installation uses the built-in MinerU recipe."
+  },
+  "cwd_missing": {
+    "zh-CN": "工作目录不存在：{error}",
+    "en": "The working directory does not exist: {error}"
+  },
+  "manifest_v02_environment": {
+    "zh-CN": "0.2 仅支持 environment.mode: existing；通用 managed 环境尚未实现",
+    "en": "Version 0.2 only supports environment.mode: existing; generic managed environments are not implemented"
+  },
+  "app_id_invalid": {
+    "zh-CN": "应用 id 需以小写字母开头，只含小写字母、数字、点、横线或下划线，最多 120 字符",
+    "en": "App id must start with a lowercase letter and contain only lowercase letters, numbers, dots, hyphens, or underscores (up to 120 characters)"
+  },
+  "app_version_invalid": {
+    "zh-CN": "version 需是非空字符串，最多 80 字符",
+    "en": "version must be a nonempty string of up to 80 characters"
+  },
+  "platforms_invalid": {
+    "zh-CN": "platforms 仅接受 macos、linux、windows",
+    "en": "platforms accepts only macos, linux, or windows"
+  },
+  "platform_not_declared": {
+    "zh-CN": "此清单未声明支持当前平台",
+    "en": "This manifest does not declare support for the current platform"
+  },
+  "mcp_health_path_required": {
+    "zh-CN": "MCP 服务需要显式声明 healthPath，例如 /mcp",
+    "en": "MCP services must explicitly declare healthPath, such as /mcp"
+  },
+  "manifest_dir_missing": {
+    "zh-CN": "清单目录不存在",
+    "en": "The manifest directory does not exist"
+  },
+  "custom_not_uninstallable": {
+    "zh-CN": "自定义服务的项目与环境不由 Flint 安装，不能卸载",
+    "en": "Flint does not own this custom project's directory or environment and cannot uninstall them"
+  },
+  "release_shared": {
+    "zh-CN": "其他服务仍共用此版本，不能卸载其环境或模型",
+    "en": "Other services share this version; its environment and models cannot be uninstalled"
+  },
+  "interrupted_confirm_first": {
+    "zh-CN": "请先确认旧进程已结束并清除中断记录",
+    "en": "Confirm the old process has ended, then clear the interruption record"
+  },
+  "stage_stopping_for_removal": {
+    "zh-CN": "正在停止服务，以便删除",
+    "en": "Stopping the service before removal"
+  },
+  "stage_removing_files": {
+    "zh-CN": "正在删除所选内容",
+    "en": "Removing selected files"
+  },
+  "not_stopped_no_files_removed": {
+    "zh-CN": "服务尚未停止，未删除文件；请稍后重试",
+    "en": "The service has not stopped. No files were removed; try again shortly"
+  },
+  "removal_incomplete": {
+    "zh-CN": "删除未完成：{error}。服务登记已保留，可重试。",
+    "en": "Removal did not finish: {error}. The service remains registered; you can retry."
+  },
+  "removal_path_outside": {
+    "zh-CN": "删除路径不属于 Flint 数据目录",
+    "en": "The removal path is outside Flint's data directory"
+  },
+  "removal_path_invalid": {
+    "zh-CN": "无效的删除路径",
+    "en": "Invalid removal path"
+  },
+  "removal_parent_symlink": {
+    "zh-CN": "删除路径的父目录是符号链接，请先检查存储位置",
+    "en": "A parent of the removal path is a symbolic link; check the storage location first"
+  },
+  "desktop.action_unsupported": {
+    "zh-CN": "不支持的操作",
+    "en": "Unsupported action"
+  },
+  "desktop.service_not_ready": {
+    "zh-CN": "服务尚未通过检查",
+    "en": "The service has not passed its readiness check"
+  },
+  "desktop.link_unsupported": {
+    "zh-CN": "不支持的链接",
+    "en": "Unsupported link"
+  },
+  "update.no_release_notes": {
+    "zh-CN": "没有可显示的发布说明",
+    "en": "No release notes to show"
+  },
+  "update.check_failed": {
+    "zh-CN": "检查更新失败：{error}",
+    "en": "Update check failed: {error}"
+  },
+  "update.invalid_address": {
+    "zh-CN": "无效的更新地址",
+    "en": "Invalid update address"
+  },
+  "update.version_mismatch": {
+    "zh-CN": "更新清单版本 {manifest} 与发布版本 {release} 不一致",
+    "en": "The update manifest says {manifest} but the release is {release}"
+  },
+  "update.nothing_to_install": {
+    "zh-CN": "没有可安装的更新，请先检查更新",
+    "en": "No update to install; check for updates first"
+  },
+  "update.in_progress": {
+    "zh-CN": "更新正在进行中",
+    "en": "An update is already in progress"
+  },
+  "update.download_failed": {
+    "zh-CN": "下载更新失败：{error}",
+    "en": "Update download failed: {error}"
+  },
+  "update.install_failed": {
+    "zh-CN": "安装更新失败：{error}",
+    "en": "Update install failed: {error}"
+  }
+}

@@ -1,6 +1,6 @@
 import zh from "./locales/zh-CN.json";
 import en from "./locales/en.json";
-import backendTemplates from "./locales/backend-templates.json";
+import engineMessages from "../crates/flint-core/messages.json";
 
 export type Locale = "zh-CN" | "en";
 export type LanguagePreference = "system" | Locale;
@@ -38,40 +38,37 @@ export function translate(
     Object.hasOwn(values, name) ? String(values[name]) : match,
   );
 }
-const escapeRegex = (value: string) =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const patterns = backendTemplates.map((template) => {
-  const keys: string[] = [];
-  let pattern = "",
-    end = 0;
-  for (const match of template.matchAll(/\{(\w+)\}/g)) {
-    pattern += escapeRegex(template.slice(end, match.index)) + "([\\s\\S]*?)";
-    keys.push(match[1]);
-    end = match.index! + match[0].length;
-  }
-  return {
-    template,
-    keys,
-    regex: new RegExp("^" + pattern + escapeRegex(template.slice(end)) + "$"),
-  };
-});
-// Presentation adapter for the engine's existing diagnostic strings. Never apply
-// this to user names, commands, paths, or raw service logs. Unknown messages survive.
-export function diagnostic(locale: Locale, message: string, depth = 0): string {
-  if (locale === "zh-CN" || !message || depth > 4) return message;
-  if (Object.hasOwn(en, message)) return translate(locale, message);
-  for (const { template, keys, regex } of patterns) {
-    const match = regex.exec(message);
-    if (!match) continue;
-    const values = Object.fromEntries(
-      keys.map((key, i) => [
-        key,
-        ["error", "label"].includes(key)
-          ? diagnostic(locale, match[i + 1], depth + 1)
-          : match[i + 1],
-      ]),
-    );
-    return translate(locale, template, values);
-  }
-  return message;
+/** A message from the engine or the desktop shell: a stable code plus parameters. */
+export type EngineMessage = {
+  code: string;
+  params: Record<string, string | EngineMessage>;
+  message: string;
+};
+const catalog = engineMessages as Record<string, Record<Locale, string>>;
+const isEngineMessage = (value: unknown): value is EngineMessage =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as EngineMessage).code === "string" &&
+  typeof (value as EngineMessage).params === "object";
+function renderMessage(locale: Locale, m: EngineMessage, depth: number): string {
+  const template = catalog[m.code]?.[locale] ?? m.message ?? m.code;
+  // Parameters are data: a ${port} inside one stays literal.
+  return template.replace(/\{(\w+)\}/g, (match, name) => {
+    if (!Object.hasOwn(m.params ?? {}, name)) return match;
+    const value = m.params[name];
+    return isEngineMessage(value) && depth < 4
+      ? renderMessage(locale, value, depth + 1)
+      : String(isEngineMessage(value) ? value.message : value);
+  });
+}
+/**
+ * Text for anything shown as a status or error: an engine message is rendered
+ * from its code, a UI key is translated, and other text (raw logs, user input,
+ * a JavaScript error) is shown unchanged.
+ */
+export function describe(locale: Locale, value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (isEngineMessage(value)) return renderMessage(locale, value, 0);
+  const text = String(value);
+  return Object.hasOwn(locales[locale], text) ? translate(locale, text) : text;
 }
