@@ -25,7 +25,11 @@ The app declares macOS 13 as its minimum version. Installation and parsing have 
 
 ### Running in the background
 
-Closing the main window hides the Dock icon and leaves Flint in the menu bar while services keep running. Click the menu bar icon for quick controls; reopening the main window restores the Dock icon. **Stop services and quit** stops services launched by Flint. Services do not start automatically the next time Flint opens. Finish ongoing tasks and quit normally before updating Flint.
+Closing the main window hides the Dock icon and leaves Flint in the menu bar while services keep running. Click the menu bar icon for quick controls; reopening the main window restores the Dock icon. **Stop services and quit** stops services launched by Flint. Services do not start automatically the next time Flint opens.
+
+### Updates
+
+Flint checks its GitHub releases shortly after launch and twice a day. When a newer release is published, **Update to …** appears in the sidebar, the menu bar panel, and **Settings & storage → Updates**. One click downloads the update, verifies its signature, installs it, stops the services Flint started, and relaunches Flint; if services are running, Flint asks first. Turn off **Check for updates automatically** to only check by hand. Drafts are never offered. Builds released before in-app updates existed (0.1.13 and earlier) must be replaced by hand once.
 
 ### Interface language
 
@@ -98,6 +102,6 @@ On macOS, data is stored in `~/Library/Application Support/local.flint.services/
 
 Available now: multiple built-in MinerU versions, isolated environments, start/stop controls, port configuration, HTTP/MCP HTTP health checks, custom commands, logs, and menu bar controls. The app market is currently a recipe list maintained and shipped with Flint.
 
-Launch at login, automatic restart, in-app updates, multi-service orchestration, and automatic installation of arbitrary GitHub releases are not currently supported.
+Launch at login, automatic restart, multi-service orchestration, and automatic installation of arbitrary GitHub releases are not currently supported.
 
 [Validation scope](VALIDATION.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Third-party notices](THIRD-PARTY-NOTICES.md)

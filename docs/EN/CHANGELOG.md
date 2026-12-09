@@ -2,6 +2,10 @@
 
 [简体中文](../CN/CHANGELOG.md)
 
+## Unreleased
+
+Added one-click in-app updates from GitHub releases. Flint checks at launch and twice a day (can be turned off), shows the new version in the sidebar, menu bar panel, and settings, verifies the update's signature, then stops its services and relaunches. Tagged releases now publish a signed update archive and `latest.json`.
+
 ## 0.1.13 — 2026-11-02
 
 Fixed the alignment of service icons in the menu bar panel, including the MinerU “M”.

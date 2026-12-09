@@ -14,12 +14,19 @@ pub enum Language {
 pub struct Preferences {
     pub language: Language,
     pub locale: String,
+    /// Look for a newer Flint release on GitHub at launch and twice a day.
+    #[serde(default = "enabled", rename = "checkUpdates")]
+    pub check_updates: bool,
+}
+fn enabled() -> bool {
+    true
 }
 impl Default for Preferences {
     fn default() -> Self {
         Self {
             language: Language::System,
             locale: "en".into(),
+            check_updates: true,
         }
     }
 }
@@ -54,12 +61,27 @@ impl PreferenceStore {
         self.value.lock().unwrap().clone()
     }
     pub fn set(&self, language: Option<Language>, system: &str) -> Result<Preferences, String> {
+        self.update(|current| {
+            let language = language.unwrap_or_else(|| current.language.clone());
+            Preferences {
+                locale: resolve_locale(&language, system).into(),
+                language,
+                ..current.clone()
+            }
+        })
+    }
+    pub fn set_check_updates(&self, check_updates: bool) -> Result<Preferences, String> {
+        self.update(|current| Preferences {
+            check_updates,
+            ..current.clone()
+        })
+    }
+    fn update(
+        &self,
+        change: impl FnOnce(&Preferences) -> Preferences,
+    ) -> Result<Preferences, String> {
         let mut guard = self.value.lock().unwrap();
-        let language = language.unwrap_or_else(|| guard.language.clone());
-        let next = Preferences {
-            locale: resolve_locale(&language, system).into(),
-            language,
-        };
+        let next = change(&guard);
         if *guard == next && self.path.exists() {
             return Ok(next);
         }
@@ -106,6 +128,24 @@ mod tests {
             "en"
         );
         assert_eq!(resolve_locale(&Language::Chinese, "en-US"), "zh-CN");
+        // Files written before update checks existed keep checking for updates.
+        let legacy: Preferences =
+            serde_json::from_str(r#"{"language":"en","locale":"en"}"#).unwrap();
+        assert!(legacy.check_updates);
+        assert!(!store.set_check_updates(false).unwrap().check_updates);
+        assert!(
+            !store
+                .set(Some(Language::System), "fr-FR")
+                .unwrap()
+                .check_updates
+        );
+        assert!(
+            !PreferenceStore::new(root.path().into())
+                .unwrap()
+                .get()
+                .check_updates
+        );
+        assert!(store.set_check_updates(true).unwrap().check_updates);
         fs::create_dir(root.path().join("preferences.json.tmp")).unwrap();
         assert!(store.set(Some(Language::Chinese), "en-US").is_err());
         assert_eq!(store.get().language, Language::System);

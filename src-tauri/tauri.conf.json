@@ -44,5 +44,11 @@
       "minimumSystemVersion": "13.0",
       "signingIdentity": "-"
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "requireSignedVersion": true
+    }
   }
 }

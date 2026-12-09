@@ -36,6 +36,20 @@ shasum -a 256 -c SHA256SUMS.txt
 
 v0.1.12 已经通过 GitHub 托管构建。runner 类型依据 [GitHub 官方 runner 表](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)。
 
+## 应用内更新
+
+Flint 通过 [Tauri updater](https://v2.tauri.app/plugin/updater/) 从 GitHub Release 自我更新。标签构建会向 Release 草稿额外上传 `Flint-<版本>-macOS-arm64.app.tar.gz`、它的 minisign 签名和 `latest.json`。已安装的 Flint 查找最新的已发布（非草稿）且带 `latest.json` 的 Release，核对清单版本与标签一致，下载压缩包，并且只有在签名与应用内置公钥匹配、且签名绑定的就是该版本时才安装。发布草稿即发布更新。
+
+仓库所有者需要一次性配置：
+
+1. 在本机生成密钥对并设置密码：`npx tauri signer generate -w ~/.tauri/flint-updater.key`。备份私钥和密码；丢失后已安装的版本将无法再更新。
+2. 添加两个仓库 Secret：`gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/flint-updater.key` 和 `gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。
+3. 把 `~/.tauri/flint-updater.key.pub` 的内容填入 `src-tauri/tauri.conf.json` 的 `plugins.updater.pubkey` 并提交。公钥为空的构建不会检查更新，而是提示无法自动更新。
+
+只有标签构建能读取这两个 Secret，缺少时构建失败。`scripts/updater-manifest.py` 会拒绝其他密钥签名或绑定其他版本的压缩包。本地构建如需签名，在 `npm run release:mac` 前导出这两个环境变量。
+
+更新由 updater 自带的 HTTP 客户端下载，macOS 不会给新应用加隔离属性，更新后 Gatekeeper 不会再次弹窗。每个 ad-hoc 构建的代码签名都不同，macOS 可能会重新询问 Flint 已获得的隐私权限。如果当前用户无法写入 `/Applications` 中的应用，替换时会要求输入管理员密码。
+
 ## Developer ID 签名与公证
 
 如需让普通用户顺畅安装，准备 Apple Developer ID Application 证书和 Apple 公证凭据；不要将私钥或密码提交到仓库。按 [Tauri macOS 签名文档](https://v2.tauri.app/distribute/sign/macos/) 配置 `APPLE_SIGNING_IDENTITY` 和公证环境变量。Tauri 构建阶段可签名并公证 app。

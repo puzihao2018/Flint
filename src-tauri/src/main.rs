@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 use flint_core::engine::{Config, Engine, RemovalOptions, RemovalPreview, View};
 mod preferences;
+mod updates;
 use preferences::{Language, PreferenceStore, Preferences};
 use std::{
     path::PathBuf,
@@ -14,6 +15,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager, State,
 };
+use updates::{UpdateStatus, Updates};
 
 struct NativeMenu {
     show: MenuItem<tauri::Wry>,
@@ -59,6 +61,34 @@ fn set_language(
     let prefs = store.set(Some(language), &system_locale)?;
     update_language(&app, &prefs)?;
     Ok(prefs)
+}
+#[tauri::command]
+fn set_check_updates(
+    app: tauri::AppHandle,
+    store: State<PreferenceStore>,
+    enabled: bool,
+) -> Result<Preferences, String> {
+    let prefs = store.set_check_updates(enabled)?;
+    app.emit("preferences-changed", &prefs)
+        .map_err(|e| e.to_string())?;
+    Ok(prefs)
+}
+#[tauri::command]
+fn update_status(updates: State<Updates>) -> UpdateStatus {
+    updates.status()
+}
+#[tauri::command]
+async fn check_for_updates(app: tauri::AppHandle) -> UpdateStatus {
+    updates::check(app).await
+}
+#[tauri::command]
+fn open_release_notes(updates: State<Updates>) -> Result<(), String> {
+    let url = updates.status().release_url.ok_or("没有可显示的发布说明")?;
+    open::that(url).map_err(|e| e.to_string())
+}
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    updates::install(app).await
 }
 
 #[tauri::command]
@@ -183,6 +213,8 @@ fn main() {
             show_main(app.clone())
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(Updates::default())
         .setup(|app| {
             let root = std::env::var_os("FLINT_DATA_DIR")
                 .map(PathBuf::from)
@@ -252,6 +284,7 @@ fn main() {
                     }
                 })
                 .build(app)?;
+            updates::schedule(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -282,7 +315,12 @@ fn main() {
             show_main,
             quit_app,
             read_manifest,
-            toggle_quick_controls
+            toggle_quick_controls,
+            set_check_updates,
+            update_status,
+            check_for_updates,
+            install_update,
+            open_release_notes
         ])
         .build(tauri::generate_context!())
         .expect("Flint failed to initialize");
@@ -292,7 +330,12 @@ fn main() {
             show_main(app.clone());
         }
 
-        if let tauri::RunEvent::ExitRequested { api, .. } = event {
+        if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+            // A restart after installing an update has already stopped the
+            // services, and Tauri does not let it be prevented.
+            if code == Some(tauri::RESTART_EXIT_CODE) {
+                return;
+            }
             if !q.swap(true, Ordering::SeqCst) {
                 api.prevent_exit();
                 quit_app(app.clone());

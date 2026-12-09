@@ -49,6 +49,7 @@ assert.equal(d('en','操作已取消：安装已取消'),'Operation cancelled: I
 assert.equal(d('en','安装步骤 1/2失败（exit status: 7），请查看日志'), 'Installation step 1/2 failed (exit status: 7); see the logs');
 assert.equal(d('en','不支持的占位符：${unknown}'), 'Unsupported placeholder: ${unknown}');
 assert.equal(d('en','raw unknown 中文 error'), 'raw unknown 中文 error');
+assert.equal(d('en','检查更新失败：HTTP 403'), 'Update check failed: HTTP 403');
 assert.equal(d('zh-CN',conflict), conflict);
 const catalog=JSON.parse(fs.readFileSync('registry/mineru.json','utf8'));
 for(const value of [catalog.description,...catalog.releases.flatMap(r=>[r.label,r.notes])]) {

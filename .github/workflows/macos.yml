@@ -36,8 +36,17 @@ jobs:
           cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Build macOS distributables
         id: build
+        env:
+          # Signs the in-app update archive. Only tag builds see the key, and
+          # they require it; other builds skip the update archive.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
-          npm run release:mac
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            python3 scripts/release-macos.py --require-updater
+          else
+            npm run release:mac
+          fi
           echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
@@ -56,6 +65,8 @@ jobs:
         with:
           name: Flint-macOS-arm64
           path: release-assets
+      - name: Write the in-app update manifest
+        run: python3 scripts/updater-manifest.py release-assets --tag "${{ github.ref_name }}"
       - name: Create a draft prerelease for review
         env:
           GH_TOKEN: ${{ github.token }}

@@ -38,9 +38,29 @@ import {
   Globe,
   ArrowLeft,
   Trash2,
+  ArrowUpCircle,
 } from "lucide-react";
 import "./style.css";
 
+type UpdateStatus = {
+  state:
+    | "idle"
+    | "checking"
+    | "upToDate"
+    | "available"
+    | "downloading"
+    | "installing"
+    | "unconfigured"
+    | "failed";
+  current: string;
+  version?: string | null;
+  notes?: string | null;
+  releaseUrl?: string | null;
+  downloaded: number;
+  total?: number | null;
+  error?: string | null;
+  checkedAt?: number | null;
+};
 type CommandSpec = {
   program: string;
   args: string[];
@@ -232,6 +252,84 @@ function App() {
       (sum, item) => sum + (removalOptions[item.key] ? item.bytes : 0),
       0,
     ) ?? 0;
+
+  const [update, setUpdate] = useState<UpdateStatus | null>(null);
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen<UpdateStatus>("update-status", (event) => {
+      if (!disposed) setUpdate(event.payload);
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+    void invoke<UpdateStatus>("update_status")
+      .then((status) => !disposed && setUpdate(status))
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+  const updating =
+    update?.state === "downloading" || update?.state === "installing";
+  const checkForUpdates = async () => {
+    try {
+      setUpdate(await invoke<UpdateStatus>("check_for_updates"));
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  const installUpdate = async () => {
+    if (
+      data?.services.some(active) &&
+      !confirm(
+        t("安装更新会停止所有由 Flint 启动的服务，然后重启 Flint。继续？"),
+      )
+    )
+      return;
+    try {
+      await invoke("install_update");
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  const toggleUpdateChecks = async (enabled: boolean) => {
+    try {
+      setPreferences(
+        await invoke<Preferences>("set_check_updates", { enabled }),
+      );
+      if (enabled) void checkForUpdates();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  const updateProgress = () =>
+    update?.state === "installing"
+      ? t("正在安装，Flint 即将重启…")
+      : update?.total
+        ? t("正在下载更新 {percent}%", {
+            percent: Math.floor((update.downloaded / update.total) * 100),
+          })
+        : t("正在下载更新…");
+  const updateButton = (className: string) =>
+    update?.state === "available" || updating ? (
+      <button
+        className={className}
+        disabled={updating}
+        onClick={() => void installUpdate()}
+        title={update?.notes ?? undefined}
+      >
+        {updating ? (
+          <LoaderCircle className="spin" size={16} />
+        ) : (
+          <ArrowUpCircle size={16} />
+        )}
+        {updating
+          ? updateProgress()
+          : t("更新到 {version}", { version: update?.version ?? "" })}
+      </button>
+    ) : null;
 
   const refresh = async () => {
     try {
@@ -502,6 +600,7 @@ function App() {
             </div>
           ))}
         </div>
+        {updateButton("tray-update")}
         <footer>
           <button onClick={() => invoke("show_main")}>
             <LayoutGrid size={16} />
@@ -584,6 +683,7 @@ function App() {
           ))}
         </div>
         <div className="sidebar-bottom">
+          {updateButton("sidebar-update")}
           <button
             className={page === "settings" ? "chosen" : ""}
             onClick={() => setPage("settings")}
@@ -739,6 +839,70 @@ function App() {
               </label>
               <p>{t("立即应用到主窗口和菜单栏，下次启动时保留。")}</p>
               {languagePending && <p role="status">{t("正在保存语言设置…")}</p>}
+            </div>
+            <div className="settings-card update-card">
+              <h3>{t("更新")}</h3>
+              <p>
+                {t("当前版本 {version}", { version })}
+                {" · "}
+                {update?.state === "checking"
+                  ? t("正在检查更新…")
+                  : update?.state === "upToDate"
+                    ? t("已是最新版本")
+                    : update?.state === "available"
+                      ? t("发现新版本 {version}", {
+                          version: update.version ?? "",
+                        })
+                      : update?.state === "unconfigured"
+                        ? t("此版本未配置更新签名，无法自动更新。")
+                        : updating
+                          ? updateProgress()
+                          : ""}
+              </p>
+              {update?.state === "failed" && update.error && (
+                <p className="update-error" role="alert">
+                  {d(update.error)}
+                </p>
+              )}
+              <div className="update-actions">
+                {updateButton("button primary small")}
+                <button
+                  className="button secondary small"
+                  disabled={
+                    update?.state === "checking" ||
+                    updating ||
+                    update?.state === "unconfigured"
+                  }
+                  onClick={() => void checkForUpdates()}
+                >
+                  <RefreshCw size={14} />
+                  {t("检查更新")}
+                </button>
+                {update?.releaseUrl && (
+                  <button
+                    className="button quiet small"
+                    onClick={() =>
+                      invoke("open_release_notes").catch((e) =>
+                        setError(String(e)),
+                      )
+                    }
+                  >
+                    {t("查看发布说明")}
+                    <ArrowUpRight size={14} />
+                  </button>
+                )}
+              </div>
+              <label className="update-toggle">
+                <input
+                  type="checkbox"
+                  checked={preferences.checkUpdates ?? true}
+                  onChange={(event) =>
+                    void toggleUpdateChecks(event.target.checked)
+                  }
+                />
+                {t("自动检查更新")}
+              </label>
+              <p>{t("更新从 GitHub 发布页下载，安装前会校验签名。")}</p>
             </div>
             <div className="settings-card">
               <h3>{t("数据目录")}</h3>
