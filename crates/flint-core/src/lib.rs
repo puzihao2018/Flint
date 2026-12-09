@@ -5,5 +5,6 @@
 //! through the same public API.
 #[macro_use]
 pub mod message;
+pub mod api;
 pub mod engine;
 pub mod manifest;

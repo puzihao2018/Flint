@@ -2,7 +2,7 @@
 
 [简体中文](../CN/ARCHITECTURE.md)
 
-The React main window and menu bar WebView call the same Rust engine through Tauri commands. The engine owns configuration, installation jobs, process groups, health checks, and logs. Closing a window keeps it running. Quitting Flint stops its managed services.
+The engine lives in `crates/flint-core` and has one entry point for every front end: a request such as `{"method":"start","params":{"id":"..."}}` goes to `Engine::handle` and comes back as JSON, and every later change to a service (status, stage, error, process) is pushed to subscribers as a `service_changed` or `service_removed` event. The React main window and menu bar WebView use exactly this: one Tauri command forwards requests, and the app relays events as `core-event` instead of polling. The planned CLI and local socket will use the same requests and events. The engine owns configuration, installation jobs, process groups, health checks, and logs. Closing a window keeps it running. Quitting Flint stops its managed services.
 
 On macOS, the data root is `~/Library/Application Support/local.flint.services/`. Set FLINT_DATA_DIR to use a separate development directory.
 

@@ -1,0 +1,143 @@
+//! The one entry point every front end uses.
+//!
+//! The desktop app, the `flint` CLI and the local socket all turn user intent
+//! into a [`Request`], pass it to [`Engine::handle`], and show the JSON that
+//! comes back. Changes that happen later (a service finishing its install,
+//! crashing, becoming healthy) arrive through [`Engine::subscribe`].
+//!
+//! On the wire a request is `{"method":"start","params":{"id":"..."}}`;
+//! methods without parameters may omit `params`.
+use crate::{
+    engine::{Config, Engine, RemovalOptions, Result, View},
+    manifest,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(
+    tag = "method",
+    content = "params",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum Request {
+    /// Every service, the built-in catalog and where data lives.
+    Snapshot,
+    /// One service.
+    Get {
+        id: String,
+    },
+    /// Create (empty id) or update a service. Returns its id.
+    Save {
+        config: Box<Config>,
+    },
+    /// Register an instance of a built-in release. Returns its id.
+    AddRelease {
+        recipe: String,
+        version: String,
+    },
+    /// Read a launcher.yaml without registering it.
+    ReadManifest {
+        path: String,
+    },
+    Install {
+        id: String,
+    },
+    Start {
+        id: String,
+    },
+    Stop {
+        id: String,
+    },
+    /// Clear the "Flint quit while this ran" state after checking the port.
+    Acknowledge {
+        id: String,
+    },
+    /// What removal would delete, with sizes.
+    RemovalPreview {
+        id: String,
+    },
+    /// Unregister a service, optionally deleting files it owns.
+    Remove {
+        id: String,
+        #[serde(default)]
+        options: RemovalOptions,
+    },
+    /// The tail of the service log.
+    Logs {
+        id: String,
+    },
+    /// Where the full service log is on disk.
+    LogPath {
+        id: String,
+    },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub services: Vec<View>,
+    pub catalog: Value,
+    pub data_root: String,
+    pub platform: &'static str,
+    pub version: &'static str,
+}
+
+impl Engine {
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            services: self.views(),
+            catalog: self.catalog(),
+            data_root: self.root(),
+            platform: std::env::consts::OS,
+            version: env!("CARGO_PKG_VERSION"),
+        }
+    }
+    /// Run one request. Long work (installs, starts) continues in the
+    /// background after this returns; watch [`Engine::subscribe`] for it.
+    /// Blocking: front ends with an event loop should call it off that loop.
+    pub fn handle(&self, request: Request) -> Result<Value> {
+        fn ok<T: Serialize>(v: T) -> Result<Value> {
+            serde_json::to_value(v).map_err(crate::message::Message::raw)
+        }
+        match request {
+            Request::Snapshot => ok(self.snapshot()),
+            Request::Get { id } => ok(self.view(&id)?),
+            Request::Save { config } => ok(json!({ "id": self.upsert(*config)? })),
+            Request::AddRelease { recipe, version } => {
+                ok(json!({ "id": self.add_release(&recipe, &version)? }))
+            }
+            Request::ReadManifest { path } => ok(manifest::read(&path)?),
+            Request::Install { id } => ok(self.install(&id)?),
+            Request::Start { id } => ok(self.start(&id)?),
+            Request::Stop { id } => ok(self.stop(&id)?),
+            Request::Acknowledge { id } => ok(self.acknowledge(&id)?),
+            Request::RemovalPreview { id } => ok(self.removal_preview(&id)?),
+            Request::Remove { id, options } => ok(self.remove_with_options(&id, options)?),
+            Request::Logs { id } => ok(self.logs(&id)?),
+            Request::LogPath { id } => ok(self.log_path(&id)?),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_parse_from_the_wire_format() {
+        let r: Request = serde_json::from_str(r#"{"method":"snapshot"}"#).unwrap();
+        assert!(matches!(r, Request::Snapshot));
+        let r: Request = serde_json::from_str(r#"{"method":"start","params":{"id":"a"}}"#).unwrap();
+        assert!(matches!(r, Request::Start { id } if id == "a"));
+        let r: Request =
+            serde_json::from_str(r#"{"method":"remove","params":{"id":"a"}}"#).unwrap();
+        assert!(matches!(r, Request::Remove { options, .. } if !options.data));
+        assert!(serde_json::from_str::<Request>(r#"{"method":"format_disk"}"#).is_err());
+        assert!(
+            serde_json::from_str::<Request>(r#"{"method":"stop","params":{"id":"a","x":1}}"#)
+                .is_err()
+        );
+    }
+}

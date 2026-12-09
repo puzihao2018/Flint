@@ -1,4 +1,7 @@
-use flint_core::engine::{ensure_port_free, Config, Engine};
+use flint_core::{
+    api::Request,
+    engine::{ensure_port_free, Config, Engine, Event},
+};
 use std::{
     fs,
     net::TcpListener,
@@ -84,6 +87,43 @@ fn http_lifecycle_config_and_port_conflict() {
     e.shutdown();
     ensure_port_free(c.port).unwrap();
     assert!(e.start(&id).is_err());
+}
+#[test]
+fn every_change_is_pushed_to_subscribers_through_the_request_api() {
+    let (root, e) = engine();
+    let events = e.subscribe();
+    let request =
+        |json: serde_json::Value| e.handle(serde_json::from_value::<Request>(json).unwrap());
+    let id = add(&e, root.path(), "http");
+    request(serde_json::json!({"method":"start","params":{"id":id}})).unwrap();
+    wait(&e, &id, "running");
+    request(serde_json::json!({"method":"stop","params":{"id":id}})).unwrap();
+    wait(&e, &id, "stopped");
+    request(serde_json::json!({"method":"remove","params":{"id":id}})).unwrap();
+    let snapshot = request(serde_json::json!({"method":"snapshot"})).unwrap();
+    assert!(snapshot["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|s| s["config"]["id"] != id.as_str()));
+    let mut seen = Vec::new();
+    while let Ok(event) = events.recv_timeout(Duration::from_millis(200)) {
+        match event {
+            Event::ServiceChanged { service } if service.config.id == id => {
+                let status = service.status.to_string();
+                if seen.last() != Some(&status) {
+                    seen.push(status);
+                }
+            }
+            Event::ServiceRemoved { id: gone } if gone == id => seen.push("removed".into()),
+            _ => {}
+        }
+    }
+    assert_eq!(
+        seen,
+        ["stopped", "starting", "running", "stopping", "stopped", "removing", "removed"],
+        "events for {id}"
+    );
 }
 #[test]
 fn descendants_are_stopped() {
