@@ -4,7 +4,11 @@ import backendTemplates from "./locales/backend-templates.json";
 
 export type Locale = "zh-CN" | "en";
 export type LanguagePreference = "system" | Locale;
-export type Preferences = { language: LanguagePreference; locale: Locale };
+export type Preferences = {
+  language: LanguagePreference;
+  locale: Locale;
+  checkUpdates?: boolean;
+};
 export const locales: Record<Locale, Record<string, string>> = {
   "zh-CN": zh,
   en,

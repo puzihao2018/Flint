@@ -14,5 +14,9 @@
   "安装步骤 {step}/{total}",
   "准备 Python {version} 独立环境",
   "安装 MinerU {version} 与固定依赖",
-  "响应不是预期的 MinerU {version} API"
+  "响应不是预期的 MinerU {version} API",
+  "检查更新失败：{error}",
+  "下载更新失败：{error}",
+  "安装更新失败：{error}",
+  "更新清单版本 {manifest} 与发布版本 {release} 不一致"
 ]

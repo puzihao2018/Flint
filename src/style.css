@@ -989,3 +989,41 @@ html[lang="en"] .actions {
 html[lang="en"] .sidebar {
   overflow-wrap: anywhere;
 }
+
+.sidebar-bottom > button.sidebar-update {
+  margin-bottom: 6px;
+  background: #264536;
+  color: #fffef9;
+  font-weight: 600;
+}
+.sidebar-bottom > button.sidebar-update:disabled {
+  opacity: 0.85;
+}
+.tray-update {
+  margin: 0 12px 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #264536;
+  color: #fffef9;
+  font-size: 12px;
+  font-weight: 600;
+  justify-content: center;
+}
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.update-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.update-toggle input {
+  width: auto;
+}
+.settings-card p.update-error {
+  color: #a25d45;
+}

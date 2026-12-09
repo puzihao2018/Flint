@@ -33,6 +33,20 @@ The default signature is ad hoc. Disclose the absence of Apple Developer ID nota
 
 The workflow rejects mismatched tags and refuses to overwrite a public release. GitHub's source archives omit uv and models. The build fetches uv with a pinned checksum. See [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 
+## In-app updates
+
+Flint updates itself from GitHub releases with the [Tauri updater](https://v2.tauri.app/plugin/updater/). A tagged build adds `Flint-<version>-macOS-arm64.app.tar.gz`, its minisign signature, and `latest.json` to the draft release. Installed copies look for the newest published (non-draft) release that has `latest.json`, check that the manifest's version matches the tag, download the archive, and install it only if the signature matches the public key built into the app and is bound to that version. Publishing the draft is what releases the update.
+
+One-time setup by the repository owner:
+
+1. Generate the key pair locally and choose a password: `npx tauri signer generate -w ~/.tauri/flint-updater.key`. Back up the private key and password: without them, existing installs can never be updated again.
+2. Add two repository secrets: `gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/flint-updater.key` and `gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Put the contents of `~/.tauri/flint-updater.key.pub` in `plugins.updater.pubkey` in `src-tauri/tauri.conf.json` and commit it. Builds with an empty key show "can't update itself" instead of checking.
+
+Only tag builds receive the secrets, and they fail without them. `scripts/updater-manifest.py` refuses archives signed by another key or bound to another version. To sign a local build, export the two variables before `npm run release:mac`.
+
+The updater downloads with its own HTTP client, so macOS does not quarantine the new app and Gatekeeper does not prompt again after an update. Each ad-hoc build has a new code signature, so macOS may ask again for any privacy permission Flint was granted. Replacing an app in `/Applications` that the user can't write to prompts for an administrator password.
+
 ## Developer ID and notarization
 
 For a Developer ID release, provide the signing identity and notarization credentials through the build environment. Follow [Tauri's macOS signing guide](https://v2.tauri.app/distribute/sign/macos/). Keep credentials out of the repository.
