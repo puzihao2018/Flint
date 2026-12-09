@@ -78,8 +78,11 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $python = (Get-Command python).Source
-          Copy-Item $python (Join-Path (Split-Path $python) 'python3.exe')
+          if (-not (Get-Command python3 -ErrorAction SilentlyContinue)) {
+            $python = (Get-Command python).Source
+            Copy-Item $python (Join-Path (Split-Path $python) 'python3.exe')
+          }
+          python3 --version
       - name: Install Linux webview and tray libraries
         if: runner.os == 'Linux'
         run: |
