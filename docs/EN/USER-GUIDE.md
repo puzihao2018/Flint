@@ -25,7 +25,7 @@ The app declares macOS 13 as its minimum version. Installation and parsing have 
 
 ### Windows and Linux (preview)
 
-Starting with the next release, each GitHub release also carries Windows and Linux builds. They run custom services from a `launcher.yaml` like the Mac app does. The built-in MinerU recipe is still macOS-only.
+Starting with the next release, each GitHub release also carries Windows and Linux builds. They run custom services from a `launcher.yaml` like the Mac app does, and the built-in MinerU recipe (both releases) installs there too. MinerU uses ONNX Runtime on these systems instead of PyTorch: DirectML on Windows, and CPU or WebGPU on Linux. CI installs each release on Windows and Ubuntu and parses a test PDF with the flash tier every week. The standard and basic tiers, real documents and GPU acceleration have not been validated there yet. On Linux, MinerU needs glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35 or later).
 
 - **Windows 10/11 (x64):** `Flint-<version>-windows-x64-setup.exe` installs for the current user, without administrator rights. The installer is not code-signed yet, so SmartScreen may warn you; choose **More info → Run anyway**. WebView2 is installed if it is missing.
 - **Linux (x86-64):** `Flint-<version>-linux-amd64.AppImage` runs without installing (`chmod +x`, then open it). On Debian and Ubuntu, `Flint-<version>-linux-amd64.deb` installs it with a menu entry and puts `flint` on your PATH. The tray icon needs a desktop with tray support, such as KDE or GNOME with the AppIndicator extension. Without one, closing the window leaves Flint running, and opening Flint again brings it back.

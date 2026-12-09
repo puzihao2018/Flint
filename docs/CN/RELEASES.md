@@ -7,7 +7,7 @@
 ## 当前实现
 
 - registry/mineru.json 的 releases：version、label、python、api、releaseUrl、notes。
-- 每个支持的 Release 都有独立的 macOS arm64 Python 3.12 依赖锁；4.0.12 与 4.1.2 分别锁定全部依赖，不能只替换主包版本。
+- 每个支持的 Release 都有独立的 Python 3.12 依赖锁，覆盖 macOS arm64、Linux x64 和 Windows x64（`registry/mineru[-<版本>]-<平台>.lock`）；4.0.12 与 4.1.2 分别锁定全部依赖，不能只替换主包版本。Linux 和 Windows 的锁由 `uv pip compile mineru==<版本> --python-version 3.12 --python-platform <平台>` 生成，并以 macOS 锁作为约束（平台为 `x86_64-manylinux_2_34` 和 `x86_64-pc-windows-msvc`）；`.github/workflows/mineru.yml` 每周安装并实际调用验证。
 - apps/<recipe>/<version>/env 与 requirements.lock 保存环境及精确依赖。实例 ID、数据目录和模型目录隔离；4.1.2 保留原路径，避免迁移或重下现有环境。
 - 同一应用每个版本一个实例；多个版本可以分别启停。创建新实例时选择未使用端口，此后冲突报错，不会默默换端口。
 - 运行中不能改配置，版本不能原地覆盖，健康检查校验实际 version、API 特征和 model ID。

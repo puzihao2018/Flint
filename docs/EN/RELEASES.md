@@ -7,7 +7,7 @@ The catalog stores the recipe ID separately from the upstream software version. 
 ## Built-in catalog
 
 - The releases array in registry/mineru.json records version, label, python, api, releaseUrl, and notes.
-- Each supported release has a full Python 3.12 dependency lock for macOS arm64. Both 4.0.12 and 4.1.2 have their own lock.
+- Each supported release has a full Python 3.12 dependency lock for macOS arm64, Linux x64 and Windows x64 (`registry/mineru[-<version>]-<platform>.lock`). The Linux and Windows locks are `uv pip compile mineru==<version> --python-version 3.12 --python-platform <platform>` with the macOS lock as constraints (`x86_64-manylinux_2_34` and `x86_64-pc-windows-msvc`). `.github/workflows/mineru.yml` installs and exercises them weekly.
 - The versioned apps directory contains the environment and requirements.lock. Instance IDs, data, and models are isolated. Version 4.1.2 retains the original paths to reuse existing installations.
 - Each catalog release has one instance. A new instance receives an available port. Subsequent starts fail if its assigned port is busy.
 - Stop before editing configuration. Versions cannot overwrite each other in place. Health checks verify version, API characteristics, and model ID.
