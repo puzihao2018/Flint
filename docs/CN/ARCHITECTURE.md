@@ -2,7 +2,7 @@
 
 [English](../EN/ARCHITECTURE.md)
 
-Engine 位于 `crates/flint-core`，所有前端共用一个入口：`{"method":"start","params":{"id":"..."}}` 这样的请求交给 `Engine::handle`，以 JSON 返回；之后服务的每次变化（状态、阶段、错误、进程）都以 `service_changed` 或 `service_removed` 事件推送给订阅者。React 主窗口和菜单栏 WebView 正是这样使用的：一个 Tauri command 转发请求，应用把事件作为 `core-event` 转发给界面，不再轮询。计划中的 CLI 和本地 socket 也会使用同样的请求和事件。Engine 管理配置、安装任务、服务进程组、健康检查和日志；关闭窗口不会关闭 Engine，明确退出会停止受管服务。
+Engine 位于 `crates/flint-core`，所有前端共用一个入口：`{"method":"start","params":{"id":"..."}}` 这样的请求交给 `Engine::handle`，以 JSON 返回；之后服务的每次变化（状态、阶段、错误、进程）都以 `service_changed` 或 `service_removed` 事件推送给订阅者。React 主窗口和菜单栏 WebView 正是这样使用的：一个 Tauri command 转发请求，应用把事件作为 `core-event` 转发给界面，不再轮询。`flint` 命令行和本地 socket 上的任何程序使用同样的请求和事件，见[命令行与 Agent 接入](CLI.md)。同一时间只有一个进程（应用或 `flint serve`）托管一个数据目录，由 `flint.lock` 文件锁保证。Engine 管理配置、安装任务、服务进程组、健康检查和日志；关闭窗口不会关闭 Engine，明确退出会停止受管服务。
 
 macOS 数据根目录：`~/Library/Application Support/local.flint.services/`。开发可用 `FLINT_DATA_DIR` 覆盖。
 

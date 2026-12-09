@@ -1,0 +1,556 @@
+//! `flint`: drive Flint from a terminal, a script or a coding agent.
+//!
+//! Every command except `serve` talks to the process that hosts the data
+//! folder (the desktop app or `flint serve`) over its local socket, so the
+//! CLI and the app always agree. `--json` prints machine-readable output on
+//! stdout, including errors, and never mixes in prose.
+use clap::{Parser, Subcommand};
+use flint_core::{
+    engine::Engine,
+    host::{self, Client, RemoteError},
+};
+use serde_json::{json, Value};
+use std::{
+    io::{self, BufRead, Read, Seek, SeekFrom, Write},
+    path::PathBuf,
+    process::ExitCode,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+
+/// Exit codes, stable for scripts.
+const FAILED: u8 = 1;
+const NOT_RUNNING: u8 = 3;
+const TIMED_OUT: u8 = 4;
+
+#[derive(Parser)]
+#[command(
+    name = "flint",
+    version,
+    about = "Run and manage local services with Flint."
+)]
+struct Cli {
+    /// Print JSON instead of text. Errors become {"error": {...}} on stdout.
+    #[arg(long, global = true)]
+    json: bool,
+    /// Use this data folder instead of the default (also FLINT_DATA_DIR).
+    #[arg(long, global = true, value_name = "DIR")]
+    data_dir: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// List services and their state (the default).
+    Status,
+    /// Show one service in full.
+    Get { id: String },
+    /// Start a service and wait until it is healthy.
+    Start {
+        id: String,
+        #[command(flatten)]
+        wait: Wait,
+    },
+    /// Stop a service and wait until it has exited.
+    Stop {
+        id: String,
+        #[command(flatten)]
+        wait: Wait,
+    },
+    /// Run a service's install steps and wait for them to finish.
+    Install {
+        id: String,
+        #[command(flatten)]
+        wait: Wait,
+    },
+    /// Clear the record left when Flint quit while a service was running.
+    Acknowledge { id: String },
+    /// Print a service's recent log, or follow it with -f.
+    Logs {
+        id: String,
+        #[arg(short, long)]
+        follow: bool,
+    },
+    /// Register an app from a launcher.yaml. Nothing runs until you start it.
+    Add { manifest: PathBuf },
+    /// Register a built-in release, e.g. `flint add-release mineru 4.1.2`.
+    AddRelease { recipe: String, version: String },
+    /// Unregister a service. Files are kept unless you ask to delete them.
+    Remove {
+        id: String,
+        /// Also delete its Python environment (built-in apps only).
+        #[arg(long)]
+        delete_environment: bool,
+        /// Also delete its downloaded models (built-in apps only).
+        #[arg(long)]
+        delete_models: bool,
+        /// Also delete its instance data and logs.
+        #[arg(long)]
+        delete_data: bool,
+    },
+    /// Print every change as one JSON line until interrupted.
+    Events,
+    /// Send a raw request, e.g. `flint call get '{"id":"..."}'`.
+    Call {
+        method: String,
+        /// Parameters as a JSON object.
+        params: Option<String>,
+    },
+    /// Host the engine without the desktop app, until Ctrl-C or SIGTERM.
+    Serve,
+}
+
+#[derive(clap::Args)]
+struct Wait {
+    /// Return as soon as the request is accepted.
+    #[arg(long)]
+    no_wait: bool,
+    /// Give up waiting after this many seconds (exit code 4).
+    #[arg(long, value_name = "SECONDS")]
+    timeout: Option<u64>,
+}
+
+/// Why a command failed, and how to report it.
+enum Failure {
+    Remote(RemoteError),
+    NotRunning(String),
+    TimedOut(Value),
+    Other(String),
+}
+impl From<io::Error> for Failure {
+    fn from(e: io::Error) -> Self {
+        Failure::Other(e.to_string())
+    }
+}
+impl From<RemoteError> for Failure {
+    fn from(e: RemoteError) -> Self {
+        Failure::Remote(e)
+    }
+}
+type Outcome = Result<Value, Failure>;
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let json = cli.json;
+    let Some(root) = cli.data_dir.or_else(flint_platform::dirs::data_dir) else {
+        return report(
+            json,
+            Err(Failure::Other("cannot find a home folder".into())),
+            None,
+        );
+    };
+    let command = cli.command.unwrap_or(Command::Status);
+    let printer: Option<fn(&Value)> = match &command {
+        Command::Status => Some(print_status),
+        Command::Get { .. } | Command::Start { .. } | Command::Stop { .. } => Some(print_service),
+        Command::Install { .. } | Command::Acknowledge { .. } => Some(print_service),
+        _ => None,
+    };
+    let result = match command {
+        Command::Serve => serve(root, json),
+        command => run(&root, command, json),
+    };
+    report(json, result, printer)
+}
+
+fn report(json: bool, result: Outcome, printer: Option<fn(&Value)>) -> ExitCode {
+    match result {
+        Ok(Value::Null) => ExitCode::SUCCESS,
+        Ok(value) => {
+            if json {
+                println!("{value}");
+            } else if let Some(print) = printer {
+                print(&value);
+            } else if let Some(text) = value.as_str() {
+                print!("{text}");
+            } else {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&value).unwrap_or_default()
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(failure) => {
+            let (code, error, exit) = match failure {
+                Failure::Remote(e) => (e.code.clone(), e.message.clone(), FAILED),
+                Failure::NotRunning(m) => ("not_running".into(), m, NOT_RUNNING),
+                Failure::TimedOut(service) => {
+                    if json {
+                        println!(
+                            "{}",
+                            json!({"error": {"code": "timed_out", "message": "Gave up waiting", "service": service}})
+                        );
+                        return ExitCode::from(TIMED_OUT);
+                    }
+                    eprintln!(
+                        "flint: gave up waiting; the service is {}",
+                        service["status"]
+                    );
+                    return ExitCode::from(TIMED_OUT);
+                }
+                Failure::Other(m) => ("failed".into(), m, FAILED),
+            };
+            if json {
+                println!("{}", json!({"error": {"code": code, "message": error}}));
+            } else {
+                eprintln!("flint: {error}");
+            }
+            ExitCode::from(exit)
+        }
+    }
+}
+
+fn connect(root: &std::path::Path) -> Result<Client, Failure> {
+    Client::connect(root).map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => Failure::NotRunning(format!(
+            "Flint is not running for {}. Open the Flint app, or run `flint serve`.",
+            root.display()
+        )),
+        _ => Failure::Other(format!("{}: {e}", host::address(root))),
+    })
+}
+fn call(client: &mut Client, method: &str, params: Value) -> Outcome {
+    let params = (!params.is_null()).then_some(params);
+    Ok(client.call(method, params)??)
+}
+
+fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
+    let mut client = connect(root)?;
+    match command {
+        Command::Status => call(&mut client, "snapshot", Value::Null),
+        Command::Get { id } => call(&mut client, "get", json!({ "id": id })),
+        Command::Start { id, wait } => act(root, &mut client, "start", &id, &wait),
+        Command::Stop { id, wait } => act(root, &mut client, "stop", &id, &wait),
+        Command::Install { id, wait } => act(root, &mut client, "install", &id, &wait),
+        Command::Acknowledge { id } => {
+            call(&mut client, "acknowledge", json!({ "id": id }))?;
+            call(&mut client, "get", json!({ "id": id }))
+        }
+        Command::Logs { id, follow: false } => call(&mut client, "logs", json!({ "id": id })),
+        Command::Logs { id, follow: true } => {
+            let path = call(&mut client, "log_path", json!({ "id": id }))?;
+            follow(PathBuf::from(path.as_str().unwrap_or_default()))
+        }
+        Command::Add { manifest } => {
+            let path = std::path::absolute(&manifest)?;
+            let config = call(&mut client, "read_manifest", json!({ "path": path }))?;
+            call(&mut client, "save", json!({ "config": config }))
+        }
+        Command::AddRelease { recipe, version } => call(
+            &mut client,
+            "add_release",
+            json!({ "recipe": recipe, "version": version }),
+        ),
+        Command::Remove {
+            id,
+            delete_environment,
+            delete_models,
+            delete_data,
+        } => {
+            let options = json!({"environment": delete_environment, "models": delete_models, "data": delete_data});
+            call(
+                &mut client,
+                "remove",
+                json!({ "id": id, "options": options }),
+            )?;
+            Ok(json!({ "removed": id }))
+        }
+        Command::Events => {
+            let snapshot = client.subscribe()?;
+            if json {
+                println!("{}", json!({"event": "snapshot", "snapshot": snapshot}));
+            }
+            loop {
+                let event = client.next_event()?;
+                if json {
+                    println!("{event}");
+                } else {
+                    print_event(&event);
+                }
+                io::stdout().flush()?;
+            }
+        }
+        Command::Call { method, params } => {
+            let params = match params {
+                Some(p) => serde_json::from_str(&p)
+                    .map_err(|e| Failure::Other(format!("params are not JSON: {e}")))?,
+                None => Value::Null,
+            };
+            call(&mut client, &method, params)
+        }
+        Command::Serve => unreachable!(),
+    }
+}
+
+/// Send `method` for `id`, then follow the service until it settles.
+fn act(
+    root: &std::path::Path,
+    client: &mut Client,
+    method: &str,
+    id: &str,
+    wait: &Wait,
+) -> Outcome {
+    // Subscribe first, on a second connection, so no change is missed.
+    let mut events = if wait.no_wait {
+        None
+    } else {
+        Some(connect(root)?)
+    };
+    if let Some(events) = &mut events {
+        events.subscribe()?;
+    }
+    call(client, method, json!({ "id": id }))?;
+    let mut service = call(client, "get", json!({ "id": id }))?;
+    let Some(mut events) = events else {
+        return Ok(service);
+    };
+    let deadline = wait
+        .timeout
+        .map(|s| Instant::now() + Duration::from_secs(s));
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        while let Ok(event) = events.next_event() {
+            if tx.send(event).is_err() {
+                break;
+            }
+        }
+    });
+    let wanted = |service: &Value| match method {
+        "start" => service["status"] == "running",
+        "stop" => service["status"] == "stopped",
+        _ => service["status"] != "error",
+    };
+    // Until the service has been busy, a settled state other than the one
+    // wanted is from before the request took effect.
+    let mut moved = busy(&service);
+    while busy(&service) || (!moved && !wanted(&service)) {
+        let event = match deadline {
+            Some(d) => match rx.recv_timeout(d.saturating_duration_since(Instant::now())) {
+                Ok(e) => e,
+                Err(mpsc::RecvTimeoutError::Timeout) => return Err(Failure::TimedOut(service)),
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            },
+            None => match rx.recv() {
+                Ok(e) => e,
+                Err(_) => break,
+            },
+        };
+        if event["event"] == "service_removed" && event["id"] == id {
+            return Err(Failure::Other(format!("{id} was removed")));
+        }
+        if event["event"] == "service_changed" && event["service"]["config"]["id"] == id {
+            service = event["service"].clone();
+            moved |= busy(&service);
+        }
+    }
+    if wanted(&service) {
+        Ok(service)
+    } else {
+        let message = service["error"]["message"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("{id} is {}", service["status"]));
+        Err(Failure::Remote(RemoteError {
+            code: service["error"]["code"].as_str().unwrap_or("failed").into(),
+            params: service["error"]["params"].clone(),
+            message,
+        }))
+    }
+}
+fn busy(service: &Value) -> bool {
+    matches!(
+        service["status"].as_str(),
+        Some("installing" | "starting" | "stopping" | "removing")
+    )
+}
+
+fn follow(path: PathBuf) -> Outcome {
+    let mut offset = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    // Show the last screenful first, like `tail -f`.
+    if let Ok(mut f) = std::fs::File::open(&path) {
+        let start = offset.saturating_sub(4096);
+        f.seek(SeekFrom::Start(start))?;
+        let mut tail = String::new();
+        let _ = f.read_to_string(&mut tail);
+        let skip = if start > 0 {
+            tail.find('\n').map_or(0, |i| i + 1)
+        } else {
+            0
+        };
+        print!("{}", &tail[skip..]);
+    }
+    loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let Ok(len) = std::fs::metadata(&path).map(|m| m.len()) else {
+            continue;
+        };
+        if len < offset {
+            offset = 0; // rotated on restart
+        }
+        if len > offset {
+            let mut f = std::fs::File::open(&path)?;
+            f.seek(SeekFrom::Start(offset))?;
+            let mut reader = io::BufReader::new(f.take(len - offset));
+            let mut out = io::stdout().lock();
+            loop {
+                let mut line = Vec::new();
+                if reader.read_until(b'\n', &mut line)? == 0 {
+                    break;
+                }
+                out.write_all(&line)?;
+            }
+            out.flush()?;
+            offset = len;
+        }
+    }
+}
+
+fn serve(root: PathBuf, json: bool) -> Outcome {
+    let fail = |e: flint_core::message::Message| Failure::Other(e.render("en"));
+    let lock = host::lock(&root).map_err(fail)?;
+    let engine = Engine::new(root.clone(), uv()).map_err(fail)?;
+    host::serve(engine.clone(), &root, &lock, "serve").map_err(fail)?;
+    let (tx, rx) = mpsc::channel();
+    ctrlc::set_handler(move || {
+        let _ = tx.send(());
+    })
+    .map_err(|e| Failure::Other(e.to_string()))?;
+    let ready =
+        json!({"serving": root, "address": host::address(&root), "pid": std::process::id()});
+    if json {
+        println!("{ready}");
+    } else {
+        eprintln!(
+            "Flint is serving {} on {}. Press Ctrl-C to stop all services and exit.",
+            root.display(),
+            host::address(&root)
+        );
+    }
+    io::stdout().flush()?;
+    let _ = rx.recv();
+    eprintln!("Stopping services…");
+    engine.shutdown();
+    Ok(Value::Null)
+}
+
+/// The uv used for built-in apps: FLINT_UV, the copy shipped next to this
+/// binary (or in a macOS app bundle's Resources), else `uv` on PATH.
+fn uv() -> PathBuf {
+    if let Some(uv) = std::env::var_os("FLINT_UV") {
+        return PathBuf::from(uv);
+    }
+    let name = if cfg!(windows) { "uv.exe" } else { "uv" };
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(PathBuf::from))
+    {
+        for candidate in [
+            dir.join(name),
+            dir.join("resources").join(name),
+            dir.join("../Resources/resources").join(name),
+        ] {
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from(name)
+}
+
+fn print_status(snapshot: &Value) {
+    let services = snapshot["services"].as_array().cloned().unwrap_or_default();
+    if services.is_empty() {
+        println!("No services. Add one with `flint add launcher.yaml`.");
+        return;
+    }
+    let rows: Vec<[String; 5]> = services
+        .iter()
+        .map(|s| {
+            [
+                text(&s["config"]["id"]),
+                text(&s["config"]["name"]),
+                text(&s["status"]),
+                text(&s["config"]["port"]),
+                if s["status"] == "running" {
+                    text(&s["endpoint"])
+                } else {
+                    String::new()
+                },
+            ]
+        })
+        .collect();
+    let header = ["ID", "NAME", "STATUS", "PORT", "ENDPOINT"].map(String::from);
+    let widths: Vec<usize> = (0..5)
+        .map(|i| {
+            rows.iter()
+                .chain([&header])
+                .map(|r| r[i].chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    for row in [&header].into_iter().chain(&rows) {
+        let line: Vec<String> = row
+            .iter()
+            .zip(&widths)
+            .map(|(cell, w)| format!("{cell:<w$}"))
+            .collect();
+        println!("{}", line.join("  ").trim_end());
+    }
+}
+fn print_service(s: &Value) {
+    println!(
+        "{} ({})",
+        text(&s["config"]["name"]),
+        text(&s["config"]["id"])
+    );
+    println!("  status:   {}", text(&s["status"]));
+    if let Some(stage) = s["stage"]["message"].as_str() {
+        println!("  doing:    {stage}");
+    }
+    if let Some(error) = s["error"]["message"].as_str() {
+        println!("  error:    {error}");
+    }
+    println!("  endpoint: {}", text(&s["endpoint"]));
+    if let Some(pid) = s["pid"].as_u64() {
+        println!("  pid:      {pid}");
+    }
+    let preview = text(&s["commandPreview"]);
+    // Structured commands preview as JSON; show them as a command line.
+    let command = match serde_json::from_str::<Value>(&preview) {
+        Ok(run) if run["program"].is_string() => std::iter::once(&run["program"])
+            .chain(run["args"].as_array().into_iter().flatten())
+            .map(text)
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => preview,
+    };
+    println!("  command:  {command}");
+}
+fn print_event(event: &Value) {
+    match event["event"].as_str() {
+        Some("service_changed") => {
+            let s = &event["service"];
+            let detail = s["error"]["message"]
+                .as_str()
+                .or(s["stage"]["message"].as_str())
+                .unwrap_or("");
+            println!(
+                "{}  {}  {detail}",
+                text(&s["config"]["id"]),
+                text(&s["status"])
+            );
+        }
+        Some("service_removed") => println!("{}  removed", text(&event["id"])),
+        _ => {}
+    }
+}
+fn text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}

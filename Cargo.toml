@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/flint-platform", "crates/flint-core", "src-tauri"]
+members = ["crates/flint-platform", "crates/flint-core", "crates/flint-cli", "src-tauri"]
 
 [workspace.package]
 version = "0.1.14"

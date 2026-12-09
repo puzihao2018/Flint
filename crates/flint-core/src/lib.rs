@@ -7,4 +7,5 @@
 pub mod message;
 pub mod api;
 pub mod engine;
+pub mod host;
 pub mod manifest;

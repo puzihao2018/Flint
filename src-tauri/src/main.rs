@@ -2,6 +2,7 @@
 use flint_core::{
     api::Request,
     engine::{Engine, View},
+    host,
     message::Message,
     msg,
 };
@@ -20,6 +21,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager, State,
 };
+use tauri_plugin_dialog::DialogExt;
 use updates::{UpdateStatus, Updates};
 
 struct NativeMenu {
@@ -146,7 +148,10 @@ fn show_main(app: tauri::AppHandle) {
 #[tauri::command]
 fn quit_app(app: tauri::AppHandle) {
     std::thread::spawn(move || {
-        app.state::<Engine>().shutdown();
+        // No engine when another host owned the data folder at startup.
+        if let Some(engine) = app.try_state::<Engine>() {
+            engine.shutdown();
+        }
         app.exit(0);
     });
 }
@@ -203,9 +208,30 @@ fn main() {
             let uv = app.path().resource_dir()?.join("resources/uv");
             let store = PreferenceStore::new(root.clone()).map_err(std::io::Error::other)?;
             let initial = store.get();
+            // One host per data folder. The single-instance plugin covers a
+            // second copy of the app; this covers `flint serve`.
+            let lock = match host::lock(&root) {
+                Ok(lock) => lock,
+                Err(busy) => {
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = w.hide();
+                    }
+                    let handle = app.handle().clone();
+                    app.dialog()
+                        .message(busy.render(&initial.locale))
+                        .title("Flint")
+                        .show(move |_| handle.exit(1));
+                    return Ok(());
+                }
+            };
             app.manage(store);
-            let engine = Engine::new(root, uv).map_err(std::io::Error::other)?;
+            let engine = Engine::new(root.clone(), uv).map_err(std::io::Error::other)?;
             forward_events(app.handle().clone(), &engine);
+            // The CLI and agents reach this engine through the local socket.
+            if let Err(e) = host::serve(engine.clone(), &root, &lock, "desktop") {
+                eprintln!("Flint: the local socket is unavailable: {e}");
+            }
+            app.manage(lock);
             app.manage(engine);
             let tray_window = tauri::WebviewWindowBuilder::new(
                 app,

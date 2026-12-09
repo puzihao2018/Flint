@@ -1,0 +1,117 @@
+//! Drives the real `flint` binary against a `flint serve` in a temp folder.
+use serde_json::Value;
+use std::{
+    io::{BufRead, BufReader},
+    net::TcpListener,
+    path::{Path, PathBuf},
+    process::{Child, Command, Output, Stdio},
+};
+
+fn flint(root: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_flint"))
+        .arg("--json")
+        .arg("--data-dir")
+        .arg(root)
+        .args(args)
+        .output()
+        .unwrap()
+}
+fn json(output: &Output) -> Value {
+    let text = String::from_utf8_lossy(&output.stdout);
+    serde_json::from_str(text.trim())
+        .unwrap_or_else(|e| panic!("{e}: {text}\n{}", String::from_utf8_lossy(&output.stderr)))
+}
+struct Server(Child);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn agents_can_add_start_inspect_stop_and_remove_a_service() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+
+    // Nothing hosts the folder yet.
+    let out = flint(&data, &["status"]);
+    assert_eq!(out.status.code(), Some(3));
+    assert_eq!(json(&out)["error"]["code"], "not_running");
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_flint"))
+        .args(["--json", "--data-dir"])
+        .arg(&data)
+        .arg("serve")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    let _server = Server(child);
+    assert!(ready.contains("serving"), "{ready}");
+
+    // A second host for the same folder is refused.
+    let out = flint(&data, &["serve"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("Another Flint"));
+
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let python = std::env::var("FLINT_TEST_PYTHON")
+        .unwrap_or_else(|_| if cfg!(windows) { "python" } else { "python3" }.into());
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/service.py");
+    let manifest = root.path().join("launcher.yaml");
+    std::fs::write(
+        &manifest,
+        format!(
+            "schemaVersion: \"0.2\"\nid: test.fixture\nversion: \"1.0.0\"\nname: Fixture\n\
+             platforms: [macos, linux, windows]\nenvironment:\n  mode: existing\n\
+             parameters:\n  port:\n    default: {port}\nservice:\n  protocol: http-api\n  run:\n    \
+             program: {python:?}\n    args: [{fixture:?}, --port, \"${{port}}\", --mode, http]\n  \
+             healthPath: /health\n",
+            fixture = fixture.display().to_string(),
+        ),
+    )
+    .unwrap();
+
+    let out = flint(&data, &["add", manifest.to_str().unwrap()]);
+    assert!(out.status.success(), "{out:?}");
+    let id = json(&out)["id"].as_str().unwrap().to_owned();
+
+    let out = flint(&data, &["start", &id, "--timeout", "30"]);
+    assert!(out.status.success(), "{out:?}");
+    let service = json(&out);
+    assert_eq!(service["status"], "running");
+    assert_eq!(service["endpoint"], format!("http://127.0.0.1:{port}"));
+
+    let status = json(&flint(&data, &["status"]));
+    assert!(status["services"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|s| s["config"]["id"] == id.as_str() && s["status"] == "running"));
+    let out = flint(&data, &["logs", &id]);
+    assert!(out.status.success(), "{out:?}");
+
+    let out = flint(&data, &["stop", &id]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(json(&out)["status"], "stopped");
+    // Stopping a stopped service returns at once.
+    let out = flint(&data, &["stop", &id, "--timeout", "5"]);
+    assert!(out.status.success(), "{out:?}");
+
+    // Removal of a running service stops it first.
+    let out = flint(&data, &["start", &id, "--timeout", "30"]);
+    assert!(out.status.success(), "{out:?}");
+    let out = flint(&data, &["remove", &id]);
+    assert!(out.status.success(), "{out:?}");
+    let out = flint(&data, &["get", &id]);
+    assert_eq!(json(&out)["error"]["code"], "service_not_found");
+}
