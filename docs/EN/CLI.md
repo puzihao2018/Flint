@@ -1,0 +1,65 @@
+# Command line and agent access
+
+[简体中文](../CN/CLI.md)
+
+The `flint` command drives the same Flint you see in the app. Scripts and coding agents use it to start a service, wait until it is healthy, read its logs, and stop it, without the GUI. Every command accepts `--json` for machine-readable output.
+
+Exactly one process manages a data folder at a time: the Flint app, or `flint serve` on a machine without a desktop. `flint` talks to that process, so the app and the command line always show the same state.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `flint` or `flint status` | List services with their status, port and address |
+| `flint get <id>` | Show one service in full |
+| `flint start <id>` | Start it and wait until its health check passes |
+| `flint stop <id>` | Stop it and wait until it has exited |
+| `flint install <id>` | Run its install steps and wait for them to finish |
+| `flint logs <id> [-f]` | Print its recent log, or follow it |
+| `flint add <launcher.yaml>` | Register an app from a manifest. Nothing runs until you start it. |
+| `flint add-release mineru <version>` | Register a built-in release |
+| `flint remove <id>` | Unregister it, stopping it first. Add `--delete-data`, `--delete-environment` or `--delete-models` to delete files too. |
+| `flint acknowledge <id>` | Clear the record left when Flint quit while it ran |
+| `flint events` | Print every change as it happens |
+| `flint call <method> [json]` | Send a raw request (see below) |
+| `flint serve` | Manage services without the app, until Ctrl-C or SIGTERM. Stops its services on exit. |
+
+`start`, `stop` and `install` wait by default. Pass `--no-wait` to return as soon as the request is accepted, or `--timeout <seconds>` to give up waiting.
+
+Global options: `--json`, and `--data-dir <dir>` (or `FLINT_DATA_DIR`) to use another data folder.
+
+## Output and exit codes
+
+With `--json`, stdout carries exactly one JSON value per command (one per line for `events`). Errors are also printed to stdout as `{"error": {"code": "...", "message": "..."}}`. The code is stable and the message is in English.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Success |
+| 1 | Flint refused or the service failed, e.g. `port_in_use` or `startup_failed` |
+| 2 | Invalid command line |
+| 3 | No Flint is running for this data folder |
+| 4 | `--timeout` passed before the service settled |
+
+A typical agent loop:
+
+```sh
+id=$(flint --json add ./launcher.yaml | jq -r .id)
+flint --json start "$id" --timeout 120 | jq -r .endpoint   # http://127.0.0.1:3000
+flint logs "$id"
+flint stop "$id"
+```
+
+## The local socket
+
+`flint` is a thin client over a local socket. Any program can use the socket directly. On macOS and Linux it is `flint.sock` in the data folder, and only your user can open it. On Windows it is a named pipe whose name `flint` derives from the data folder path. Run `flint serve` to see the address.
+
+Send one JSON object per line and read one reply per line:
+
+```json
+{"id": 1, "method": "start", "params": {"id": "my-app"}}
+{"id": 1, "result": null}
+```
+
+The methods are `hello`, `snapshot`, `get`, `save`, `add_release`, `read_manifest`, `install`, `start`, `stop`, `acknowledge`, `removal_preview`, `remove`, `logs`, `log_path` and `subscribe`. Errors come back as `{"id": 1, "error": {"code", "params", "message"}}`. After `subscribe`, the reply carries a snapshot, and from then on the connection only carries events: `{"event": "service_changed", "service": {...}}` or `{"event": "service_removed", "id": "..."}`. Blank lines are keep-alives.
+
+The socket is unauthenticated within your user account, like the files in your data folder. Anything that runs as you can start the commands you have registered.

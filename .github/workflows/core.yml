@@ -1,5 +1,5 @@
 name: Core on Linux and Windows
-# flint-platform and flint-core have no UI dependency, so they build and test
+# flint-platform, flint-core and flint-cli have no UI dependency, so they build and test
 # without a webview. The desktop app is still built and released on macOS by
 # macos.yml, which also runs these tests there.
 on:
@@ -31,7 +31,7 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo fmt --all --check
       - name: Lint
-        run: cargo clippy --locked -p flint-platform -p flint-core --all-targets -- -D warnings
+        run: cargo clippy --locked -p flint-platform -p flint-core -p flint-cli --all-targets -- -D warnings
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -46,4 +46,4 @@ jobs:
         run: |
           export FLINT_TEST_UV="$(python -c 'import shutil; print(shutil.which("uv"))')"
           export FLINT_TEST_PYTHON="$(python -c 'import sys; print(sys.executable)')"
-          cargo test --locked -p flint-platform -p flint-core -- --test-threads=1
+          cargo test --locked -p flint-platform -p flint-core -p flint-cli -- --test-threads=1

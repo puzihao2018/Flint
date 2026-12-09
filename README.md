@@ -22,7 +22,7 @@ Builds are ad-hoc signed and **not Apple-notarized**. First-time MinerU setup do
 
 To make your project importable, ship a [launcher.yaml](examples/python-webapp/launcher.yaml) with its startup command, port setting, and any install steps.
 
-[Integration contract](docs/EN/COMMAND-CONTRACT.md) · [Guide for coding agents](docs/EN/AI-INTEGRATION.md) · [Node example](docs/EN/NODE-EXAMPLE.md) · [Python/uv example](docs/EN/PYTHON-EXAMPLE.md)
+[Integration contract](docs/EN/COMMAND-CONTRACT.md) · [Guide for coding agents](docs/EN/AI-INTEGRATION.md) · [Command line](docs/EN/CLI.md) · [Node example](docs/EN/NODE-EXAMPLE.md) · [Python/uv example](docs/EN/PYTHON-EXAMPLE.md)
 
 MinerU exposes an HTTP API, not MCP. Custom MCP support currently covers Streamable HTTP, not stdio or legacy SSE.
 

@@ -70,4 +70,4 @@ Run `npm run manifest:check -- /absolute/path/to/launcher.yaml` from the Flint c
 - Removing the registration preserves the external project, including node_modules, .venv, and project-owned models.
 - Each import creates a new instance. Editing a manifest does not update previously saved instances.
 
-See the working [Node](NODE-EXAMPLE.md) and [Python/uv](PYTHON-EXAMPLE.md) examples. Custom manifests do not download releases, provision a managed runtime, orchestrate dependencies between services, or expose a Flint control API.
+See the working [Node](NODE-EXAMPLE.md) and [Python/uv](PYTHON-EXAMPLE.md) examples. Custom manifests do not download releases, provision a managed runtime, or orchestrate dependencies between services. To drive Flint itself from an agent or script, use the [`flint` command line](CLI.md).

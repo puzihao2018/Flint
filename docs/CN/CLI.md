@@ -1,0 +1,65 @@
+# 命令行与 Agent 接入
+
+[English](../EN/CLI.md)
+
+`flint` 命令操作的就是你在应用里看到的那个 Flint。脚本和编程 Agent 可以用它启动服务、等待健康检查通过、读取日志、停止服务，全程不需要图形界面。所有命令都支持 `--json`，输出机器可读的结果。
+
+同一时间只有一个进程管理一个数据目录：Flint 应用，或者在没有桌面的机器上运行的 `flint serve`。`flint` 与这个进程通信，所以应用和命令行看到的状态始终一致。
+
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `flint` 或 `flint status` | 列出服务及其状态、端口和地址 |
+| `flint get <id>` | 显示一个服务的完整信息 |
+| `flint start <id>` | 启动并等待健康检查通过 |
+| `flint stop <id>` | 停止并等待进程退出 |
+| `flint install <id>` | 执行安装步骤并等待完成 |
+| `flint logs <id> [-f]` | 输出最近的日志，或持续跟踪 |
+| `flint add <launcher.yaml>` | 从清单登记应用；启动前不会执行任何命令 |
+| `flint add-release mineru <版本>` | 登记内置版本 |
+| `flint remove <id>` | 取消登记（运行中会先停止）。加 `--delete-data`、`--delete-environment` 或 `--delete-models` 同时删除文件 |
+| `flint acknowledge <id>` | 清除 Flint 在服务运行时退出留下的记录 |
+| `flint events` | 实时输出每一次变化 |
+| `flint call <方法> [json]` | 发送原始请求（见下文） |
+| `flint serve` | 不打开应用直接管理服务，直到 Ctrl-C 或 SIGTERM；退出时停止其服务 |
+
+`start`、`stop`、`install` 默认会等待。传 `--no-wait` 在请求被接受后立即返回，或用 `--timeout <秒>` 限制等待时间。
+
+全局选项：`--json`；`--data-dir <目录>`（或 `FLINT_DATA_DIR`）使用其他数据目录。
+
+## 输出与退出码
+
+使用 `--json` 时，每条命令在 stdout 输出恰好一个 JSON 值（`events` 每行一个）。错误也输出到 stdout：`{"error": {"code": "...", "message": "..."}}`，code 是稳定的，message 为英文。
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 成功 |
+| 1 | Flint 拒绝了请求或服务失败，例如 `port_in_use`、`startup_failed` |
+| 2 | 命令行参数无效 |
+| 3 | 此数据目录没有正在运行的 Flint |
+| 4 | 服务稳定下来之前已超过 `--timeout` |
+
+典型的 Agent 用法：
+
+```sh
+id=$(flint --json add ./launcher.yaml | jq -r .id)
+flint --json start "$id" --timeout 120 | jq -r .endpoint   # http://127.0.0.1:3000
+flint logs "$id"
+flint stop "$id"
+```
+
+## 本地 socket
+
+`flint` 只是本地 socket 的一个轻量客户端，任何程序都可以直接使用这个 socket。macOS 和 Linux 上它是数据目录中的 `flint.sock`，只有你的用户能打开；Windows 上它是一个命名管道，名称由数据目录路径推导。运行 `flint serve` 可以看到地址。
+
+每行发送一个 JSON 对象，每行读取一个回复：
+
+```json
+{"id": 1, "method": "start", "params": {"id": "my-app"}}
+{"id": 1, "result": null}
+```
+
+方法有 `hello`、`snapshot`、`get`、`save`、`add_release`、`read_manifest`、`install`、`start`、`stop`、`acknowledge`、`removal_preview`、`remove`、`logs`、`log_path` 和 `subscribe`。错误以 `{"id": 1, "error": {"code", "params", "message"}}` 返回。`subscribe` 的回复携带一份快照，此后该连接只传输事件：`{"event": "service_changed", "service": {...}}` 或 `{"event": "service_removed", "id": "..."}`。空行用于保活。
+
+在你的用户账户内，这个 socket 不做额外认证，与数据目录中的文件一样：任何以你的身份运行的程序都能启动你登记过的命令。

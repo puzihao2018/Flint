@@ -394,5 +394,9 @@
   "update.install_failed": {
     "zh-CN": "安装更新失败：{error}",
     "en": "Update install failed: {error}"
+  },
+  "host_busy": {
+    "zh-CN": "另一个 Flint 正在管理这个数据目录：{root}。请使用正在运行的那个，或先关闭它。",
+    "en": "Another Flint is already managing this data folder: {root}. Use the one that is running, or quit it first."
   }
 }
