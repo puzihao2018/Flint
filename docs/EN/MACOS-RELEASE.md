@@ -24,7 +24,7 @@ The default signature is ad hoc. Disclose the absence of Apple Developer ID nota
 
 ## GitHub Actions
 
-.github/workflows/macos.yml tests and packages pull requests and pushes to main on a macos-14 arm64 runner. A version tag also creates a draft prerelease for review.
+.github/workflows/macos.yml tests and packages pull requests and pushes to main on a macos-15 arm64 runner. A version tag also creates a draft prerelease for review.
 
 1. Verify the repository, owner, visibility, and main CI result.
 2. Match versions across package.json, package-lock.json, Cargo.toml, Cargo.lock, and tauri.conf.json. Update both languages of the changelog and release notes.

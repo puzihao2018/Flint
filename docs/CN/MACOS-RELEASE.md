@@ -24,7 +24,7 @@ shasum -a 256 -c SHA256SUMS.txt
 
 ## GitHub Actions
 
-`.github/workflows/macos.yml` 使用 `macos-14` arm64 runner：PR / main 推送执行测试和打包，上传 Actions artifacts；版本标签再创建 **draft + prerelease**，供人工检查后发布。不会自动把草稿公开。
+`.github/workflows/macos.yml` 使用 `macos-15` arm64 runner：PR / main 推送执行测试和打包，上传 Actions artifacts；版本标签再创建 **draft + prerelease**，供人工检查后发布。不会自动把草稿公开。
 
 1. 确认 GitHub 仓库名称、所有者和可见性，推送源码。
 2. 确认 main 的 CI 通过。
