@@ -25,12 +25,8 @@ pub struct RemovalPreview {
 impl Engine {
     fn removal_paths(&self, c: &Config) -> Vec<(&'static str, PathBuf)> {
         let mut paths = Vec::new();
-        if c.recipe == "mineru" {
-            paths.push((
-                "environment",
-                self.env_dir(c).parent().unwrap().to_path_buf(),
-            ));
-            paths.push(("models", self.model_dir(c)));
+        if let Some(recipe) = recipes::find(&c.recipe) {
+            paths.extend(recipe.managed_paths(self, c));
         }
         paths.push(("data", self.instance_dir(&c.id)));
         // These directories are shared download caches, never instance data.
@@ -38,15 +34,6 @@ impl Engine {
             paths.push(("data", self.root.join("cache").join(&c.id)));
         }
         paths
-    }
-    pub(super) fn model_dir(&self, c: &Config) -> PathBuf {
-        if c.version == "4.1.2" {
-            self.root.join("models/mineru")
-        } else {
-            self.root
-                .join("models")
-                .join(format!("mineru-{}", c.version))
-        }
     }
     fn shared_release(&self, c: &Config) -> bool {
         self.inner.lock().unwrap().values().any(|e| {
@@ -58,7 +45,7 @@ impl Engine {
     fn check_removal_options(&self, c: &Config, options: &RemovalOptions) -> Result<()> {
         c.validate()?;
         if options.environment || options.models {
-            if c.recipe != "mineru" {
+            if recipes::find(&c.recipe).is_none() {
                 return Err(msg!("custom_not_uninstallable"));
             }
             if self.shared_release(c) {
@@ -83,8 +70,8 @@ impl Engine {
             })
             .collect::<Result<Vec<_>>>()?;
         Ok(RemovalPreview {
-            managed: c.recipe == "mineru",
-            shared: c.recipe == "mineru" && self.shared_release(&c),
+            managed: recipes::find(&c.recipe).is_some(),
+            shared: recipes::find(&c.recipe).is_some() && self.shared_release(&c),
             items,
         })
     }

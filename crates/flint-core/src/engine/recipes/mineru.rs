@@ -1,0 +1,289 @@
+//! MinerU: PDF and image parsing as a local HTTP API, installed into a
+//! version-specific Python environment with pinned dependencies and models.
+use super::Recipe;
+use crate::engine::{err, Config, Engine, Result};
+use serde_json::{json, Value};
+use std::sync::atomic::Ordering;
+use std::{fs, path::PathBuf, process::Command, sync::atomic::AtomicBool};
+
+pub const ID: &str = "mineru";
+/// The version configurations saved before releases were selectable used.
+pub const LEGACY_VERSION: &str = "4.1.2";
+const TIERS: [&str; 3] = ["standard", "basic", "flash"];
+const MODEL_SOURCES: [&str; 2] = ["huggingface", "modelscope"];
+
+pub struct MinerU;
+
+fn catalog() -> Value {
+    serde_json::from_str(include_str!("../../../../../registry/mineru.json"))
+        .expect("valid registry/mineru.json")
+}
+
+fn release(version: &str) -> Result<Value> {
+    catalog()["releases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|r| r["version"] == version)
+        .cloned()
+        .ok_or_else(|| msg!("release_not_adapted"))
+}
+
+/// Pinned dependencies for this release on this platform.
+fn lock(version: &str) -> Result<&'static str> {
+    // Locks exist only for Apple Silicon so far; other targets get theirs once
+    // they are validated.
+    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        return Err(msg!("mineru_platform_unsupported"));
+    }
+    match version {
+        "4.0.12" => Ok(include_str!(
+            "../../../../../registry/mineru-4.0.12-macos-arm64.lock"
+        )),
+        "4.1.2" => Ok(include_str!(
+            "../../../../../registry/mineru-macos-arm64.lock"
+        )),
+        _ => Err(msg!("release_lock_missing")),
+    }
+}
+
+/// The default MinerU configuration (port 8000, standard tier).
+pub fn default_config() -> Config {
+    Config {
+        version: LEGACY_VERSION.into(),
+        id: ID.into(),
+        name: "MinerU".into(),
+        recipe: ID.into(),
+        port: 8000,
+        command: String::new(),
+        app_id: None,
+        run: None,
+        install_steps: Vec::new(),
+        cwd: String::new(),
+        protocol: "http-api".into(),
+        health_path: "/v1/health".into(),
+        tier: "standard".into(),
+        model_source: "huggingface".into(),
+        installed: false,
+        models_ready: false,
+    }
+}
+
+impl MinerU {
+    fn model_dir(engine: &Engine, c: &Config) -> PathBuf {
+        if c.version == LEGACY_VERSION {
+            engine.root.join("models/mineru")
+        } else {
+            engine
+                .root
+                .join("models")
+                .join(format!("mineru-{}", c.version))
+        }
+    }
+    fn verify_models(engine: &Engine, c: &Config) -> Command {
+        let mut cmd = Command::new(engine.bin(c, "mineru-kit"));
+        cmd.args(["models", "verify", "--tier", &c.tier]);
+        cmd
+    }
+}
+
+impl Recipe for MinerU {
+    fn catalog(&self) -> Value {
+        catalog()
+    }
+    fn new_instance(&self, version: &str) -> Result<Config> {
+        release(version)?;
+        let mut c = default_config();
+        c.version = version.into();
+        c.name = format!("MinerU {version}");
+        Ok(c)
+    }
+    fn validate(&self, c: &Config) -> Result<()> {
+        release(&c.version)?;
+        if !TIERS.contains(&c.tier.as_str()) || !MODEL_SOURCES.contains(&c.model_source.as_str()) {
+            return Err(msg!("deployment_unsupported"));
+        }
+        Ok(())
+    }
+    fn migrate(&self, c: &mut Config) {
+        if c.name == "MinerU" {
+            c.name = format!("MinerU {}", c.version);
+        }
+    }
+    fn command_preview(&self, c: &Config) -> String {
+        format!(
+            "mineru-kit api-server --host 127.0.0.1 --port {} --tier {}",
+            c.port, c.tier
+        )
+    }
+    fn env(&self, engine: &Engine, c: &Config, cmd: &mut Command) {
+        // Transformers 5 async safetensors loading can deadlock during cold
+        // model initialization on macOS. Set this before Python imports it.
+        if cfg!(target_os = "macos") {
+            cmd.env("HF_DEACTIVATE_ASYNC_LOAD", "1");
+        }
+        let data = engine.instance_dir(&c.id).join("data");
+        cmd.env("PYTHONUNBUFFERED", "1")
+            .env("PYTHONNOUSERSITE", "1")
+            .env("UV_CACHE_DIR", engine.root.join("cache/uv"))
+            .env("UV_PYTHON_INSTALL_DIR", engine.root.join("runtimes/python"))
+            .env("UV_PYTHON_PREFERENCE", "only-managed")
+            .env("HF_HOME", engine.root.join("cache/huggingface"))
+            .env("MODELSCOPE_CACHE", engine.root.join("cache/modelscope"))
+            .env("MINERU_HOME", data.join("mineru"))
+            .env("MINERU_CONFIG", data.join("mineru/config.yaml"));
+    }
+    fn install(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()> {
+        if !engine.uv.is_file() {
+            return Err(msg!("uv_missing"));
+        }
+        let spec = release(&c.version)?;
+        let python = spec["python"]
+            .as_str()
+            .ok_or_else(|| msg!("release_missing_python"))?;
+        let cfg_dir = engine.instance_dir(&c.id).join("data/mineru");
+        fs::create_dir_all(&cfg_dir).map_err(err)?;
+        let models = Self::model_dir(engine, c);
+        fs::create_dir_all(&models).map_err(err)?;
+        let config =
+            serde_yaml::to_string(&json!({"model":{"source":c.model_source,"base_dir":models}}))
+                .map_err(err)?;
+        fs::write(cfg_dir.join("config.yaml"), config).map_err(err)?;
+        if !engine.bin(c, "python").exists() {
+            engine.step(
+                c,
+                cancel,
+                msg!("stage_prepare_python", version = python),
+                Command::new(&engine.uv)
+                    .args(["venv", "--python", python])
+                    .arg(engine.env_dir(c)),
+            )?;
+        }
+        let lock_text = lock(&c.version)?;
+        let lock = engine
+            .env_dir(c)
+            .parent()
+            .unwrap()
+            .join("requirements.lock");
+        fs::write(&lock, lock_text).map_err(err)?;
+        engine.step(
+            c,
+            cancel,
+            msg!("stage_install_mineru", version = &c.version),
+            Command::new(&engine.uv)
+                .args(["pip", "sync", "--python"])
+                .arg(engine.bin(c, "python"))
+                .arg(&lock),
+        )?;
+        engine.update(&c.id, |e| e.view.config.installed = true);
+        engine.save()?;
+        if c.tier != "flash" {
+            engine.step(
+                c,
+                cancel,
+                msg!("stage_download_models"),
+                Command::new(engine.bin(c, "mineru-kit")).args([
+                    "models",
+                    "download",
+                    "--tier",
+                    &c.tier,
+                    "--source",
+                    &c.model_source,
+                ]),
+            )?;
+            engine.step(
+                c,
+                cancel,
+                msg!("stage_verify_models"),
+                &mut Self::verify_models(engine, c),
+            )?;
+        }
+        engine.update(&c.id, |e| e.view.config.models_ready = true);
+        engine.save()?;
+        engine.log(&c.id, msg!("deploy_complete"));
+        Ok(())
+    }
+    fn ready_to_start(&self, c: &Config) -> Result<()> {
+        if !c.models_ready {
+            return Err(msg!("models_not_ready"));
+        }
+        Ok(())
+    }
+    fn before_start(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()> {
+        if c.tier != "flash" {
+            if let Err(error) = engine.step(
+                c,
+                cancel,
+                msg!("stage_check_models"),
+                &mut Self::verify_models(engine, c),
+            ) {
+                if !cancel.load(Ordering::SeqCst) {
+                    engine.update(&c.id, |e| e.view.config.models_ready = false);
+                }
+                return Err(error);
+            }
+            engine.update(&c.id, |e| e.view.stage = Some(msg!("stage_start_api")));
+        }
+        if cfg!(target_os = "macos") {
+            engine.log(&c.id, msg!("serial_model_loading"));
+        }
+        Ok(())
+    }
+    fn command(&self, engine: &Engine, c: &Config) -> Command {
+        let mut cmd = Command::new(engine.bin(c, "mineru-kit"));
+        cmd.args([
+            "api-server",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &c.port.to_string(),
+            "--tier",
+            &c.tier,
+        ]);
+        cmd.current_dir(engine.instance_dir(&c.id));
+        cmd
+    }
+    fn verify_api(
+        &self,
+        c: &Config,
+        http: &reqwest::blocking::Client,
+        base: &str,
+        health: reqwest::blocking::Response,
+    ) -> Result<()> {
+        let body: Value = health.json().map_err(err)?;
+        let feature = if c.version.starts_with("4.0.") {
+            "output_formats"
+        } else {
+            "task_output_formats"
+        };
+        if body["status"] != "ok"
+            || body["version"] != c.version
+            || !body["features"][feature].is_array()
+        {
+            return Err(msg!("mineru_api_mismatch", version = &c.version));
+        }
+        let models: Value = http
+            .get(format!("{base}/v1/models"))
+            .send()
+            .map_err(err)?
+            .json()
+            .map_err(err)?;
+        if !models["data"]
+            .as_array()
+            .map(|a| a.iter().any(|m| m["id"] == format!("mineru-{}", c.version)))
+            .unwrap_or(false)
+        {
+            return Err(msg!("mineru_version_mismatch"));
+        }
+        Ok(())
+    }
+    fn managed_paths(&self, engine: &Engine, c: &Config) -> Vec<(&'static str, PathBuf)> {
+        vec![
+            (
+                "environment",
+                engine.env_dir(c).parent().unwrap().to_path_buf(),
+            ),
+            ("models", Self::model_dir(engine, c)),
+        ]
+    }
+}

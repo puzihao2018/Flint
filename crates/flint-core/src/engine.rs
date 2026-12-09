@@ -19,6 +19,7 @@ use std::{
 mod commands;
 pub use commands::CommandSpec;
 mod ports;
+pub(crate) mod recipes;
 mod removal;
 pub use ports::ensure_port_free;
 pub use removal::{RemovalOptions, RemovalPreview};
@@ -62,45 +63,18 @@ pub struct Config {
     pub models_ready: bool,
 }
 fn legacy_release() -> String {
-    "4.1.2".into()
-}
-
-fn release(version: &str) -> Result<Value> {
-    let catalog: Value =
-        serde_json::from_str(include_str!("../../../registry/mineru.json")).map_err(err)?;
-    catalog["releases"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|r| r["version"] == version)
-        .cloned()
-        .ok_or_else(|| msg!("release_not_adapted"))
+    recipes::mineru::LEGACY_VERSION.into()
 }
 
 impl Config {
+    /// The default MinerU service (the built-in recipe Flint ships with).
     pub fn mineru() -> Self {
-        Self {
-            version: legacy_release(),
-            id: "mineru".into(),
-            name: "MinerU".into(),
-            recipe: "mineru".into(),
-            port: 8000,
-            command: String::new(),
-            app_id: None,
-            run: None,
-            install_steps: Vec::new(),
-            cwd: String::new(),
-            protocol: "http-api".into(),
-            health_path: "/v1/health".into(),
-            tier: "standard".into(),
-            model_source: "huggingface".into(),
-            installed: false,
-            models_ready: false,
-        }
+        recipes::mineru::default_config()
     }
     pub fn validate(&self) -> Result<()> {
-        if self.recipe == "mineru" {
-            release(&self.version)?;
+        let recipe = recipes::find(&self.recipe);
+        if let Some(recipe) = recipe {
+            recipe.validate(self)?;
         }
         if self.name.trim().is_empty() || self.name.len() > 120 {
             return Err(msg!("name_required"));
@@ -118,11 +92,6 @@ impl Config {
         {
             return Err(msg!("health_path_invalid"));
         }
-        if !["standard", "basic", "flash"].contains(&self.tier.as_str())
-            || !["huggingface", "modelscope"].contains(&self.model_source.as_str())
-        {
-            return Err(msg!("deployment_unsupported"));
-        }
         if let Some(run) = &self.run {
             run.validate()?;
             if !self.command.is_empty() {
@@ -135,7 +104,7 @@ impl Config {
         for step in &self.install_steps {
             step.validate()?;
         }
-        if self.recipe != "mineru"
+        if recipe.is_none()
             && ((self.run.is_none() && self.command.trim().is_empty())
                 || !Path::new(&self.cwd).is_dir())
         {
@@ -230,8 +199,8 @@ impl Engine {
         };
         for mut c in configs {
             c.validate()?;
-            if c.recipe == "mineru" && c.name == "MinerU" {
-                c.name = format!("MinerU {}", c.version);
+            if let Some(recipe) = recipes::find(&c.recipe) {
+                recipe.migrate(&mut c);
             }
             if !c.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || c.id.is_empty() {
                 return Err(msg!("service_id_invalid"));
@@ -262,7 +231,7 @@ impl Engine {
         self.root.display().to_string()
     }
     pub fn catalog(&self) -> Value {
-        serde_json::from_str(include_str!("../../../registry/mineru.json")).unwrap()
+        recipes::find(recipes::mineru::ID).unwrap().catalog()
     }
     pub fn views(&self) -> Vec<View> {
         self.inner
@@ -302,11 +271,8 @@ impl Engine {
         }
     }
     fn make_view(&self, c: Config) -> View {
-        let preview = if c.recipe == "mineru" {
-            format!(
-                "mineru-kit api-server --host 127.0.0.1 --port {} --tier {}",
-                c.port, c.tier
-            )
+        let preview = if let Some(recipe) = recipes::find(&c.recipe) {
+            recipe.command_preview(&c)
         } else if let Some(run) = &c.run {
             run.preview()
         } else {
@@ -373,7 +339,7 @@ impl Engine {
                     return Err(msg!("release_immutable"));
                 }
                 c.installed = old.view.config.installed;
-                if c.recipe != "mineru"
+                if recipes::find(&c.recipe).is_none()
                     && (c.cwd != old.view.config.cwd
                         || c.install_steps != old.view.config.install_steps)
                 {
@@ -398,10 +364,9 @@ impl Engine {
     }
     /// Select an adapted release without replacing another installed version.
     pub fn add_release(&self, recipe: &str, version: &str) -> Result<String> {
-        if recipe != "mineru" {
-            return Err(msg!("recipe_unknown"));
-        }
-        release(version)?;
+        let mut c = recipes::find(recipe)
+            .ok_or_else(|| msg!("recipe_unknown"))?
+            .new_instance(version)?;
         let mut inner = self.inner.lock().unwrap();
         if let Some(e) = inner
             .values()
@@ -412,10 +377,7 @@ impl Engine {
             }
             return Ok(e.view.config.id.clone());
         }
-        let mut c = Config::mineru();
-        c.version = version.into();
         c.id = format!("{recipe}-{}", version.replace('.', "-"));
-        c.name = format!("MinerU {version}");
         // Reserve a distinct configured port, also respecting external listeners.
         c.port = (8000..=65535)
             .find(|port| {
@@ -552,26 +514,13 @@ impl Engine {
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
     fn process_env(&self, c: &Config, cmd: &mut Command) -> Result<()> {
-        // Transformers 5 async safetensors loading can deadlock during cold
-        // model initialization on macOS. Set this before Python imports it.
-        // Scope the workaround to managed MinerU; custom commands keep their env.
-        if cfg!(target_os = "macos") && c.recipe == "mineru" {
-            cmd.env("HF_DEACTIVATE_ASYNC_LOAD", "1");
-        }
         let data = self.instance_dir(&c.id).join("data");
         fs::create_dir_all(&data).map_err(err)?;
         fs::create_dir_all(self.root.join("cache").join(&c.id)).map_err(err)?;
-        // Tool-specific managed environment belongs to the MinerU adapter only.
-        if c.recipe == "mineru" {
-            cmd.env("PYTHONUNBUFFERED", "1")
-                .env("PYTHONNOUSERSITE", "1")
-                .env("UV_CACHE_DIR", self.root.join("cache/uv"))
-                .env("UV_PYTHON_INSTALL_DIR", self.root.join("runtimes/python"))
-                .env("UV_PYTHON_PREFERENCE", "only-managed")
-                .env("HF_HOME", self.root.join("cache/huggingface"))
-                .env("MODELSCOPE_CACHE", self.root.join("cache/modelscope"))
-                .env("MINERU_HOME", data.join("mineru"))
-                .env("MINERU_CONFIG", data.join("mineru/config.yaml"));
+        // Tool-specific environment belongs to built-in recipes only; custom
+        // commands keep their own.
+        if let Some(recipe) = recipes::find(&c.recipe) {
+            recipe.env(self, c, cmd);
         }
         cmd.env("LAUNCHER_DATA_DIR", &data)
             .env("LAUNCHER_CACHE_DIR", self.root.join("cache").join(&c.id))
@@ -636,7 +585,7 @@ impl Engine {
     }
     pub fn install(&self, id: &str) -> Result<()> {
         let config = self.view(id)?.config;
-        if config.recipe != "mineru" && config.install_steps.is_empty() {
+        if recipes::find(&config.recipe).is_none() && config.install_steps.is_empty() {
             return Err(msg!("no_install_steps"));
         }
         let (c, cancel) = self.reserve(id, Status::Installing)?;
@@ -651,108 +600,33 @@ impl Engine {
         Ok(())
     }
     fn install_inner(&self, c: &Config, cancel: &AtomicBool) -> Result<()> {
-        if c.recipe != "mineru" {
-            self.update(&c.id, |e| e.view.config.installed = false);
-            self.save()?;
-            for (index, spec) in c.install_steps.iter().enumerate() {
-                self.step(
-                    c,
-                    cancel,
-                    msg!(
-                        "stage_install_step",
-                        step = index + 1,
-                        total = c.install_steps.len()
-                    ),
-                    &mut self.structured_command(c, spec)?,
-                )?;
-            }
-            if cancel.load(Ordering::SeqCst) {
-                return Err(msg!("install_cancelled"));
-            }
-            self.update(&c.id, |e| e.view.config.installed = true);
-            if let Err(error) = self.save() {
-                self.update(&c.id, |e| e.view.config.installed = false);
-                return Err(error);
-            }
-            self.log(&c.id, msg!("install_complete"));
-            return Ok(());
+        if let Some(recipe) = recipes::find(&c.recipe) {
+            return recipe.install(self, c, cancel);
         }
-        if !self.uv.is_file() {
-            return Err(msg!("uv_missing"));
-        }
-        let spec = release(&c.version)?;
-        let python = spec["python"]
-            .as_str()
-            .ok_or_else(|| msg!("release_missing_python"))?;
-        let cfg_dir = self.instance_dir(&c.id).join("data/mineru");
-        fs::create_dir_all(&cfg_dir).map_err(err)?;
-        let models = self.model_dir(c);
-        fs::create_dir_all(&models).map_err(err)?;
-        let config =
-            serde_yaml::to_string(&json!({"model":{"source":c.model_source,"base_dir":models}}))
-                .map_err(err)?;
-        fs::write(cfg_dir.join("config.yaml"), config).map_err(err)?;
-        if !self.bin(c, "python").exists() {
+        // A custom service: run its declared install steps in its own directory.
+        self.update(&c.id, |e| e.view.config.installed = false);
+        self.save()?;
+        for (index, spec) in c.install_steps.iter().enumerate() {
             self.step(
                 c,
                 cancel,
-                msg!("stage_prepare_python", version = python),
-                Command::new(&self.uv)
-                    .args(["venv", "--python", python])
-                    .arg(self.env_dir(c)),
+                msg!(
+                    "stage_install_step",
+                    step = index + 1,
+                    total = c.install_steps.len()
+                ),
+                &mut self.structured_command(c, spec)?,
             )?;
         }
-        // Dependency locks exist only for Apple Silicon so far; other targets
-        // get theirs once they are validated.
-        if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            return Err(msg!("mineru_platform_unsupported"));
+        if cancel.load(Ordering::SeqCst) {
+            return Err(msg!("install_cancelled"));
         }
-        let lock = self.env_dir(c).parent().unwrap().join("requirements.lock");
-        fs::write(
-            &lock,
-            match c.version.as_str() {
-                "4.0.12" => include_str!("../../../registry/mineru-4.0.12-macos-arm64.lock"),
-                "4.1.2" => include_str!("../../../registry/mineru-macos-arm64.lock"),
-                _ => return Err(msg!("release_lock_missing")),
-            },
-        )
-        .map_err(err)?;
-        self.step(
-            c,
-            cancel,
-            msg!("stage_install_mineru", version = &c.version),
-            Command::new(&self.uv)
-                .args(["pip", "sync", "--python"])
-                .arg(self.bin(c, "python"))
-                .arg(&lock),
-        )?;
         self.update(&c.id, |e| e.view.config.installed = true);
-        self.save()?;
-        if c.tier != "flash" {
-            self.step(
-                c,
-                cancel,
-                msg!("stage_download_models"),
-                Command::new(self.bin(c, "mineru-kit")).args([
-                    "models",
-                    "download",
-                    "--tier",
-                    &c.tier,
-                    "--source",
-                    &c.model_source,
-                ]),
-            )?;
-            self.step(
-                c,
-                cancel,
-                msg!("stage_verify_models"),
-                Command::new(self.bin(c, "mineru-kit"))
-                    .args(["models", "verify", "--tier", &c.tier]),
-            )?;
+        if let Err(error) = self.save() {
+            self.update(&c.id, |e| e.view.config.installed = false);
+            return Err(error);
         }
-        self.update(&c.id, |e| e.view.config.models_ready = true);
-        self.save()?;
-        self.log(&c.id, msg!("deploy_complete"));
+        self.log(&c.id, msg!("install_complete"));
         Ok(())
     }
     pub fn start(&self, id: &str) -> Result<()> {
@@ -760,8 +634,8 @@ impl Engine {
         if !v.config.installed {
             return Err(msg!("install_first"));
         }
-        if v.config.recipe == "mineru" && !v.config.models_ready {
-            return Err(msg!("models_not_ready"));
+        if let Some(recipe) = recipes::find(&v.config.recipe) {
+            recipe.ready_to_start(&v.config)?;
         }
         // Reserve first: a repeated start must not bind the port while the first
         // worker is performing its own preflight or starting the real server.
@@ -782,35 +656,9 @@ impl Engine {
     }
     fn run(&self, c: &Config, cancel: &AtomicBool) -> Result<()> {
         ensure_port_free(c.port)?;
-        if c.recipe == "mineru" && c.tier != "flash" {
-            if let Err(error) = self.step(
-                c,
-                cancel,
-                msg!("stage_check_models"),
-                Command::new(self.bin(c, "mineru-kit"))
-                    .args(["models", "verify", "--tier", &c.tier]),
-            ) {
-                if !cancel.load(Ordering::SeqCst) {
-                    self.update(&c.id, |e| e.view.config.models_ready = false);
-                }
-                return Err(error);
-            }
-            self.update(&c.id, |e| e.view.stage = Some(msg!("stage_start_api")));
-        }
-
-        let mut cmd = if c.recipe == "mineru" {
-            let mut cmd = Command::new(self.bin(c, "mineru-kit"));
-            cmd.args([
-                "api-server",
-                "--host",
-                "127.0.0.1",
-                "--port",
-                &c.port.to_string(),
-                "--tier",
-                &c.tier,
-            ]);
-            cmd.current_dir(self.instance_dir(&c.id));
-            cmd
+        let mut cmd = if let Some(recipe) = recipes::find(&c.recipe) {
+            recipe.before_start(self, c, cancel)?;
+            recipe.command(self, c)
         } else if let Some(run) = &c.run {
             self.structured_command(c, run)?
         } else {
@@ -819,9 +667,6 @@ impl Engine {
             cmd.current_dir(&c.cwd);
             cmd
         };
-        if cfg!(target_os = "macos") && c.recipe == "mineru" {
-            self.log(&c.id, msg!("serial_model_loading"));
-        }
         self.log(
             &c.id,
             msg!("starting_service", name = &c.name, port = c.port),
@@ -1013,32 +858,8 @@ fn probe(c: &Config, already_ready: bool) -> Result<()> {
     if !response.status().is_success() {
         return Err(msg!("http_check_failed"));
     }
-    if c.recipe == "mineru" {
-        let body: Value = response.json().map_err(err)?;
-        let feature = if c.version.starts_with("4.0.") {
-            "output_formats"
-        } else {
-            "task_output_formats"
-        };
-        if body["status"] != "ok"
-            || body["version"] != c.version
-            || !body["features"][feature].is_array()
-        {
-            return Err(msg!("mineru_api_mismatch", version = &c.version));
-        }
-        let models: Value = http
-            .get(format!("{base}/v1/models"))
-            .send()
-            .map_err(err)?
-            .json()
-            .map_err(err)?;
-        if !models["data"]
-            .as_array()
-            .map(|a| a.iter().any(|m| m["id"] == format!("mineru-{}", c.version)))
-            .unwrap_or(false)
-        {
-            return Err(msg!("mineru_version_mismatch"));
-        }
+    if let Some(recipe) = recipes::find(&c.recipe) {
+        recipe.verify_api(c, &http, &base, response)?;
     }
     Ok(())
 }
