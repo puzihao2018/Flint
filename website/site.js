@@ -1,11 +1,11 @@
 const zh = {
   skip: "跳到正文",
   navDevelopers: "开发者",
-  alpha: "macOS 测试版 · Apple Silicon",
+  alpha: "测试版 · macOS、Windows、Linux",
   heroTitle: "启动和管理<br><em>本地服务。</em>",
   heroDescription:
-    "从 Mac 菜单栏启停 Web App、HTTP API 和 MCP 服务，在 Flint 中设置端口、查看日志。",
-  getFlint: "获取 Mac 版 Flint",
+    "从菜单栏或托盘启停 Web App、HTTP API 和 MCP 服务，在 Flint 中设置端口、查看日志，也可以让脚本和编程 Agent 通过 flint 命令控制。",
+  getFlint: "获取 Flint",
   previewHeading: "你的本地工作空间",
   demoLabel: "交互演示",
   services: "我的服务",
@@ -36,9 +36,14 @@ const zh = {
   copied: "已复制",
   copyFailed: "复制失败，请选中文本复制",
   downloadTitle: "安装 Flint",
-  downloadBuild: "下载 Mac 版",
-  downloadNote:
-    "打开 DMG，把 Flint 拖入「应用程序」。",
+  downloadVersion:
+    "0.1.15 测试版 · macOS 13+（Apple Silicon）· Windows 10/11 x64 · Linux x86-64",
+  downloadNote: "每个版本都包含 flint 命令行，并可从 GitHub Release 一键更新。",
+  downloadMac: "macOS · DMG",
+  downloadWindows: "Windows · 安装程序",
+  downloadLinux: "Linux · .deb",
+  downloadAppImage: "Linux AppImage",
+  releasePage: "发布说明与校验值",
   installationGuide: "使用指南",
   issues: "问题反馈",
   changelog: "更新记录",
@@ -232,3 +237,13 @@ $("copy-manifest").addEventListener("click", async () => {
   }
 });
 setLanguage(locale);
+// Highlight the download for the visitor's system; macOS stays first otherwise.
+const platform = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
+const visitor = platform.includes("win") ? "windows" : platform.includes("linux") ? "linux" : null;
+if (visitor) {
+  document.querySelectorAll(".downloads [data-platform]").forEach((link) => {
+    const mine = link.dataset.platform === visitor;
+    link.classList.toggle("primary", mine);
+    link.classList.toggle("light", !mine);
+  });
+}

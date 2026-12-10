@@ -22,7 +22,7 @@ Open `http://127.0.0.1:4173`. The build checks local assets, anchor targets, dup
 
 The preview is explicitly a simulation. It does not connect to localhost services or present simulated status as a real service check. Keep supported features and planned work separate. No invented metrics, testimonials, star counts, or supported integrations.
 
-The download button links to the DMG attached to the tagged GitHub release. When publishing a new version, update the version and asset URL in the website, both READMEs, and both user guides.
+The download buttons link to the macOS DMG, Windows installer, and Linux .deb and AppImage attached to the tagged GitHub release; the visitor's system is highlighted. When publishing a new version, update the version and asset URLs in the website (`index.html` and the Chinese version line in `site.js`), both READMEs, and both user guides, after the release is published so the links never point at a draft.
 
 ## Deployment
 
