@@ -488,7 +488,7 @@ fn port_preflight_detects_ipv4_and_ipv6_loopback_and_wildcard_listeners() {
         let port = listener.local_addr().unwrap().port();
         let error = ensure_port_free(port).unwrap_err();
         assert_eq!(error.code(), "port_in_use_by");
-        let error = error.to_string();
+        let error = error.render("zh-CN");
         assert!(error.contains(&format!("端口 {port} 已被占用")), "{error}");
         assert!(
             error.contains(&format!("PID {}", std::process::id())),
@@ -518,7 +518,7 @@ fn startup_collision_is_clear_and_old_errors_do_not_taint_later_failures() {
         message.render("en").contains("is already in use"),
         "{message}"
     );
-    let message = message.to_string();
+    let message = message.render("zh-CN");
     assert!(message.contains("已被占用"), "{message}");
     assert!(message.contains("修改此服务的端口"), "{message}");
     let mut config = e.view(&id).unwrap().config;
@@ -528,7 +528,7 @@ fn startup_collision_is_clear_and_old_errors_do_not_taint_later_failures() {
     wait(&e, &id, "error");
     let message = e.view(&id).unwrap().error.unwrap();
     assert_eq!(message.code(), "exited_unexpectedly");
-    let message = message.to_string();
+    let message = message.render("zh-CN");
     assert!(message.contains("服务意外退出"), "{message}");
     assert!(!message.contains("已被占用"), "{message}");
 }
@@ -600,7 +600,7 @@ fn structured_manifest_install_run_persist_and_reconfigure() {
         .unwrap()
         .error
         .unwrap()
-        .to_string()
+        .render("zh-CN")
         .contains("安装步骤"));
 }
 
