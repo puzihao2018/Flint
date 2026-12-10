@@ -19,6 +19,8 @@ for crate in ("src-tauri", "crates/flint-core", "crates/flint-platform", "crates
 cargo_lock = (root / "Cargo.lock").read_text()
 for name in ("service-launcher", "flint-core", "flint-platform", "flint-cli"):
     assert re.search(rf'name = "{name}"\nversion = "([^"]+)"', cargo_lock).group(1) == version, "Cargo lock version mismatch"
-if os.environ.get("GITHUB_REF_TYPE") == "tag":
-    assert os.environ.get("GITHUB_REF_NAME") == "v" + version, "Tag must match package version"
+release_tag = os.environ.get("RELEASE_TAG") or (
+    os.environ.get("GITHUB_REF_NAME") if os.environ.get("GITHUB_REF_TYPE") == "tag" else None)
+if release_tag:
+    assert release_tag == "v" + version, "Tag must match package version"
 print("Version verified:", version)

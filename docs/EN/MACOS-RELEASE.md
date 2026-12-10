@@ -28,7 +28,7 @@ The default signature is ad hoc. Disclose the absence of Apple Developer ID nota
 
 1. Verify the repository, owner, visibility, and main CI result.
 2. Match versions across package.json, package-lock.json, Cargo.toml, Cargo.lock, and tauri.conf.json. Update both languages of the changelog and release notes.
-3. Create and push the matching tag, for example v0.1.13.
+3. Merge the version bump to main. `.github/workflows/tag-release.yml` then tags the new version (for example v0.1.15) and runs the release build, because a tag created by a workflow does not start other workflows. Pushing the tag by hand still works; the workflow skips versions that already have a tag.
 4. Inspect the draft assets, verify the packages and checksums, and publish the prerelease.
 
 The workflow rejects mismatched tags and refuses to overwrite a public release. GitHub's source archives omit uv and models. The build fetches uv with a pinned checksum. See [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
