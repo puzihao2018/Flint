@@ -26,7 +26,7 @@ Flint 面向希望通过图形界面托管服务的用户。对于提供清单�
 
 ### Windows 与 Linux（预览）
 
-从下一个版本起，每个 GitHub Release 都会同时提供 Windows 和 Linux 版本。它们和 Mac 版一样可以运行 `launcher.yaml` 描述的自定义服务；内置的 MinerU 配方暂时仍只支持 macOS。
+从下一个版本起，每个 GitHub Release 都会同时提供 Windows 和 Linux 版本。它们和 Mac 版一样可以运行 `launcher.yaml` 描述的自定义服务，内置的 MinerU 配方（两个版本）也可以安装。在这些系统上 MinerU 使用 ONNX Runtime 而不是 PyTorch：Windows 上用 DirectML，Linux 上用 CPU 或 WebGPU。CI 每周在 Windows 和 Ubuntu 上安装每个版本，并用 flash 档位解析测试 PDF；standard 和 basic 档位、真实文档和 GPU 加速尚未在这些系统上验证。Linux 上的 MinerU 需要 glibc 2.34 或更新版本（Ubuntu 22.04、Debian 12、Fedora 35 及以上）。
 
 - **Windows 10/11（x64）：** `Flint-<版本>-windows-x64-setup.exe` 为当前用户安装，不需要管理员权限。安装包暂未代码签名，SmartScreen 可能提示风险，选择「更多信息 → 仍要运行」。缺少 WebView2 时会自动安装。
 - **Linux（x86-64）：** `Flint-<版本>-linux-amd64.AppImage` 无需安装（`chmod +x` 后打开）。Debian 和 Ubuntu 可使用 `Flint-<版本>-linux-amd64.deb` 安装，会添加菜单项并把 `flint` 放到 PATH。托盘图标需要桌面环境支持托盘，例如 KDE，或安装了 AppIndicator 扩展的 GNOME；没有托盘时，关闭窗口后 Flint 继续运行，再次打开 Flint 即可回到窗口。

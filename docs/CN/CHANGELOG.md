@@ -6,7 +6,7 @@
 
 新增 `flint` 命令行和本地 socket：脚本和编程 Agent 可以登记、启动、停止、查看和跟踪服务，输出 JSON 并使用稳定的退出码。`flint serve` 可在不打开应用的情况下运行 Flint。应用和命令行在每个数据目录共用一个 Engine，应用界面改为在状态变化时更新，不再轮询。见[命令行与 Agent 接入](CLI.md)。
 
-发布版本现在除 Mac 应用外还提供 Windows（x64 安装程序）和 Linux（AppImage 与 .deb）版本，均包含 `flint` 命令行和应用内更新。内置 MinerU 配方暂时仍只支持 macOS。
+发布版本现在除 Mac 应用外还提供 Windows（x64 安装程序）和 Linux（AppImage 与 .deb）版本，均包含 `flint` 命令行和应用内更新。MinerU 4.0.12 和 4.1.2 现在可以使用各自的依赖锁在 Windows x64 和 Linux x64 上安装，CI 每周执行安装并解析测试文件进行验证。
 
 ## 0.1.14 — 2026-12-09
 

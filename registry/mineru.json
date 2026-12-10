@@ -14,8 +14,8 @@
   "docsPath": "/docs",
   "support": {
     "macos-arm64": "validated-on-m5-max",
-    "windows-x64": "unverified",
-    "linux-x64": "unverified"
+    "windows-x64": "ci-installs-and-parses-flash-tier",
+    "linux-x64": "ci-installs-and-parses-flash-tier"
   },
   "validation": {
     "date": "2026-10-29",

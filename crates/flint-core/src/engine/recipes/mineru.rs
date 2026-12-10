@@ -29,21 +29,28 @@ fn release(version: &str) -> Result<Value> {
         .ok_or_else(|| msg!("release_not_adapted"))
 }
 
-/// Pinned dependencies for this release on this platform.
+/// Pinned dependencies for this release on this platform. Each lock is
+/// `uv pip compile mineru==<version>` for Python 3.12 on that platform, with
+/// the macOS lock as constraints so shared packages keep the same versions.
+/// Linux locks target manylinux_2_34 (glibc 2.34 or newer).
 fn lock(version: &str) -> Result<&'static str> {
-    // Locks exist only for Apple Silicon so far; other targets get theirs once
-    // they are validated.
-    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Err(msg!("mineru_platform_unsupported"));
+    macro_rules! locks {
+        ($v40:literal, $v41:literal) => {
+            match version {
+                "4.0.12" => Ok(include_str!(concat!("../../../../../registry/", $v40))),
+                "4.1.2" => Ok(include_str!(concat!("../../../../../registry/", $v41))),
+                _ => Err(msg!("release_lock_missing")),
+            }
+        };
     }
-    match version {
-        "4.0.12" => Ok(include_str!(
-            "../../../../../registry/mineru-4.0.12-macos-arm64.lock"
-        )),
-        "4.1.2" => Ok(include_str!(
-            "../../../../../registry/mineru-macos-arm64.lock"
-        )),
-        _ => Err(msg!("release_lock_missing")),
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        locks!("mineru-4.0.12-macos-arm64.lock", "mineru-macos-arm64.lock")
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        locks!("mineru-4.0.12-linux-x64.lock", "mineru-linux-x64.lock")
+    } else if cfg!(all(windows, target_arch = "x86_64")) {
+        locks!("mineru-4.0.12-windows-x64.lock", "mineru-windows-x64.lock")
+    } else {
+        Err(msg!("mineru_platform_unsupported"))
     }
 }
 

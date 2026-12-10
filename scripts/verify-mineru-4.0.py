@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the upload/Jobs/ZIP contract used by llm-for-zotero 3.9.15."""
 import argparse, io, json, pathlib, time, urllib.request, urllib.parse, zipfile
-p=argparse.ArgumentParser();p.add_argument('--base',default='http://127.0.0.1:8001');p.add_argument('--out',required=True);p.add_argument('files',nargs='+');a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--base',default='http://127.0.0.1:8001');p.add_argument('--out',required=True);p.add_argument('--tier',default='standard');p.add_argument('files',nargs='+');a=p.parse_args()
 out=pathlib.Path(a.out);out.mkdir(parents=True,exist_ok=True)
 http=urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def request(path,method='GET',body=None,headers=None):
@@ -21,7 +21,7 @@ for filename in a.files:
         upload=api('/v1/uploads/'+upload['id']+'/complete',{})
     assert upload['status']=='completed'
     file_id=upload['file']['id']
-    job=api('/v1/parse/jobs',{'files':[{'source':{'type':'file_id','file_id':file_id},'page_range':'all'}],'tier':'standard','ocr_mode':'auto','output_formats':['zip']})
+    job=api('/v1/parse/jobs',{'files':[{'source':{'type':'file_id','file_id':file_id},'page_range':'all'}],'tier':a.tier,'ocr_mode':'auto','output_formats':['zip']})
     job_path='/v1/parse/jobs/'+job['job_id'];previous=''
     while time.monotonic()-start<600:
         if job['status']!=previous:print(f.name,job['status'],flush=True);previous=job['status']

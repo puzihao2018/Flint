@@ -6,7 +6,7 @@
 
 Added the `flint` command line and a local socket, so scripts and coding agents can add, start, stop, inspect and follow services with JSON output and stable exit codes. `flint serve` runs Flint without the app. The app and the CLI share one engine per data folder, and the app now updates when something changes instead of polling. See [command line and agent access](CLI.md).
 
-Releases now include Windows (x64 installer) and Linux (AppImage and .deb) builds alongside the Mac app, each with the `flint` command line and in-app updates. The built-in MinerU recipe remains macOS-only for now.
+Releases now include Windows (x64 installer) and Linux (AppImage and .deb) builds alongside the Mac app, each with the `flint` command line and in-app updates. MinerU 4.0.12 and 4.1.2 now install on Windows x64 and Linux x64 from their own dependency locks, verified weekly by an install-and-parse check in CI.
 
 ## 0.1.14 — 2026-12-09
 
