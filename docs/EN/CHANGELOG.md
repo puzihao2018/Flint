@@ -2,7 +2,7 @@
 
 [简体中文](../CN/CHANGELOG.md)
 
-## Unreleased
+## 0.1.15 — 2026-12-10
 
 Added the `flint` command line and a local socket, so scripts and coding agents can add, start, stop, inspect and follow services with JSON output and stable exit codes. `flint serve` runs Flint without the app. The app and the CLI share one engine per data folder, and the app now updates when something changes instead of polling. See [command line and agent access](CLI.md).
 

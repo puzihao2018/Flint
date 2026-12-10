@@ -1159,7 +1159,7 @@ dependencies = [
 
 [[package]]
 name = "flint-cli"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "clap",
  "ctrlc",
@@ -1171,7 +1171,7 @@ dependencies = [
 
 [[package]]
 name = "flint-core"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "flint-platform",
  "interprocess",
@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "flint-platform"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -3751,7 +3751,7 @@ dependencies = [
 
 [[package]]
 name = "service-launcher"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "flint-core",
  "open",
