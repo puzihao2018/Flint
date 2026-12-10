@@ -5,10 +5,21 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
+  # Tag releases (tag-release.yml) calls this after creating the tag, because
+  # a tag pushed with the workflow token does not start workflows by itself.
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to build, such as v0.1.15
+        type: string
+        required: true
 permissions:
   contents: read
+env:
+  # Set for release builds, whether started by a pushed tag or by Tag releases.
+  RELEASE_TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 concurrency:
-  group: macos-${{ github.ref }}
+  group: macos-${{ inputs.tag || github.ref }}
   cancel-in-progress: true
 jobs:
   macos:
@@ -16,6 +27,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -39,10 +52,10 @@ jobs:
         env:
           # Signs the in-app update archive. Only tag builds see the key, and
           # they require it; other builds skip the update archive.
-          TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ env.RELEASE_TAG != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ env.RELEASE_TAG != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
+          if [ -n "$RELEASE_TAG" ]; then
             python3 scripts/release-macos.py --require-updater
           else
             npm run release:mac
@@ -70,6 +83,8 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -102,10 +117,10 @@ jobs:
         id: build
         shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ env.RELEASE_TAG != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ env.RELEASE_TAG != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
+          if [ -n "$RELEASE_TAG" ]; then
             python3 scripts/release-desktop.py --require-updater
           else
             python3 scripts/release-desktop.py
@@ -119,24 +134,26 @@ jobs:
           path: release/${{ steps.build.outputs.version }}/*
           if-no-files-found: error
   draft-release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: inputs.tag != '' || startsWith(github.ref, 'refs/tags/v')
     needs: [macos, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
       - uses: actions/download-artifact@v4
         with:
           pattern: Flint-*
           merge-multiple: true
           path: release-assets
       - name: Write the in-app update manifest
-        run: python3 scripts/updater-manifest.py release-assets --tag "${{ github.ref_name }}"
+        run: python3 scripts/updater-manifest.py release-assets --tag "$RELEASE_TAG"
       - name: Create a draft prerelease for review
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ env.RELEASE_TAG }}
         run: |
           if gh release view "$TAG" --json isDraft --jq .isDraft > /tmp/is-draft; then
             test "$(cat /tmp/is-draft)" = true || { echo 'Refusing to modify an already published release'; exit 1; }
