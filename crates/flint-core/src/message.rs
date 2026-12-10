@@ -3,8 +3,8 @@
 //! A message is a stable `code` plus named parameters, never a prebuilt
 //! sentence. Front ends translate the code (the desktop UI imports the same
 //! `messages.json` catalog), and scripts or agents can branch on it.
-//! `Display` renders Simplified Chinese, the language Flint's logs have always
-//! used; [`Message::render`] takes any catalog locale.
+//! `Display` renders English, Flint's working language, which service logs,
+//! the CLI and agents see; [`Message::render`] takes any catalog locale.
 use serde::{ser::SerializeMap, Serialize, Serializer};
 use std::{collections::HashMap, fmt, sync::OnceLock};
 
@@ -83,7 +83,7 @@ fn catalog() -> &'static Catalog {
 
 impl fmt::Display for Message {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.render("zh-CN"))
+        f.write_str(&self.render("en"))
     }
 }
 impl std::error::Error for Message {}
@@ -153,7 +153,8 @@ mod tests {
     fn renders_nested_messages_in_each_locale() {
         let inner = msg!("install_cancelled");
         let m = msg!("operation_cancelled", error = inner);
-        assert_eq!(m.to_string(), "操作已取消：安装已取消");
+        assert_eq!(m.render("zh-CN"), "操作已取消：安装已取消");
+        assert_eq!(m.to_string(), m.render("en"));
         assert_eq!(
             m.render("en"),
             "Operation cancelled: Installation cancelled"

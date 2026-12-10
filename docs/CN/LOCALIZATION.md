@@ -10,7 +10,7 @@ Flint 0.1.10 提供 `system` / `zh-CN` / `en`。设置在「设置与存储 → 
 - `src/i18n.ts`：纯函数，语言解析、消息查找及插值；无运行时翻译服务或网络请求。
 - `src-tauri/src/preferences.rs`：在 Flint 数据目录下保存 `preferences.json`，先写临时文件再替换；写入失败不更新内存。偏好独立于服务配置。
 - 主窗口和菜单栏通过 `preferences-changed` 事件同步。应用启动时由 WebView 提供系统语言，显式选择中文/英文时不受系统语言改变影响。
-- `crates/flint-core/messages.json`：引擎与桌面外壳的消息目录（错误、进度阶段、日志行）。每条消息有稳定代码（如 `port_in_use_by`）以及带命名占位符的中文和英文文本。引擎返回 `{"code", "params", "message"}`，`message` 为英文，参数本身也可以是消息。界面按所选语言渲染代码（`src/i18n.ts` 的 `describe()`），脚本和代理可以直接按代码判断。未知代码回退到 `message`。服务日志暂时保持中文。
+- `crates/flint-core/messages.json`：引擎与桌面外壳的消息目录（错误、进度阶段、日志行）。每条消息有稳定代码（如 `port_in_use_by`）以及带命名占位符的中文和英文文本。引擎返回 `{"code", "params", "message"}`，`message` 为英文，参数本身也可以是消息。界面按所选语言渲染代码（`src/i18n.ts` 的 `describe()`），脚本和代理可以直接按代码判断。未知代码回退到 `message`。Flint 写入服务日志的内容和命令行输出的消息始终为英文：英文是 Flint 的工作语言，应用界面则跟随所选语言。
 
 ## 修改文案
 

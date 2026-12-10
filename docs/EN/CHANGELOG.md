@@ -8,6 +8,8 @@ Added the `flint` command line and a local socket, so scripts and coding agents 
 
 Releases now include Windows (x64 installer) and Linux (AppImage and .deb) builds alongside the Mac app, each with the `flint` command line and in-app updates. MinerU 4.0.12 and 4.1.2 now install on Windows x64 and Linux x64 from their own dependency locks, verified weekly by an install-and-parse check in CI.
 
+Flint's own lines in service logs, and CLI and agent messages, are now always in English; the app interface still follows the language you choose.
+
 ## 0.1.14 — 2026-12-09
 
 Added one-click in-app updates from GitHub releases. Flint checks at launch and twice a day (can be turned off), shows the new version in the sidebar, menu bar panel, and settings, verifies the update's signature, then stops its services and relaunches. Tagged releases now publish a signed update archive and `latest.json`.
