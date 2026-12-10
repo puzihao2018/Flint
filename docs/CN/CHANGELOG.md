@@ -2,7 +2,7 @@
 
 [English](../EN/CHANGELOG.md)
 
-## 未发布
+## 0.1.15 — 2026-12-10
 
 新增 `flint` 命令行和本地 socket：脚本和编程 Agent 可以登记、启动、停止、查看和跟踪服务，输出 JSON 并使用稳定的退出码。`flint serve` 可在不打开应用的情况下运行 Flint。应用和命令行在每个数据目录共用一个 Engine，应用界面改为在状态变化时更新，不再轮询。见[命令行与 Agent 接入](CLI.md)。
 
