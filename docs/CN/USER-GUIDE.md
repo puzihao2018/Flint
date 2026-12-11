@@ -9,13 +9,13 @@
 
 Flint 把命令行服务的安装、启动、端口配置和日志放到一个桌面应用里。首个内置配方是 MinerU；也可以添加已有的 HTTP API、MCP HTTP 服务或 Web App 启动命令。
 
-**当前版本：0.1.13 alpha · macOS Apple Silicon。** Windows、Linux 和 Intel Mac 尚未发布。Flint 使用 Tauri 2、Rust、React 和 TypeScript，源码采用 [MIT](../../LICENSE)。
+**当前版本：0.1.15 alpha · macOS（Apple Silicon）、Windows x64、Linux x86-64。** 暂不提供 Intel Mac 版本。Flint 使用 Tauri 2、Rust、React 和 TypeScript，源码采用 [MIT](../../LICENSE)。
 
 ## 安装与使用
 
-Flint 面向希望通过图形界面托管服务的用户。对于提供清单的项目，可以直接导入、按需安装依赖并启动，无需编写代码。当前 macOS 版通过 DMG 安装，Windows 版的交付要求是可双击安装的 EXE 或 MSI。Windows 安装包尚未发布。
+Flint 面向希望通过图形界面托管服务的用户。对于提供清单的项目，可以直接导入、按需安装依赖并启动，无需编写代码。macOS 版通过 DMG 安装，Windows 版提供安装程序，Linux 版提供 .deb 和 AppImage。
 
-1. [下载 macOS DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.13/Flint-0.1.13-macOS-arm64.dmg)，打开后将 Flint 拖入「应用程序」。ZIP 与 SHA-256 校验文件见[发布页](https://github.com/puzihao2018/Flint/releases/tag/v0.1.13)。
+1. 从 [0.1.15 发布页](https://github.com/puzihao2018/Flint/releases/tag/v0.1.15)下载 Flint，SHA-256 校验文件也在其中。macOS 上打开 [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.15/Flint-0.1.15-macOS-arm64.dmg)，将 Flint 拖入「应用程序」。Windows 和 Linux 见[下文](#windows-与-linux)。
 2. 打开 Flint，在「应用市场 → MinerU」选择版本并部署。首次部署需要网络下载 Python、依赖和模型，耗时和磁盘占用取决于配置。
 3. 打开启动开关，等待检查通过，复制服务地址给需要它的客户端。
 4. 改端口时先停止服务，修改并保存，再启动。
@@ -24,9 +24,9 @@ Flint 面向希望通过图形界面托管服务的用户。对于提供清单�
 
 应用声明最低 macOS 13；真实安装与解析验证来自 Apple Silicon 开发机，尚未覆盖所有 macOS 版本、芯片及内存容量。
 
-### Windows 与 Linux（预览）
+### Windows 与 Linux
 
-从下一个版本起，每个 GitHub Release 都会同时提供 Windows 和 Linux 版本。它们和 Mac 版一样可以运行 `launcher.yaml` 描述的自定义服务，内置的 MinerU 配方（两个版本）也可以安装。在这些系统上 MinerU 使用 ONNX Runtime 而不是 PyTorch：Windows 上用 DirectML，Linux 上用 CPU 或 WebGPU。CI 每周在 Windows 和 Ubuntu 上安装每个版本，并用 flash 档位解析测试 PDF；standard 和 basic 档位、真实文档和 GPU 加速尚未在这些系统上验证。Linux 上的 MinerU 需要 glibc 2.34 或更新版本（Ubuntu 22.04、Debian 12、Fedora 35 及以上）。
+从 0.1.15 起，每个 GitHub Release 都会同时提供 Windows 和 Linux 版本。它们和 Mac 版一样可以运行 `launcher.yaml` 描述的自定义服务，内置的 MinerU 配方（两个版本）也可以安装。在这些系统上 MinerU 使用 ONNX Runtime 而不是 PyTorch：Windows 上用 DirectML，Linux 上用 CPU 或 WebGPU。CI 每周在 Windows 和 Ubuntu 上安装每个版本，并用 flash 档位解析测试 PDF；standard 和 basic 档位、真实文档和 GPU 加速尚未在这些系统上验证。Linux 上的 MinerU 需要 glibc 2.34 或更新版本（Ubuntu 22.04、Debian 12、Fedora 35 及以上）。
 
 - **Windows 10/11（x64）：** `Flint-<版本>-windows-x64-setup.exe` 为当前用户安装，不需要管理员权限。安装包暂未代码签名，SmartScreen 可能提示风险，选择「更多信息 → 仍要运行」。缺少 WebView2 时会自动安装。
 - **Linux（x86-64）：** `Flint-<版本>-linux-amd64.AppImage` 无需安装（`chmod +x` 后打开）。Debian 和 Ubuntu 可使用 `Flint-<版本>-linux-amd64.deb` 安装，会添加菜单项并把 `flint` 放到 PATH。托盘图标需要桌面环境支持托盘，例如 KDE，或安装了 AppIndicator 扩展的 GNOME；没有托盘时，关闭窗口后 Flint 继续运行，再次打开 Flint 即可回到窗口。
@@ -76,16 +76,17 @@ macOS 受管 MinerU 默认使用串行权重加载，避开已观察到的模型
 
 ## 开发
 
-需要 Apple Silicon Mac、Xcode Command Line Tools、Python 3.9+、Node.js 20.19+（建议 `nvm use` 使用 Node 24）和 rustup。仓库通过 `rust-toolchain.toml` 固定 Rust 版本。
+macOS 需要 Xcode Command Line Tools，Windows 和 Linux 需要 [Tauri 依赖](https://v2.tauri.app/start/prerequisites/)；另需 Python 3.9+、Node.js 20.19+（建议 `nvm use` 使用 Node 24）和 rustup。仓库通过 `rust-toolchain.toml` 固定 Rust 版本。
 
 ```sh
 npm ci
 npm run desktop      # 下载并校验 uv，然后启动开发窗口
 npm test             # 运行本地化检查和串行 Rust 测试
 npm run release:mac  # 构建 .app，打包 DMG / ZIP 和校验文件
+npm run release:desktop  # Windows 或 Linux：构建安装程序或 AppImage/.deb
 ```
 
-打包产物位于 `release/0.1.13/`，不会提交到 Git。`uv` 从官方固定 Release 下载，并验证压缩包及二进制 SHA-256；不要求用户预先安装 Python 或 uv，不向源码仓库提交 uv 二进制。`Cargo.lock`、`package-lock.json` 和各 MinerU 依赖锁随源码提交。
+打包产物位于 `release/<版本>/`，不会提交到 Git。`uv` 从官方固定 Release 下载，并验证压缩包及二进制 SHA-256；不要求用户预先安装 Python 或 uv，不向源码仓库提交 uv 二进制。`Cargo.lock`、`package-lock.json` 和各 MinerU 依赖锁随源码提交。
 
 开发测试请使用独立目录，例如 `FLINT_DATA_DIR=/tmp/flint-dev npm run desktop`。安装版运行时不要让第二个实例或 headless 验证器写同一个数据目录；不同开发数据目录仍共享同一应用标识的单实例限制。
 

@@ -1095,7 +1095,18 @@ html[lang="zh-CN"] h2 em {
   margin-top: 12px;
 }
 .install-section .hero-actions {
+  flex-wrap: wrap;
+  gap: 12px 25px;
   margin-top: 18px;
+}
+.downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 22px;
+}
+.downloads .light {
+  border: 1px solid var(--line);
 }
 .manifest-summary {
   padding: 18px 20px;
