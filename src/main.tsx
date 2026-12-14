@@ -92,6 +92,15 @@ type Config = {
   autoStart?: boolean;
   /** The runtime before the last version switch, for switching back. */
   previousRuntime?: string | null;
+  /** What it does about new releases (built-in services). */
+  updatePolicy?: "notify" | "auto-patch" | "off";
+};
+type Change = "patch" | "minor" | "breaking";
+/** A newer release of a built-in service (`update` on its view). */
+type UpdateInfo = {
+  version: string;
+  change: Change;
+  releases: { version: string; change: Change; notes: string; api?: string }[];
 };
 /** The latest version switch of a service. */
 type SwitchInfo = {
@@ -138,6 +147,7 @@ type Service = {
   endpoint: string;
   commandPreview: string;
   switch?: SwitchInfo | null;
+  update?: UpdateInfo | null;
 };
 /** An error to show: an engine message, or plain text such as a UI key. */
 type Shown = string | EngineMessage;
@@ -622,6 +632,7 @@ function App() {
   };
   const [versions, setVersions] = useState<VersionChoice[]>([]);
   const [switchTarget, setSwitchTarget] = useState<VersionChoice | null>(null);
+  const [updateDialog, setUpdateDialog] = useState(false);
   useEffect(() => {
     if (!current || !builtin(current.config)) {
       setVersions([]);
@@ -694,6 +705,27 @@ function App() {
       setError(shown(e));
     } finally {
       setPending(false);
+    }
+  };
+  const applyUpdate = async (s: Service) => {
+    setUpdateDialog(false);
+    setPending(true);
+    try {
+      await core("update", {
+        id: s.config.id,
+        allowBreaking: s.update?.change === "breaking",
+      });
+    } catch (e) {
+      setError(shown(e));
+    } finally {
+      setPending(false);
+    }
+  };
+  const setUpdatePolicy = async (s: Service, policy: string) => {
+    try {
+      await core("set_update_policy", { id: s.config.id, policy });
+    } catch (e) {
+      setError(shown(e));
     }
   };
   const launch = async (s: Service) => {
@@ -888,6 +920,9 @@ function App() {
                 <div className="tray-info">
                   <strong>{s.config.name}</strong>
                   {status(s)}
+                  {s.update && (
+                    <span className="update-badge">{t("有可用更新")}</span>
+                  )}
                 </div>
                 {s.config.installed || active(s) ? (
                   control(s, true)
@@ -1015,6 +1050,14 @@ function App() {
             >
               <i className={`dot ${s.status}`} />
               {s.config.name}
+              {s.update && (
+                <b
+                  className="update-dot"
+                  title={t("有可用更新：{version}", {
+                    version: s.update.version,
+                  })}
+                />
+              )}
               <span>:{s.config.port}</span>
             </button>
           ))}
@@ -2003,6 +2046,25 @@ function App() {
                     </small>
                   </div>
                 </div>
+                {current.update && current.switch?.state !== "switching" && (
+                  <div className="switch-note update" role="status">
+                    <Download size={16} />
+                    <span>
+                      {t("有可用更新：{version}", {
+                        version: current.update.version,
+                      })}
+                      {current.update.change === "breaking" &&
+                        ` · ${t("接口有变化")}`}
+                    </span>
+                    <button
+                      className="text-button"
+                      disabled={pending}
+                      onClick={() => setUpdateDialog(true)}
+                    >
+                      {t("查看并更新")}
+                    </button>
+                  </div>
+                )}
                 {current.switch?.state === "switching" && (
                   <div className="switch-note" role="status">
                     <LoaderCircle className="spin" size={16} />
@@ -2074,6 +2136,23 @@ function App() {
                     {t("Flint 启动时（包括登录后在后台启动）自动启动此服务")}
                   </small>
                 </label>
+                {builtin(current.config) && (
+                  <label className="update-policy">
+                    {t("新版本")}
+                    <select
+                      value={current.config.updatePolicy ?? "notify"}
+                      onChange={(e) =>
+                        void setUpdatePolicy(current, e.target.value)
+                      }
+                    >
+                      <option value="notify">{t("提醒我")}</option>
+                      <option value="auto-patch">
+                        {t("自动安装补丁更新")}
+                      </option>
+                      <option value="off">{t("不提醒")}</option>
+                    </select>
+                  </label>
+                )}
                 <div className="actions">
                   {(!current.config.installed ||
                     (current.config.recipe === "mineru" &&
@@ -2235,6 +2314,67 @@ function App() {
           >
             <X size={16} />
           </button>
+        </div>
+      )}
+      {updateDialog && current?.update && (
+        <div className="modal-backdrop">
+          <section
+            className="modal removal-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="update-title"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setUpdateDialog(false);
+            }}
+          >
+            <header>
+              <h2 id="update-title">
+                {t("将 {name} 更新到 {version}？", {
+                  name: current.config.name,
+                  version: current.update.version,
+                })}
+              </h2>
+            </header>
+            {current.update.change === "breaking" && (
+              <p className="removal-error" role="alert">
+                {t(
+                  "此更新会改变接口。调用此服务的程序（例如插件或脚本）可能需要更新后才能继续使用。",
+                )}
+              </p>
+            )}
+            <ul className="switch-facts">
+              {current.update.releases.map((r) => (
+                <li key={r.version}>
+                  <strong>{r.version}</strong> · {t(`change.${r.change}`)}
+                  {r.notes && <> · {t(r.notes)}</>}
+                </li>
+              ))}
+            </ul>
+            <p>
+              {t(
+                "更新就是切换版本：端口、设置和地址保持不变；如果新版本未通过检查，Flint 会自动切换回 {version}。",
+                { version: current.config.version },
+              )}
+            </p>
+            <footer>
+              <button
+                className="button secondary"
+                autoFocus
+                onClick={() => setUpdateDialog(false)}
+              >
+                {t("稍后")}
+              </button>
+              <button
+                className="button primary"
+                disabled={pending}
+                onClick={() => void applyUpdate(current)}
+              >
+                {current.update.change === "breaking"
+                  ? t("仍然更新")
+                  : t("立即更新")}
+              </button>
+            </footer>
+          </section>
         </div>
       )}
       {switchTarget && current && (

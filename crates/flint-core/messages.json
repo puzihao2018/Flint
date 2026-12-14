@@ -574,5 +574,17 @@
   "runtime_in_use": {
     "zh-CN": "{runtime} 仍被以下服务使用，不能删除：{services}。请先把它们切换到其他版本或删除",
     "en": "{runtime} is still used by {services}, so it cannot be removed. Switch them to another version or remove them first"
+  },
+  "no_update": {
+    "zh-CN": "{name} 已是最新版本",
+    "en": "{name} is up to date"
+  },
+  "update_breaking": {
+    "zh-CN": "{name} 更新到 {version} 会改变接口，调用它的程序可能需要修改；确认后再更新（命令行加 --allow-breaking）",
+    "en": "Updating {name} to {version} changes its API, so programs that call it may need changes; confirm to update (on the command line, add --allow-breaking)"
+  },
+  "auto_update_starting": {
+    "zh-CN": "正在自动安装补丁更新",
+    "en": "Applying a patch update automatically"
   }
 }

@@ -389,6 +389,7 @@ impl Engine {
             self.update(id, |e| {
                 e.view.config = new.clone();
                 e.view.command_preview = recipe.command_preview(&new);
+                e.view.update = updates::update_for(&new);
             });
             self.save()?;
             fs::create_dir_all(self.runtime_dir(&new)).map_err(err)?;
@@ -480,6 +481,7 @@ impl Engine {
         self.update(id, |e| {
             e.view.config = old.clone();
             e.view.command_preview = recipe.command_preview(&old);
+            e.view.update = updates::update_for(&old);
             e.view.pid = None;
             e.view.started_at = None;
         });
@@ -553,8 +555,9 @@ mod tests {
     /// 3 has its own, 4 crashes at start.
     struct Fixture;
     const CATALOG: &str = r#"{"id":"switchy","name":"Switchy","variants":["cpu"],
-        "releases":[{"version":"1","label":"1"},{"version":"2","label":"2"},
-        {"version":"3","label":"3","dataCompat":"v3"},{"version":"4","label":"4","dataCompat":"v3"}]}"#;
+        "releases":[{"version":"1","label":"1"},{"version":"2","label":"2","change":"patch"},
+        {"version":"3","label":"3","dataCompat":"v3","change":"breaking","notes":"New API"},
+        {"version":"4","label":"4","dataCompat":"v3","change":"patch"}]}"#;
     impl Recipe for Fixture {
         fn id(&self) -> &'static str {
             "switchy"
@@ -854,6 +857,48 @@ mod tests {
             engine.runtime_remove("switchy/9+cpu").unwrap_err().code(),
             "release_not_adapted"
         );
+        engine.shutdown();
+    }
+
+    #[test]
+    fn updates_are_switches_and_auto_patch_rolls_back_too() {
+        let _serial = register();
+        let root = tempfile::tempdir().unwrap();
+        let engine = Engine::new(root.path().to_path_buf(), root.path().join("no-uv")).unwrap();
+        let id = engine.add_release("switchy", "1").unwrap();
+        let u = engine.view(&id).unwrap().update.unwrap();
+        assert_eq!((u.version.as_str(), u.change), ("4", Change::Breaking));
+        assert_eq!(u.releases.len(), 3);
+        assert_eq!(
+            engine.apply_update(&id, false).unwrap_err().code(),
+            "update_breaking"
+        );
+        // Notify never changes anything by itself.
+        assert!(engine.apply_auto_updates().is_empty());
+
+        let three = engine.add_release("switchy", "3").unwrap();
+        engine.install(&three).unwrap();
+        assert!(engine.wait_idle(&three, Duration::from_secs(30)));
+        engine
+            .set_update_policy(&three, UpdatePolicy::AutoPatch)
+            .unwrap();
+        assert_eq!(
+            engine.view(&three).unwrap().update.unwrap().change,
+            Change::Patch
+        );
+        // 4 crashes, so the automatic update rolls back to 3.
+        let done = engine.apply_auto_updates();
+        assert_eq!(done.len(), 1);
+        let v = done[0].1.clone().unwrap();
+        assert_eq!(v.switch.unwrap().state, SwitchState::RolledBack);
+        assert_eq!(v.config.version, "3");
+        assert_eq!(v.status, Status::Stopped);
+        // Off hides the update; the policy persists.
+        engine.set_update_policy(&three, UpdatePolicy::Off).unwrap();
+        assert!(engine.view(&three).unwrap().update.is_none());
+        assert!(engine.updates().iter().all(|v| v.config.id != three));
+        let saved = fs::read_to_string(root.path().join("services.json")).unwrap();
+        assert!(saved.contains("\"updatePolicy\": \"off\""), "{saved}");
         engine.shutdown();
     }
 }
