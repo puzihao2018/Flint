@@ -60,8 +60,8 @@
     "en": "Stop the service before changing its configuration"
   },
   "release_immutable": {
-    "zh-CN": "请在应用市场选择另一个 Release；已有实例的版本不可覆盖",
-    "en": "Choose another release in the app catalog; an existing instance's version cannot be overwritten"
+    "zh-CN": "请使用“切换版本”更改服务的版本",
+    "en": "Use Switch version to change a service's version"
   },
   "recipe_unknown": {
     "zh-CN": "未知的应用配方",
@@ -506,5 +506,53 @@
   "model_file_missing": {
     "zh-CN": "找不到模型文件 {path}",
     "en": "Model file not found: {path}"
+  },
+  "switch_custom": {
+    "zh-CN": "只有内置应用可以切换版本；自定义服务请修改其命令",
+    "en": "Only built-in apps can switch versions; edit a custom service's command instead"
+  },
+  "switch_same_version": {
+    "zh-CN": "服务已在使用 {version}",
+    "en": "The service already runs {version}"
+  },
+  "variant_unavailable": {
+    "zh-CN": "此电脑无法使用 {variant} 版本；可用：{variants}",
+    "en": "This computer cannot use the {variant} build; available: {variants}"
+  },
+  "switch_started": {
+    "zh-CN": "正在从 {from} 切换到 {to}",
+    "en": "Switching from {from} to {to}"
+  },
+  "switch_data_folder": {
+    "zh-CN": "新版本使用单独的数据文件夹（{group}）；原文件夹已保留，切换回去时恢复",
+    "en": "The new version uses its own data folder ({group}); the old one is kept and comes back if you switch back"
+  },
+  "switch_complete": {
+    "zh-CN": "已切换到 {version}，检查通过",
+    "en": "Switched to {version} and it passed its check"
+  },
+  "switch_complete_unverified": {
+    "zh-CN": "已切换到 {version}；下次启动时检查",
+    "en": "Switched to {version}; it is checked at the next start"
+  },
+  "switch_rolled_back": {
+    "zh-CN": "未能切换到 {version}，已恢复原版本。原因：{reason}",
+    "en": "Could not switch to {version}, so Flint went back to the previous version. Reason: {reason}"
+  },
+  "switch_cancelled": {
+    "zh-CN": "已取消切换到 {version}，保留原版本",
+    "en": "Switching to {version} was cancelled; the previous version is kept"
+  },
+  "switch_stop_timeout": {
+    "zh-CN": "服务未能及时停止，未切换版本",
+    "en": "The service did not stop in time, so the version was not changed"
+  },
+  "switch_restore_failed": {
+    "zh-CN": "切换失败（{reason}），恢复原版本时也出错：{error}",
+    "en": "The switch failed ({reason}) and restoring the previous version also failed: {error}"
+  },
+  "runtime_reused": {
+    "zh-CN": "{runtime} 正被其他服务使用，直接复用",
+    "en": "{runtime} is in use by another service, so it is reused as it is"
   }
 }

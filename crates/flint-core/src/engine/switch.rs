@@ -1,0 +1,745 @@
+//! Switching a service to another version, LM Studio style.
+//!
+//! A built-in service keeps its ID, port, settings and data and points at a
+//! runtime (`Config::runtime`). [`Engine::switch`] moves it to another one:
+//! stop it, install the target runtime if needed, repoint it, start it and
+//! wait for the health and API check. If any step fails, the service goes
+//! back to the runtime it had, restarts if it was running, and the reason is
+//! kept in [`View::switch`]. Nothing is deleted: the old runtime stays in the
+//! store, so switching back is fast.
+//!
+//! Releases declare a data-compatibility group (`dataCompat` in the
+//! catalog). Inside a group the data folder carries over. Across groups the
+//! current folder is parked as `data@<group>` and the target group's folder
+//! (fresh, or parked by an earlier switch) takes its place, so a rollback or
+//! a later switch back finds the old data untouched.
+use super::*;
+use std::sync::mpsc;
+
+/// Where a version switch is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SwitchState {
+    /// Stopping, installing, starting or checking; see the view's `stage`.
+    Switching,
+    /// The service now runs on the new version.
+    Switched,
+    /// The new version failed, so the service went back to the old one.
+    RolledBack,
+    /// The switch could not finish and the old version could not be restored
+    /// either; `error` says why.
+    Failed,
+}
+
+/// The latest version switch of a service, shown in its [`View`].
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Switch {
+    /// Runtime references, `<package>/<version>+<variant>`.
+    pub from: String,
+    pub to: String,
+    pub state: SwitchState,
+    /// Whether the new version passed its health and API check. A service
+    /// that was stopped and cannot start yet (e.g. it needs a model) switches
+    /// without the check.
+    pub verified: bool,
+    /// The new version uses its own data folder (another `dataCompat` group).
+    pub fresh_data: bool,
+    /// Why the switch was undone or failed.
+    pub error: Option<Message>,
+}
+
+/// A version a service can switch to, as `flint versions` lists it.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionChoice {
+    pub version: String,
+    pub variant: String,
+    /// The runtime reference, `<package>/<version>+<variant>`.
+    pub runtime: String,
+    pub label: String,
+    /// The service runs on it now.
+    pub current: bool,
+    /// The service ran on it before its last switch ("switch back").
+    pub previous: bool,
+    /// Its runtime is installed, so switching needs no download.
+    pub installed: bool,
+    /// The release is still in the catalog (an installed runtime may outlive it).
+    pub available: bool,
+    /// Switching keeps the current data folder.
+    pub same_data: bool,
+}
+
+/// `data@<group>`, with the group reduced to characters safe in a file name.
+fn parked(group: &str) -> String {
+    let safe: String = group
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '.' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!("data@{safe}")
+}
+
+impl Engine {
+    /// The versions a built-in service can switch to: every release in the
+    /// catalog plus any other runtime of the package already installed.
+    pub fn versions(&self, id: &str) -> Result<Vec<VersionChoice>> {
+        let c = self.view(id)?.config;
+        let recipe = recipes::find(&c.recipe).ok_or_else(|| msg!("switch_custom"))?;
+        let group = recipes::data_compat(recipe, &c.version);
+        let variant = self.preferred_variant(recipe, &c);
+        let installed = self.installed_runtimes(&c.recipe);
+        let catalog = recipe.catalog();
+        let releases = catalog["releases"].as_array().cloned().unwrap_or_default();
+        let mut list = Vec::new();
+        let mut push = |version: &str, variant: &str, label: &str, available: bool| {
+            let reference = runtimes::reference(&c.recipe, version, variant);
+            if list.iter().any(|v: &VersionChoice| v.runtime == reference) {
+                return;
+            }
+            list.push(VersionChoice {
+                version: version.into(),
+                variant: variant.into(),
+                current: c.runtime.as_deref() == Some(reference.as_str()),
+                previous: c.previous_runtime.as_deref() == Some(reference.as_str()),
+                installed: installed
+                    .iter()
+                    .any(|(v, x)| reference == runtimes::reference(&c.recipe, v, x)),
+                available,
+                same_data: recipes::data_compat(recipe, version) == group,
+                label: label.into(),
+                runtime: reference,
+            });
+        };
+        if let Some((_, version, variant)) = c.runtime.as_deref().and_then(runtimes::parse) {
+            let label = releases
+                .iter()
+                .find(|r| r["version"] == version)
+                .and_then(|r| r["label"].as_str())
+                .unwrap_or(version);
+            let available = releases.iter().any(|r| r["version"] == version);
+            push(version, variant, label, available);
+        }
+        for r in &releases {
+            let version = r["version"].as_str().unwrap_or_default();
+            if let Some(variant) = variant {
+                push(
+                    version,
+                    variant,
+                    r["label"].as_str().unwrap_or(version),
+                    true,
+                );
+            }
+        }
+        for (version, variant) in &installed {
+            let available = releases.iter().any(|x| x["version"] == version.as_str());
+            push(version, variant, version, available);
+        }
+        Ok(list)
+    }
+
+    /// `(version, variant)` of each installed runtime of a package.
+    fn installed_runtimes(&self, package: &str) -> Vec<(String, String)> {
+        let dir = self.root.join("runtimes").join(package);
+        let mut list: Vec<(String, String)> = fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().join("env").is_dir() || e.path().join("files").is_dir())
+            .filter_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                let (version, variant) = name.rsplit_once('+')?;
+                runtimes::parse(&runtimes::reference(package, version, variant))?;
+                Some((version.to_owned(), variant.to_owned()))
+            })
+            .collect();
+        list.sort();
+        list
+    }
+
+    /// The variant a switch uses when none is named: the one the service has
+    /// now if this machine still offers it, else the best one here.
+    fn preferred_variant(&self, recipe: &dyn recipes::Recipe, c: &Config) -> Option<&'static str> {
+        let offered = recipe.variants();
+        c.runtime
+            .as_deref()
+            .and_then(runtimes::parse)
+            .and_then(|(_, _, current)| offered.iter().copied().find(|v| *v == current))
+            .or_else(|| recipe.variant())
+    }
+
+    /// Switch a built-in service to `target`, `<version>` or
+    /// `<version>+<variant>`. Returns at once; the switch continues in the
+    /// background and reports each step through the service's view
+    /// (`switch`, `status`, `stage`).
+    pub fn switch(&self, id: &str, target: &str) -> Result<View> {
+        if self.closing.load(Ordering::SeqCst) {
+            return Err(msg!("flint_quitting"));
+        }
+        let c = self.view(id)?.config;
+        let recipe = recipes::find(&c.recipe).ok_or_else(|| msg!("switch_custom"))?;
+        let (version, variant) = match target.split_once('+') {
+            Some((version, variant)) => (version, Some(variant)),
+            None => (target, None),
+        };
+        recipe.new_instance(version)?;
+        let variant = match variant {
+            Some(wanted) => {
+                let offered = recipe.variants();
+                let installed = self
+                    .installed_runtimes(&c.recipe)
+                    .iter()
+                    .any(|(v, x)| v == version && x == wanted);
+                offered
+                    .iter()
+                    .copied()
+                    .find(|v| *v == wanted)
+                    .or_else(|| {
+                        installed
+                            .then(|| VARIANTS.iter().copied().find(|v| *v == wanted))
+                            .flatten()
+                    })
+                    .ok_or_else(|| {
+                        msg!(
+                            "variant_unavailable",
+                            variant = wanted,
+                            variants = offered.join(", ")
+                        )
+                    })?
+            }
+            None => self.preferred_variant(recipe, &c).ok_or_else(|| {
+                msg!(
+                    "package_no_variant",
+                    variants = recipe.catalog()["variants"].to_string()
+                )
+            })?,
+        };
+        let to = runtimes::reference(&c.recipe, version, variant);
+        if c.runtime.as_deref() == Some(to.as_str()) {
+            return Err(msg!("switch_same_version", version = target));
+        }
+        let was_running;
+        {
+            let mut state = self.state();
+            let e = state.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
+            if e.removing || e.view.status == Status::Interrupted {
+                return Err(msg!("stop_or_resolve_first"));
+            }
+            if e.view
+                .switch
+                .as_ref()
+                .is_some_and(|s| s.state == SwitchState::Switching)
+            {
+                return Err(msg!("service_busy"));
+            }
+            was_running = matches!(
+                e.view.status,
+                Status::Running | Status::Unhealthy | Status::Starting
+            );
+            // Installing or stopping: let that finish first.
+            if e.busy && !was_running {
+                return Err(msg!("service_busy"));
+            }
+            e.view.switch = Some(Switch {
+                from: c
+                    .runtime
+                    .clone()
+                    .unwrap_or_else(|| runtimes::reference(&c.recipe, &c.version, variant)),
+                to: to.clone(),
+                state: SwitchState::Switching,
+                verified: false,
+                fresh_data: false,
+                error: None,
+            });
+        }
+        self.log(id, msg!("switch_started", from = &c.version, to = target));
+        let engine = self.clone();
+        let owned = id.to_owned();
+        thread::spawn(move || engine.switch_worker(&owned, &to, was_running));
+        self.view(id)
+    }
+
+    fn set_switch(&self, id: &str, f: impl FnOnce(&mut Switch)) {
+        self.update(id, |e| {
+            if let Some(s) = e.view.switch.as_mut() {
+                f(s)
+            }
+        });
+    }
+
+    /// Wait until no operation holds the service, at most `limit`.
+    fn wait_idle(&self, id: &str, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        while Instant::now() < deadline {
+            match self.state().get(id) {
+                Some(e) if e.busy => {}
+                Some(_) => return true,
+                None => return false,
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        false
+    }
+
+    /// Move the data folder between compatibility groups: park the current
+    /// one as `data@<from>` and bring back `data@<to>` if an earlier switch
+    /// parked it (otherwise the new version starts with an empty folder).
+    fn swap_data(&self, id: &str, from: &str, to: &str) -> Result<()> {
+        let dir = self.instance_dir(id);
+        let data = dir.join("data");
+        if data.exists() {
+            let mut target = dir.join(parked(from));
+            if target.exists() {
+                // Never overwrite parked data: keep both.
+                target = dir.join(format!("{}-{}", parked(from), now()));
+            }
+            fs::rename(&data, &target).map_err(err)?;
+        }
+        let back = dir.join(parked(to));
+        if back.exists() {
+            fs::rename(&back, &data).map_err(err)?;
+        }
+        Ok(())
+    }
+
+    /// The configuration `old` becomes on runtime `to`.
+    fn retarget(&self, old: &Config, to: &str) -> Result<Config> {
+        let recipe = recipes::find(&old.recipe).ok_or_else(|| msg!("switch_custom"))?;
+        let (_, version, _) =
+            runtimes::parse(to).ok_or_else(|| msg!("runtime_invalid", runtime = to))?;
+        let fresh = recipe.new_instance(version)?;
+        let mut c = old.clone();
+        // Keep a name the user chose; follow the version in the default one.
+        if recipe
+            .new_instance(&old.version)
+            .is_ok_and(|d| d.name == old.name)
+        {
+            c.name = fresh.name;
+        }
+        c.version = version.into();
+        c.runtime = Some(to.into());
+        c.previous_runtime = old.runtime.clone();
+        c.protocol = fresh.protocol;
+        c.health_path = fresh.health_path;
+        c.installed = false;
+        c.models_ready = fresh.models_ready;
+        recipe.refresh(&mut c);
+        c.validate()?;
+        Ok(c)
+    }
+
+    fn switch_worker(&self, id: &str, to: &str, was_running: bool) {
+        if was_running {
+            let _ = self.stop(id);
+            if !self.wait_idle(id, Duration::from_secs(60)) {
+                let error = msg!("switch_stop_timeout");
+                self.log(id, &error);
+                return self.set_switch(id, |s| {
+                    s.state = SwitchState::Failed;
+                    s.error = Some(error);
+                });
+            }
+        }
+        let (old, cancel) = match self.reserve(id, Status::Installing) {
+            Ok(reserved) => reserved,
+            Err(error) => {
+                return self.set_switch(id, |s| {
+                    s.state = SwitchState::Failed;
+                    s.error = Some(error);
+                })
+            }
+        };
+        let new = match self.retarget(&old, to) {
+            Ok(c) => c,
+            Err(error) => {
+                self.finish(id, Ok(()), false);
+                return self.set_switch(id, |s| {
+                    s.state = SwitchState::Failed;
+                    s.error = Some(error);
+                });
+            }
+        };
+        let recipe = recipes::find(&new.recipe).expect("built-in");
+        let from_group = recipes::data_compat(recipe, &old.version);
+        let to_group = recipes::data_compat(recipe, &new.version);
+        let fresh = from_group != to_group;
+        let undo = Undo {
+            old: old.clone(),
+            fresh,
+            from_group: from_group.clone(),
+            to_group: to_group.clone(),
+            restart: was_running,
+        };
+
+        // Repoint, then install what the new version needs.
+        let prepared = (|| {
+            if fresh {
+                self.swap_data(id, &from_group, &to_group)?;
+                self.log(id, msg!("switch_data_folder", group = &to_group));
+            }
+            self.set_switch(id, |s| s.fresh_data = fresh);
+            self.update(id, |e| {
+                e.view.config = new.clone();
+                e.view.command_preview = recipe.command_preview(&new);
+            });
+            self.save()?;
+            fs::create_dir_all(self.runtime_dir(&new)).map_err(err)?;
+            self.install_inner(&new, &cancel)
+        })();
+        if let Err(reason) = prepared {
+            let cancelled = cancel.load(Ordering::SeqCst);
+            return self.roll_back(id, &new, undo, reason, cancelled);
+        }
+        let new = self.view(id).map(|v| v.config).unwrap_or(new);
+
+        // Start it and wait for the health and API check.
+        if let Err(reason) = recipe
+            .ready_to_start(&new)
+            .and_then(|()| self.port_free(&new))
+        {
+            if was_running {
+                return self.roll_back(id, &new, undo, reason, false);
+            }
+            // It was stopped and cannot start yet (e.g. no model chosen):
+            // switch without the check; it runs at the next start.
+            self.finish(id, Ok(()), false);
+            self.log(
+                id,
+                msg!("switch_complete_unverified", version = &new.version),
+            );
+            return self.set_switch(id, |s| s.state = SwitchState::Switched);
+        }
+        self.update(id, |e| {
+            e.view.status = Status::Starting;
+            e.view.stage = None;
+        });
+        let verifying = Arc::new(AtomicBool::new(true));
+        let (tx, rx) = mpsc::channel();
+        {
+            let engine = self.clone();
+            let c = new.clone();
+            let cancel = cancel.clone();
+            let verifying = verifying.clone();
+            thread::spawn(move || {
+                let result = engine.run(&c, &cancel);
+                if verifying.swap(false, Ordering::SeqCst) {
+                    // Still being checked: the switch decides what happens.
+                    let _ = tx.send(result);
+                    return;
+                }
+                if let Err(ref e) = result {
+                    engine.log(&c.id, e)
+                };
+                engine.finish(&c.id, result, cancel.load(Ordering::SeqCst));
+            });
+        }
+        loop {
+            if let Ok(result) = rx.recv_timeout(Duration::from_millis(200)) {
+                // The new version exited before it passed its check.
+                let cancelled = cancel.load(Ordering::SeqCst);
+                let reason = result.err().unwrap_or_else(|| msg!("task_cancelled"));
+                return self.roll_back(id, &new, undo, reason, cancelled);
+            }
+            let running = self.view(id).is_ok_and(|v| v.status == Status::Running);
+            if running && verifying.swap(false, Ordering::SeqCst) {
+                break;
+            }
+        }
+        self.log(id, msg!("switch_complete", version = &new.version));
+        self.set_switch(id, |s| {
+            s.state = SwitchState::Switched;
+            s.verified = true;
+        });
+        if !was_running {
+            // It was stopped before the switch; leave it stopped.
+            let _ = self.stop(id);
+        }
+    }
+
+    /// Put the old version back after a failed switch. The service is still
+    /// reserved by the switch.
+    fn roll_back(&self, id: &str, new: &Config, undo: Undo, reason: Message, cancelled: bool) {
+        self.log(id, &reason);
+        let _ = fs::remove_file(self.instance_dir(id).join("active.json"));
+        let mut problems = Vec::new();
+        if undo.fresh {
+            if let Err(error) = self.swap_data(id, &undo.to_group, &undo.from_group) {
+                problems.push(error);
+            }
+        }
+        let old = undo.old;
+        let recipe = recipes::find(&old.recipe).expect("built-in");
+        self.update(id, |e| {
+            e.view.config = old.clone();
+            e.view.command_preview = recipe.command_preview(&old);
+            e.view.pid = None;
+            e.view.started_at = None;
+        });
+        if let Err(error) = self.save() {
+            problems.push(error);
+        }
+        let error = if cancelled {
+            msg!("switch_cancelled", version = &new.version)
+        } else {
+            msg!(
+                "switch_rolled_back",
+                version = &new.version,
+                reason = &reason
+            )
+        };
+        self.log(id, &error);
+        if let Some(problem) = problems.into_iter().next() {
+            self.finish(id, Err(problem.clone()), false);
+            return self.set_switch(id, |s| {
+                s.state = SwitchState::Failed;
+                s.error = Some(msg!(
+                    "switch_restore_failed",
+                    reason = &reason,
+                    error = &problem
+                ));
+            });
+        }
+        let cancel = self.state().get(id).map(|e| e.cancel.clone());
+        let restart = undo.restart && !cancelled && old.installed;
+        match (restart, cancel) {
+            (true, Some(cancel)) if self.port_free(&old).is_ok() => {
+                self.update(id, |e| {
+                    e.view.status = Status::Starting;
+                    e.view.stage = None;
+                    e.view.error = None;
+                });
+                self.launch(old, cancel);
+            }
+            _ => {
+                self.finish(id, Ok(()), false);
+                self.update(id, |e| e.view.error = Some(error.clone()));
+            }
+        }
+        self.set_switch(id, |s| {
+            s.state = SwitchState::RolledBack;
+            s.verified = false;
+            s.error = Some(error);
+        });
+    }
+}
+
+/// What a rollback needs to restore.
+struct Undo {
+    old: Config,
+    fresh: bool,
+    from_group: String,
+    to_group: String,
+    restart: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::recipes::Recipe;
+
+    /// A recipe whose releases run the lifecycle fixture: 1 and 2 share data,
+    /// 3 has its own, 4 crashes at start.
+    struct Fixture;
+    const CATALOG: &str = r#"{"id":"switchy","name":"Switchy","variants":["cpu"],
+        "releases":[{"version":"1","label":"1"},{"version":"2","label":"2"},
+        {"version":"3","label":"3","dataCompat":"v3"},{"version":"4","label":"4","dataCompat":"v3"}]}"#;
+    impl Recipe for Fixture {
+        fn id(&self) -> &'static str {
+            "switchy"
+        }
+        fn variant(&self) -> Option<&'static str> {
+            Some("cpu")
+        }
+        fn catalog(&self) -> Value {
+            serde_json::from_str(CATALOG).unwrap()
+        }
+        fn new_instance(&self, version: &str) -> Result<Config> {
+            if !["1", "2", "3", "4"].contains(&version) {
+                return Err(msg!("release_not_adapted"));
+            }
+            let mut c = Config::mineru();
+            c.recipe = "switchy".into();
+            c.id = "switchy".into();
+            c.version = version.into();
+            c.name = format!("Switchy {version}");
+            c.health_path = "/health".into();
+            c.tier = String::new();
+            c.model_source = String::new();
+            c.models_ready = true;
+            Ok(c)
+        }
+        fn validate(&self, c: &Config) -> Result<()> {
+            self.new_instance(&c.version).map(|_| ())
+        }
+        fn command_preview(&self, c: &Config) -> String {
+            format!("fixture {}", c.version)
+        }
+        fn env(&self, _: &Engine, _: &Config, _: &mut Command) {}
+        fn install(&self, engine: &Engine, c: &Config, _: &AtomicBool) -> Result<()> {
+            let files = engine.runtime_dir(c).join("files");
+            fs::create_dir_all(&files).map_err(err)?;
+            fs::write(files.join("version"), &c.version).map_err(err)?;
+            engine.update(&c.id, |e| e.view.config.installed = true);
+            engine.save()
+        }
+        fn ready_to_start(&self, _: &Config) -> Result<()> {
+            Ok(())
+        }
+        fn before_start(&self, _: &Engine, _: &Config, _: &AtomicBool) -> Result<()> {
+            Ok(())
+        }
+        fn command(&self, engine: &Engine, c: &Config) -> Command {
+            let python = std::env::var("FLINT_TEST_PYTHON")
+                .unwrap_or_else(|_| if cfg!(windows) { "python" } else { "python3" }.into());
+            let fixture =
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/service.py");
+            let mut cmd = Command::new(python);
+            cmd.arg(fixture)
+                .args(["--port", &c.port.to_string(), "--mode"])
+                .arg(if c.version == "4" { "crash" } else { "http" })
+                .current_dir(engine.instance_dir(&c.id));
+            cmd
+        }
+        fn verify_api(
+            &self,
+            _: &Config,
+            _: &reqwest::blocking::Client,
+            _: &str,
+            _: reqwest::blocking::Response,
+        ) -> Result<()> {
+            Ok(())
+        }
+        fn managed_paths(&self, engine: &Engine, c: &Config) -> Vec<(&'static str, PathBuf)> {
+            vec![("environment", engine.runtime_dir(c))]
+        }
+    }
+
+    fn settle(engine: &Engine, id: &str) -> View {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            let v = engine.view(id).unwrap();
+            let switching = v
+                .switch
+                .as_ref()
+                .is_some_and(|s| s.state == SwitchState::Switching);
+            let busy = engine.state()[id].busy;
+            let settled =
+                !switching && (!busy || matches!(v.status, Status::Running | Status::Unhealthy));
+            if settled {
+                return v;
+            }
+            assert!(Instant::now() < deadline, "switch did not settle: {v:?}");
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    fn wait_status(engine: &Engine, id: &str, status: Status) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while engine.view(id).unwrap().status != status {
+            assert!(Instant::now() < deadline, "{:?}", engine.view(id).unwrap());
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    #[test]
+    fn switching_keeps_the_service_and_rolls_back_on_failure() {
+        recipes::TEST_RECIPES.lock().unwrap().push(&Fixture);
+        let root = tempfile::tempdir().unwrap();
+        let engine = Engine::new(root.path().to_path_buf(), root.path().join("no-uv")).unwrap();
+        let id = engine.add_release("switchy", "1").unwrap();
+        let port = engine.view(&id).unwrap().config.port;
+        engine.install(&id).unwrap();
+        assert!(engine.wait_idle(&id, Duration::from_secs(30)));
+        let data = engine.instance_dir(&id).join("data");
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("note"), "from 1").unwrap();
+        engine.start(&id).unwrap();
+        wait_status(&engine, &id, Status::Running);
+
+        // 1 -> 2: same data group, verified, still running.
+        engine.switch(&id, "2").unwrap();
+        let v = settle(&engine, &id);
+        let s = v.switch.clone().unwrap();
+        assert_eq!(s.state, SwitchState::Switched, "{v:?}");
+        assert!(s.verified && !s.fresh_data);
+        assert_eq!(v.status, Status::Running);
+        assert_eq!(
+            (v.config.id.as_str(), v.config.port, v.config.name.as_str()),
+            (id.as_str(), port, "Switchy 2")
+        );
+        assert_eq!(v.config.runtime.as_deref(), Some("switchy/2+cpu"));
+        assert_eq!(v.config.previous_runtime.as_deref(), Some("switchy/1+cpu"));
+        assert_eq!(fs::read_to_string(data.join("note")).unwrap(), "from 1");
+        // The old runtime stays installed.
+        assert!(engine
+            .runtime_dir(&{
+                let mut c = v.config.clone();
+                c.runtime = Some("switchy/1+cpu".into());
+                c
+            })
+            .join("files/version")
+            .exists());
+        assert_eq!(
+            engine.switch(&id, "2").unwrap_err().code(),
+            "switch_same_version"
+        );
+
+        // 2 -> 4: crashes at start, so it goes back to 2 and runs again.
+        engine.switch(&id, "4").unwrap();
+        let v = settle(&engine, &id);
+        let s = v.switch.clone().unwrap();
+        assert_eq!(s.state, SwitchState::RolledBack, "{v:?}");
+        assert_eq!(s.error.as_ref().unwrap().code(), "switch_rolled_back");
+        assert_eq!(v.config.runtime.as_deref(), Some("switchy/2+cpu"));
+        wait_status(&engine, &id, Status::Running);
+        // Its data came back where it was.
+        assert_eq!(fs::read_to_string(data.join("note")).unwrap(), "from 1");
+
+        // Stopped 2 -> 3: another data group gets a fresh folder, the old one
+        // is parked, and the service stays stopped.
+        engine.stop(&id).unwrap();
+        wait_status(&engine, &id, Status::Stopped);
+        engine.switch(&id, "3").unwrap();
+        let v = settle(&engine, &id);
+        let s = v.switch.clone().unwrap();
+        assert_eq!(
+            (s.state, s.verified, s.fresh_data),
+            (SwitchState::Switched, true, true)
+        );
+        wait_status(&engine, &id, Status::Stopped);
+        assert!(!data.join("note").exists());
+        assert_eq!(
+            fs::read_to_string(engine.instance_dir(&id).join("data@default/note")).unwrap(),
+            "from 1"
+        );
+        // A new service of the version this one left gets its own ID.
+        let alongside = engine.add_release("switchy", "1").unwrap();
+        assert_eq!(alongside, format!("{id}-2"));
+        assert_ne!(engine.view(&alongside).unwrap().config.port, port);
+        // Switching back restores it.
+        engine.switch(&id, "1").unwrap();
+        let v = settle(&engine, &id);
+        assert_eq!(v.switch.unwrap().state, SwitchState::Switched);
+        assert_eq!(fs::read_to_string(data.join("note")).unwrap(), "from 1");
+        assert_eq!(v.config.previous_runtime.as_deref(), Some("switchy/3+cpu"));
+
+        let choices = engine.versions(&id).unwrap();
+        let find = |v: &str| choices.iter().find(|c| c.version == v).unwrap();
+        assert!(find("1").current && find("1").installed);
+        assert!(find("3").previous && !find("3").same_data && find("2").same_data);
+        assert_eq!(
+            engine.switch(&id, "9").unwrap_err().code(),
+            "release_not_adapted"
+        );
+        assert_eq!(
+            engine.switch(&id, "2+rocm").unwrap_err().code(),
+            "variant_unavailable"
+        );
+        engine.shutdown();
+    }
+}

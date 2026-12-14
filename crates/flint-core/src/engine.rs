@@ -24,9 +24,11 @@ mod ports;
 pub(crate) mod recipes;
 mod removal;
 mod runtimes;
+mod switch;
 pub use ports::ensure_port_free;
 pub use removal::{RemovalOptions, RemovalPreview};
 pub use runtimes::{RuntimeInfo, RuntimeRecord, VARIANTS};
+pub use switch::{Switch, SwitchState, VersionChoice};
 
 pub use crate::message::Message;
 pub type Result<T> = std::result::Result<T, Message>;
@@ -107,6 +109,10 @@ pub struct Config {
     /// absolute file path or a Hugging Face repository id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The runtime this service ran on before its last version switch, so
+    /// the switch can be undone in one step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_runtime: Option<String>,
     /// Start this service whenever its host (the desktop app or
     /// `flint serve`) starts.
     #[serde(default)]
@@ -130,6 +136,12 @@ impl Config {
             match runtimes::parse(reference) {
                 Some((package, version, _))
                     if recipe.is_some() && package == self.recipe && version == self.version => {}
+                _ => return Err(msg!("runtime_invalid", runtime = reference)),
+            }
+        }
+        if let Some(reference) = &self.previous_runtime {
+            match runtimes::parse(reference) {
+                Some((package, _, _)) if recipe.is_some() && package == self.recipe => {}
                 _ => return Err(msg!("runtime_invalid", runtime = reference)),
             }
         }
@@ -183,6 +195,9 @@ pub struct View {
     pub started_at: Option<u64>,
     pub endpoint: String,
     pub command_preview: String,
+    /// The latest version switch: in progress, done, or undone and why.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub switch: Option<Switch>,
 }
 /// Lifecycle state of a service, serialized in lowercase ("running").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -377,6 +392,7 @@ sys.exit(p[0].load()())";
             started_at: None,
             endpoint,
             command_preview: preview,
+            switch: None,
         }
     }
     fn save(&self) -> Result<()> {
@@ -409,6 +425,7 @@ sys.exit(p[0].load()())";
                 c.id = uuid::Uuid::new_v4().to_string();
                 c.recipe = "custom".into();
                 c.runtime = None;
+                c.previous_runtime = None;
                 c.installed = c.install_steps.is_empty();
                 c.models_ready = true;
             } else {
@@ -418,6 +435,7 @@ sys.exit(p[0].load()())";
                 }
                 c.recipe = old.view.config.recipe.clone();
                 c.runtime = old.view.config.runtime.clone();
+                c.previous_runtime = old.view.config.previous_runtime.clone();
                 if c.version != old.view.config.version {
                     return Err(msg!("release_immutable"));
                 }
@@ -469,7 +487,15 @@ sys.exit(p[0].load()())";
             }
             return Ok(e.view.config.id.clone());
         }
-        c.id = format!("{recipe}-{}", version.replace('.', "-"));
+        // A service keeps its ID when it switches version, so the natural ID
+        // may already be taken by a service now on another version.
+        let base = format!("{recipe}-{}", version.replace('.', "-"));
+        c.id = base.clone();
+        let mut n = 2;
+        while inner.contains_key(&c.id) {
+            c.id = format!("{base}-{n}");
+            n += 1;
+        }
         // The recipe's default port when it is free, else the next free one
         // (other Flint services and anything else listening both count), so
         // a service never fails to start over a port it was given.
@@ -815,6 +841,11 @@ sys.exit(p[0].load()())";
             self.finish(id, Err(error.clone()), false);
             return Err(error);
         }
+        self.launch(c, cancel);
+        Ok(())
+    }
+    /// Run a reserved service in the background until it stops or fails.
+    fn launch(&self, c: Config, cancel: Arc<AtomicBool>) {
         let engine = self.clone();
         thread::spawn(move || {
             let result = engine.run(&c, &cancel);
@@ -823,7 +854,6 @@ sys.exit(p[0].load()())";
             };
             engine.finish(&c.id, result, cancel.load(Ordering::SeqCst));
         });
-        Ok(())
     }
     /// A port that is taken says which free port to use instead
     /// (`suggestedPort`), so a person or an agent recovers in one step.

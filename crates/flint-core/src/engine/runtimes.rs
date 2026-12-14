@@ -199,6 +199,23 @@ impl Engine {
             e.view.command_preview = recipe.command_preview(c);
         }
     }
+    /// Whether this service's runtime is installed and another service is
+    /// running on it (or busy with it) right now. Such a runtime is reused as
+    /// it is: reinstalling would rewrite files under a live process.
+    pub(crate) fn keep_runtime(&self, c: &Config) -> bool {
+        let Some(reference) = c.runtime.as_deref() else {
+            return false;
+        };
+        let dir = self.runtime_dir(c);
+        let complete = Self::read_record(&dir).is_some_and(|r| r.installed_at.is_some())
+            && (dir.join("env").is_dir() || dir.join("files").is_dir());
+        complete
+            && self.state().values().any(|e| {
+                e.view.config.id != c.id
+                    && e.view.config.runtime.as_deref() == Some(reference)
+                    && e.busy
+            })
+    }
     /// Every runtime in the store, with the services that use it.
     pub fn runtimes(&self) -> Result<Vec<RuntimeInfo>> {
         let state = self.state();

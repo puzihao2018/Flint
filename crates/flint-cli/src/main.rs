@@ -64,6 +64,22 @@ enum Command {
         #[command(flatten)]
         wait: Wait,
     },
+    /// List the versions a built-in service can switch to: installed ones
+    /// switch without a download; "new data folder" ones start with an empty
+    /// data folder (the current one is kept for switching back).
+    Versions { id: String },
+    /// Switch a built-in service to another version, keeping its ID, port,
+    /// settings and data, e.g. `flint switch mineru 4.0.12` or
+    /// `flint switch llama-cpp-1-1-1 1.1.1+cpu`. Waits for the new version's
+    /// health check; if it fails, Flint switches back by itself and this
+    /// exits with code 1 and the reason.
+    Switch {
+        id: String,
+        /// `<version>` or `<version>+<variant>`; see `flint versions <id>`.
+        version: String,
+        #[command(flatten)]
+        wait: Wait,
+    },
     /// Clear the record left when Flint quit while a service was running.
     Acknowledge { id: String },
     /// Start a service whenever Flint (the app or `flint serve`) starts, or stop doing so.
@@ -192,6 +208,8 @@ fn main() -> ExitCode {
         Command::Catalog => Some(print_catalog),
         Command::Doctor => Some(print_doctor),
         Command::Runtime { .. } => Some(print_runtimes),
+        Command::Versions { .. } => Some(print_versions),
+        Command::Switch { .. } => Some(print_service),
         Command::Get { .. } | Command::Start { .. } | Command::Stop { .. } => Some(print_service),
         Command::Install { .. } | Command::Acknowledge { .. } | Command::AutoStart { .. } => {
             Some(print_service)
@@ -284,6 +302,8 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
         Command::Start { id, wait } => act(root, &mut client, "start", &id, &wait),
         Command::Stop { id, wait } => act(root, &mut client, "stop", &id, &wait),
         Command::Install { id, wait } => act(root, &mut client, "install", &id, &wait),
+        Command::Versions { id } => call(&mut client, "versions", json!({ "id": id })),
+        Command::Switch { id, version, wait } => switch(root, &mut client, &id, &version, &wait),
         Command::Acknowledge { id } => {
             call(&mut client, "acknowledge", json!({ "id": id }))?;
             call(&mut client, "get", json!({ "id": id }))
@@ -486,6 +506,72 @@ fn act(
             message,
         }))
     }
+}
+/// Request a version switch, then follow it until it has settled: switched
+/// (and back to the state it had), rolled back, or failed.
+fn switch(
+    root: &std::path::Path,
+    client: &mut Client,
+    id: &str,
+    version: &str,
+    wait: &Wait,
+) -> Outcome {
+    let mut events = if wait.no_wait {
+        None
+    } else {
+        Some(connect(root)?)
+    };
+    if let Some(events) = &mut events {
+        events.subscribe()?;
+    }
+    let mut service = call(client, "switch", json!({ "id": id, "version": version }))?;
+    let Some(mut events) = events else {
+        return Ok(service);
+    };
+    let deadline = wait
+        .timeout
+        .map(|s| Instant::now() + Duration::from_secs(s));
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        while let Ok(event) = events.next_event() {
+            if tx.send(event).is_err() {
+                break;
+            }
+        }
+    });
+    let settled =
+        |s: &Value| s["switch"]["state"] != "switching" && (!busy(s) || s["status"] == "running");
+    while !settled(&service) {
+        let event = match deadline {
+            Some(d) => match rx.recv_timeout(d.saturating_duration_since(Instant::now())) {
+                Ok(e) => e,
+                Err(mpsc::RecvTimeoutError::Timeout) => return Err(Failure::TimedOut(service)),
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            },
+            None => match rx.recv() {
+                Ok(e) => e,
+                Err(_) => break,
+            },
+        };
+        if event["event"] == "service_removed" && event["id"] == id {
+            return Err(Failure::Other(format!("{id} was removed")));
+        }
+        if event["event"] == "service_changed" && event["service"]["config"]["id"] == id {
+            service = event["service"].clone();
+        }
+    }
+    if service["switch"]["state"] == "switched" {
+        return Ok(service);
+    }
+    let error = &service["switch"]["error"];
+    Err(Failure::Remote(RemoteError {
+        code: error["code"].as_str().unwrap_or("switch_failed").into(),
+        params: error["params"].clone(),
+        message: error["message"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| format!("{id} did not switch to {version}")),
+    }))
 }
 fn busy(service: &Value) -> bool {
     matches!(
@@ -828,6 +914,33 @@ fn print_runtimes(runtimes: &Value) {
         println!("{}", line.join("  ").trim_end());
     }
 }
+fn print_versions(versions: &Value) {
+    for v in versions.as_array().into_iter().flatten() {
+        let mut notes = Vec::new();
+        if v["current"] == true {
+            notes.push("current");
+        }
+        if v["previous"] == true {
+            notes.push("previous");
+        }
+        notes.push(if v["installed"] == true {
+            "installed"
+        } else {
+            "downloads on switch"
+        });
+        if v["sameData"] != true {
+            notes.push("new data folder");
+        }
+        if v["available"] != true {
+            notes.push("no longer in catalog");
+        }
+        println!(
+            "{:<24}  {}",
+            format!("{}+{}", text(&v["version"]), text(&v["variant"])),
+            notes.join(", ")
+        );
+    }
+}
 fn size(bytes: u64) -> String {
     const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
     let b = bytes as f64;
@@ -845,6 +958,29 @@ fn print_service(s: &Value) {
         text(&s["config"]["id"])
     );
     println!("  status:   {}", text(&s["status"]));
+    if let Some(runtime) = s["config"]["runtime"].as_str() {
+        println!(
+            "  version:  {}",
+            runtime.split_once('/').map_or(runtime, |(_, v)| v)
+        );
+    }
+    if let Some(state) = s["switch"]["state"].as_str() {
+        let to = text(&s["switch"]["to"]);
+        let to = to.split_once('/').map_or(to.as_str(), |(_, v)| v);
+        let line = match state {
+            "switching" => format!("switching to {to}"),
+            "switched" if s["switch"]["verified"] == true => {
+                format!("switched to {to}, check passed")
+            }
+            "switched" => format!("switched to {to}, checked at next start"),
+            "rolled_back" => format!("switch to {to} undone"),
+            _ => format!("switch to {to} failed"),
+        };
+        println!("  switch:   {line}");
+        if let Some(error) = s["switch"]["error"]["message"].as_str() {
+            println!("            {error}");
+        }
+    }
     if let Some(stage) = s["stage"]["message"].as_str() {
         println!("  doing:    {stage}");
     }

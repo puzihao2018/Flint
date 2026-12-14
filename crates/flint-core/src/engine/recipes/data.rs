@@ -725,6 +725,15 @@ impl Recipe for DataRecipe {
             .find(|v| supported.contains(v) && self.has_variant(v))
             .and_then(|v| VARIANTS.iter().copied().find(|k| k == v))
     }
+    fn variants(&self) -> Vec<&'static str> {
+        let supported = &crate::engine::hardware().variants;
+        self.file
+            .variants
+            .iter()
+            .filter(|v| supported.contains(v) && self.has_variant(v))
+            .filter_map(|v| VARIANTS.iter().copied().find(|k| k == v))
+            .collect()
+    }
     fn catalog(&self) -> Value {
         self.catalog.clone()
     }
@@ -751,6 +760,7 @@ impl Recipe for DataRecipe {
             auto_start: false,
             runtime: None,
             model: None,
+            previous_runtime: None,
         })
     }
     fn validate(&self, c: &Config) -> Result<()> {
@@ -823,7 +833,15 @@ impl Recipe for DataRecipe {
                     runtime = c.runtime.clone().unwrap_or_default()
                 )
             })?;
-        if self.file.environment.kind == "binary" {
+        if engine.keep_runtime(c) {
+            engine.log(
+                &c.id,
+                msg!(
+                    "runtime_reused",
+                    runtime = c.runtime.as_deref().unwrap_or_default()
+                ),
+            );
+        } else if self.file.environment.kind == "binary" {
             self.install_archives(engine, c, variant, cancel)?;
         } else if self.file.environment.kind == "node" {
             let lock = self.lock(&c.version, variant)?;
