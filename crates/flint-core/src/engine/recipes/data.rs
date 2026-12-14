@@ -13,7 +13,13 @@ use super::{platform_key, Recipe};
 use crate::engine::{err, runtimes, Config, Engine, Result, VARIANTS};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, fs, path::{Path, PathBuf}, process::Command, sync::atomic::AtomicBool};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::atomic::AtomicBool,
+};
 
 include!(concat!(env!("OUT_DIR"), "/data_recipes.rs"));
 
@@ -416,7 +422,8 @@ impl DataRecipe {
             let p = Path::new(f);
             if f.is_empty()
                 || !p.is_relative()
-                || p.components().any(|c| !matches!(c, std::path::Component::Normal(_)))
+                || p.components()
+                    .any(|c| !matches!(c, std::path::Component::Normal(_)))
             {
                 return Err(invalid(
                     id,
