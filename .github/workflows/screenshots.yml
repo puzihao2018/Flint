@@ -1,11 +1,15 @@
 name: Screenshots
 # Regenerates the README and website screenshots and the hero GIF from a real
 # build on a clean data folder: the app installs and starts Docling Serve,
-# Playwright MCP and two MinerU versions for real. Run it before each release
-# (Actions -> Screenshots -> Run workflow) and commit the `screenshots`
-# artifact into docs/images/.
+# Playwright MCP and two MinerU versions for real. Run it once a release is
+# tagged (Actions -> Screenshots -> Run workflow) and commit the `screenshots`
+# artifact into docs/images/, or run scripts/screenshots/fetch.py <run-id>.
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag or commit to build the app from (default: the newest v* tag, so pictures match the released build)"
+        required: false
   pull_request:
     paths:
       - "scripts/screenshots/**"
@@ -21,6 +25,17 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The capture scripts come from this checkout; the app is built from the
+      # release so the pictures show what people download.
+      - name: Check out the app version to capture
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          ref="${REF:-$(git tag --list 'v*' --sort=-v:refname | head -n1)}"
+          echo "Capturing the app at $ref"
+          git worktree add app "$ref"
       - name: Install webview, WebDriver, fonts and ffmpeg
         run: |
           sudo apt-get update
@@ -37,6 +52,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build the app, the flint command and tauri-driver
+        working-directory: app
         run: |
           npm ci
           npx tauri build --no-bundle
@@ -48,7 +64,7 @@ jobs:
         run: |
           xvfb-run -a -s "-screen 0 2800x1900x24" \
             python3 scripts/screenshots/capture.py \
-            --app target/release/service-launcher --flint target/release/flint --out shots
+            --app app/target/release/service-launcher --flint app/target/release/flint --out shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
