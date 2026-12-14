@@ -72,6 +72,16 @@ enum Command {
         #[arg(value_parser = ["on", "off"])]
         state: String,
     },
+    /// Choose the model a built-in service loads (e.g. llama.cpp): an
+    /// absolute path to a model file, or a Hugging Face repository id such
+    /// as `ggml-org/gemma-3-1b-it-GGUF`. `--clear` removes it.
+    Model {
+        id: String,
+        #[arg(required_unless_present = "clear")]
+        model: Option<String>,
+        #[arg(long, conflicts_with = "model")]
+        clear: bool,
+    },
     /// Print a service's recent log, or follow it with -f.
     Logs {
         id: String,
@@ -270,6 +280,20 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             "set_auto_start",
             json!({ "id": id, "enabled": state == "on" }),
         ),
+        Command::Model { id, model, .. } => {
+            let mut view = call(&mut client, "get", json!({ "id": id }))?;
+            let model = match model {
+                // A relative path means a file here, not a repository id.
+                Some(m) if std::path::Path::new(&m).exists() => {
+                    std::path::absolute(&m)?.display().to_string().into()
+                }
+                Some(m) => Value::String(m),
+                None => Value::Null,
+            };
+            view["config"]["model"] = model;
+            call(&mut client, "save", json!({ "config": view["config"] }))?;
+            call(&mut client, "get", json!({ "id": id }))
+        }
         Command::Logs { id, follow: false } => call(&mut client, "logs", json!({ "id": id })),
         Command::Logs { id, follow: true } => {
             let path = call(&mut client, "log_path", json!({ "id": id }))?;
@@ -283,11 +307,20 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
         Command::Runtime {
             command: RuntimeCommand::Ls,
         } => call(&mut client, "runtimes", Value::Null),
-        Command::AddRelease { package, version } => call(
-            &mut client,
-            "add_release",
-            json!({ "recipe": package, "version": version }),
-        ),
+        Command::AddRelease { package, version } => {
+            let added = call(
+                &mut client,
+                "add_release",
+                json!({ "recipe": package, "version": version }),
+            )?;
+            // Say which port it got: the default one, or the next free one.
+            let view = call(&mut client, "get", json!({ "id": added["id"] }))?;
+            Ok(json!({
+                "id": added["id"],
+                "port": view["config"]["port"],
+                "endpoint": view["endpoint"],
+            }))
+        }
         Command::Remove {
             id,
             delete_environment,
@@ -589,7 +622,15 @@ fn print_catalog(packages: &Value) {
         println!("  {}", text(&p["description"]));
         let a = &p["availability"];
         if a["available"] == true {
-            println!("  runs here with the {} runtime", text(&a["variant"]));
+            let unverified = if a["verified"] == false {
+                " (not yet verified on real hardware)"
+            } else {
+                ""
+            };
+            println!(
+                "  runs here with the {} runtime{unverified}",
+                text(&a["variant"])
+            );
         } else if let Some(reason) = a["reason"]["message"].as_str() {
             println!("  not available here: {reason}");
         }
@@ -610,6 +651,14 @@ fn print_catalog(packages: &Value) {
             };
             let platform = text(&p["availability"]["platform"]);
             let measured = &r["sizes"][&platform];
+            // Sizes measured for another runtime variant do not apply here.
+            let measured = if measured["variant"].is_string()
+                && measured["variant"] != p["availability"]["variant"]
+            {
+                &Value::Null
+            } else {
+                measured
+            };
             let disk = match measured["environment"].as_u64() {
                 Some(env) => {
                     let tiers: Vec<String> = measured["models"]

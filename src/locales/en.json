@@ -229,5 +229,16 @@
   "tier.standard": "Standard",
   "Convert PDF, Word, PowerPoint, HTML and images to Markdown, JSON or HTML through a local HTTP API. Runs on the CPU.": "Convert PDF, Word, PowerPoint, HTML and images to Markdown, JSON or HTML through a local HTTP API. Runs on the CPU.",
   "Converts documents with Docling's standard pipeline: layout analysis, tables, and OCR for scanned pages.": "Converts documents with Docling's standard pipeline: layout analysis, tables, and OCR for scanned pages.",
-  "安装 {name}": "Install {name}"
+  "安装 {name}": "Install {name}",
+  "尚未在真实硬件上验证": "Not yet verified on real hardware",
+  "此变体尚未在真实硬件上验证；如遇问题，可在设置中查看硬件信息并反馈。": "This variant has not been verified on real hardware yet. If something goes wrong, check the hardware details in Settings and let us know.",
+  "需要选择模型": "Needs a model",
+  "选择模型": "Choose a model",
+  "模型": "Model",
+  "选择模型文件": "Choose a model file",
+  "本地模型文件的完整路径，或 Hugging Face 仓库 ID（首次启动时下载）。": "Full path to a local model file, or a Hugging Face repository id (downloaded on first start).",
+  "本地模型文件的完整路径。": "Full path to a local model file.",
+  "默认端口 {port} 已被占用，已改用 {actual}": "Default port {port} is in use, so the service uses {actual}",
+  "Run GGUF language models locally behind an OpenAI-compatible HTTP API, with a built-in chat page. Choose a model file or a Hugging Face repository.": "Run GGUF language models locally behind an OpenAI-compatible HTTP API, with a built-in chat page. Choose a model file or a Hugging Face repository.",
+  "Stable llama.cpp 1.1.1 (build b12977). Load a GGUF model from a file or a Hugging Face repository.": "Stable llama.cpp 1.1.1 (build b12977). Load a GGUF model from a file or a Hugging Face repository."
 }

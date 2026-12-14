@@ -12,6 +12,8 @@ on:
       - crates/flint-core/src/engine/recipes/**
       - crates/flint-core/build.rs
       - scripts/lock-recipe.py
+      - scripts/pin-binary.py
+      - scripts/drafts/**
       - scripts/smoke/**
       - .github/workflows/recipes.yml
   schedule:
@@ -35,21 +37,37 @@ jobs:
         run: |
           python scripts/prepare-runtime.py --uv-only
           echo "$PWD/src-tauri/resources" >> "$GITHUB_PATH"
-      - name: Locks match their recipes
+      - name: Locks and pinned archives match their recipes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           status=0
           for recipe in registry/*.recipe.yaml; do
             id=$(basename "$recipe" .recipe.yaml)
-            uv run -q --with pyyaml python scripts/lock-recipe.py "$id" --check || status=1
+            if grep -q "kind: binary" "$recipe"; then
+              uv run -q --with pyyaml python scripts/pin-binary.py "$id" --check || status=1
+            else
+              uv run -q --with pyyaml python scripts/lock-recipe.py "$id" --check || status=1
+            fi
           done
           exit $status
+      - name: Pin drafts (prints the catalog to commit)
+        if: hashFiles('scripts/drafts/*.recipe.yaml') != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          for recipe in scripts/drafts/*.recipe.yaml; do
+            id=$(basename "$recipe" .recipe.yaml)
+            uv run -q --with pyyaml python scripts/pin-binary.py "$id" --recipe "$recipe" \
+              --catalog "scripts/drafts/$id.json" --latest --check || true
+          done
 
   smoke:
     strategy:
       fail-fast: false
       matrix:
         os: [macos-15, ubuntu-24.04, windows-2025]
-        recipe: [docling]
+        recipe: [docling, llama-cpp]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
@@ -85,6 +103,9 @@ jobs:
           version=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["releases"][-1]["version"])' "registry/${{ matrix.recipe }}.json")
           id=$(flint --json add-release "${{ matrix.recipe }}" "$version" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
           echo "SERVICE_ID=$id" >> "$GITHUB_ENV"
+      - name: Recipe-specific setup
+        if: hashFiles(format('scripts/smoke/{0}.setup.sh', matrix.recipe)) != ''
+        run: bash "scripts/smoke/${{ matrix.recipe }}.setup.sh" "$SERVICE_ID"
       - name: Install
         run: flint install "$SERVICE_ID" --timeout 3600 || { flint logs "$SERVICE_ID" | tail -80; exit 1; }
       - name: Start and pass its health checks

@@ -462,5 +462,49 @@
   "package_macos_too_old": {
     "zh-CN": "需要 macOS {required} 或更新版本，本机为 {found}",
     "en": "Needs macOS {required} or newer; this Mac has {found}"
+  },
+  "binary_missing": {
+    "zh-CN": "运行时中找不到 {name}，请重新部署",
+    "en": "{name} is missing from the runtime; repair the installation"
+  },
+  "stage_download": {
+    "zh-CN": "下载 {name}（{done}/{total} MB）",
+    "en": "Downloading {name} ({done}/{total} MB)"
+  },
+  "stage_unpack": {
+    "zh-CN": "解压 {name}",
+    "en": "Unpacking {name}"
+  },
+  "download_failed": {
+    "zh-CN": "下载 {name} 失败：{error}",
+    "en": "Downloading {name} failed: {error}"
+  },
+  "download_hash_mismatch": {
+    "zh-CN": "{name} 的 SHA-256 与登记值不符，已删除下载文件",
+    "en": "{name} does not match its pinned SHA-256; the download was deleted"
+  },
+  "unpack_failed": {
+    "zh-CN": "解压 {name} 失败：{error}",
+    "en": "Unpacking {name} failed: {error}"
+  },
+  "model_required": {
+    "zh-CN": "需要先选择模型",
+    "en": "Choose a model first"
+  },
+  "model_not_supported": {
+    "zh-CN": "此服务不使用模型设置",
+    "en": "This service does not take a model"
+  },
+  "model_invalid": {
+    "zh-CN": "模型应为 .gguf 文件的绝对路径，或 Hugging Face 仓库 ID（如 owner/name 或 owner/name:Q4_K_M）",
+    "en": "The model must be an absolute path to a file, or a Hugging Face repository id such as owner/name or owner/name:Q4_K_M"
+  },
+  "model_extension": {
+    "zh-CN": "模型文件应为 {extensions} 格式",
+    "en": "The model file must end in {extensions}"
+  },
+  "model_file_missing": {
+    "zh-CN": "找不到模型文件 {path}",
+    "en": "Model file not found: {path}"
   }
 }

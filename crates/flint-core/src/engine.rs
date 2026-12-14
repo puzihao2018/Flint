@@ -103,6 +103,10 @@ pub struct Config {
     /// (see the runtime store). Custom services have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<String>,
+    /// The model a built-in service loads, for recipes that take one: an
+    /// absolute file path or a Hugging Face repository id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     /// Start this service whenever its host (the desktop app or
     /// `flint serve`) starts.
     #[serde(default)]
@@ -425,6 +429,9 @@ sys.exit(p[0].load()())";
                     c.installed = c.install_steps.is_empty();
                 }
                 c.models_ready = old.view.config.models_ready && c.tier == old.view.config.tier;
+                if let Some(recipe) = recipes::find(&c.recipe) {
+                    recipe.refresh(&mut c);
+                }
             }
             c.validate()?;
             let view = self.make_view(c.clone());
@@ -463,8 +470,12 @@ sys.exit(p[0].load()())";
             return Ok(e.view.config.id.clone());
         }
         c.id = format!("{recipe}-{}", version.replace('.', "-"));
-        // Reserve a distinct configured port, also respecting external listeners.
-        c.port = (8000..=65535)
+        // The recipe's default port when it is free, else the next free one
+        // (other Flint services and anything else listening both count), so
+        // a service never fails to start over a port it was given.
+        let default = c.port;
+        c.port = (default..=65535)
+            .chain(1024..default)
             .find(|port| {
                 !inner.values().any(|e| e.view.config.port == *port)
                     && ensure_port_free(*port).is_ok()
@@ -816,6 +827,7 @@ sys.exit(p[0].load()())";
     }
     fn run(&self, c: &Config, cancel: &AtomicBool) -> Result<()> {
         ensure_port_free(c.port)?;
+        let startup_timeout = recipes::find(&c.recipe).map_or(300, |r| r.startup_timeout());
         let mut cmd = if let Some(recipe) = recipes::find(&c.recipe) {
             recipe.before_start(self, c, cancel)?;
             recipe.command(self, c)
@@ -856,7 +868,7 @@ sys.exit(p[0].load()())";
                     c.port, exit, ready, &log_path, log_offset,
                 ));
             }
-            if !ready && beginning.elapsed() > Duration::from_secs(300) {
+            if !ready && beginning.elapsed() > Duration::from_secs(startup_timeout) {
                 child.terminate(GRACE);
                 return Err(msg!("startup_timeout"));
             }

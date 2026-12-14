@@ -77,6 +77,8 @@ type Config = {
   recipe: string;
   /** The runtime this service runs on, "package/version+variant". */
   runtime?: string | null;
+  /** The model a built-in service loads: a file path or a Hugging Face repo id. */
+  model?: string | null;
   port: number;
   command: string;
   cwd: string;
@@ -146,13 +148,20 @@ type Release = {
       models?: Record<string, number>;
       /** Models or other files the install downloads, for packages without tiers. */
       downloads?: number;
+      /** The runtime variant measured, when the package has several. */
+      variant?: string;
     }
   >;
 };
 /** "About 0.6 GB" lines for a release on this platform, measured only. */
-const measuredSizes = (r: Release | undefined, platform: string) => {
+const measuredSizes = (
+  r: Release | undefined,
+  platform: string,
+  variant: string | null,
+) => {
   const s = r?.sizes?.[platform];
-  if (!s) return [];
+  // A measurement of another runtime variant says nothing about this one.
+  if (!s || (s.variant && s.variant !== variant)) return [];
   const tiers = Object.entries(s.models ?? {});
   return tiers.length === 0
     ? [{ tier: null, bytes: s.environment + (s.downloads ?? 0) }]
@@ -176,10 +185,16 @@ type Package = {
   exposes?: string[];
   /** A data:image URI; the first letter is shown when absent. */
   icon?: string;
+  /** The port a new service asks for; Flint takes the next free one if busy. */
+  defaultPort?: number;
+  /** Packages that load a model the user chooses (e.g. llama.cpp). */
+  model?: { required: boolean; huggingface: boolean; extensions: string[] };
   /** Whether it runs on this machine, and with which runtime variant. */
   availability: {
     available: boolean;
     variant: string | null;
+    /** False for a variant nobody has run on real hardware yet. */
+    verified?: boolean;
     reason: EngineMessage | null;
     /** This machine as a platform key, e.g. linux-x64. */
     platform: string;
@@ -691,7 +706,7 @@ function App() {
           s.status === "stopping" ||
           s.status === "interrupted" ||
           (!active(s) && !s.config.installed) ||
-          (!active(s) && s.config.recipe === "mineru" && !s.config.modelsReady)
+          (!active(s) && builtin(s.config) && !s.config.modelsReady)
         }
         role="switch"
         aria-checked={active(s)}
@@ -801,6 +816,7 @@ function App() {
   const sizes = measuredSizes(
     openPackage?.releases.find((r) => r.version === releaseVersion),
     openPackage?.availability.platform ?? "",
+    openPackage?.availability.variant ?? null,
   );
   return (
     <div className="shell">
@@ -985,6 +1001,8 @@ function App() {
                               variant: p.availability.variant ?? "",
                             })
                           : d(p.availability.reason)}
+                        {p.availability.verified === false &&
+                          ` · ${t("尚未在真实硬件上验证")}`}
                       </span>
                       <span className="package-meta">
                         <span className="tag">{protocolLabel(p.protocol)}</span>
@@ -1055,6 +1073,13 @@ function App() {
                           variant: openPackage.availability.variant ?? "",
                         })
                       : d(openPackage.availability.reason)}
+                    {openPackage.availability.verified === false && (
+                      <small className="unverified">
+                        {t(
+                          "此变体尚未在真实硬件上验证；如遇问题，可在设置中查看硬件信息并反馈。",
+                        )}
+                      </small>
+                    )}
                   </dd>
                   {openPackage.exposes && openPackage.exposes.length > 0 && (
                     <>
@@ -1148,10 +1173,21 @@ function App() {
                           "add_release",
                           { recipe: openPackage.id, version: releaseVersion },
                         );
+                        const added = await core<Service>("get", { id });
                         await refresh();
                         setSelected(id);
                         setPage("services");
                         setMarketPackage(null);
+                        if (
+                          openPackage.defaultPort &&
+                          added.config.port !== openPackage.defaultPort
+                        )
+                          setNotice(
+                            t("默认端口 {port} 已被占用，已改用 {actual}", {
+                              port: openPackage.defaultPort,
+                              actual: added.config.port,
+                            }),
+                          );
                       } catch (e) {
                         setError(shown(e));
                       } finally {
@@ -1545,7 +1581,10 @@ function App() {
                         : current.config.recipe === "mineru" &&
                             !current.config.modelsReady
                           ? t("模型待准备")
-                          : t("已准备")}
+                          : builtin(current.config) &&
+                              !current.config.modelsReady
+                            ? t("需要选择模型")
+                            : t("已准备")}
                     </strong>
                     <small>
                       {current.config.recipe === "mineru"
@@ -1594,6 +1633,17 @@ function App() {
                               name: packageName(current.config),
                             })
                           : t("安装项目依赖")}
+                    </button>
+                  ) : !current.config.modelsReady &&
+                    builtin(current.config) &&
+                    !active(current) ? (
+                    <button
+                      className="button primary"
+                      disabled={pending || current.status === "interrupted"}
+                      onClick={() => setModal({ ...current.config })}
+                    >
+                      <Settings2 size={16} />
+                      {t("选择模型")}
                     </button>
                   ) : (
                     control(current)
@@ -1929,10 +1979,60 @@ function App() {
                 </p>
               </>
             ) : builtin(modal) ? (
-              <p className="form-hint">
-                Release {modal.version}{" "}
-                {t("· 在应用市场选择其他版本，已有环境将保留。")}
-              </p>
+              <>
+                <p className="form-hint">
+                  Release {modal.version}{" "}
+                  {t("· 在应用市场选择其他版本，已有环境将保留。")}
+                </p>
+                {packageOf(modal)?.model && (
+                  <label>
+                    {t("模型")}
+                    <div className="input-with-button">
+                      <input
+                        required={packageOf(modal)?.model?.required}
+                        value={modal.model ?? ""}
+                        onChange={(e) =>
+                          setModal({
+                            ...modal,
+                            model: e.target.value.trim() || null,
+                          })
+                        }
+                        placeholder={
+                          packageOf(modal)?.model?.huggingface
+                            ? "ggml-org/gemma-3-1b-it-GGUF"
+                            : "/path/to/model.gguf"
+                        }
+                      />
+                      <button
+                        type="button"
+                        title={t("选择模型文件")}
+                        onClick={async () => {
+                          const extensions = (
+                            packageOf(modal)?.model?.extensions ?? []
+                          ).map((e) => e.replace(/^\./, ""));
+                          const file = await open({
+                            multiple: false,
+                            filters: extensions.length
+                              ? [{ name: t("模型"), extensions }]
+                              : [],
+                          });
+                          if (typeof file === "string")
+                            setModal({ ...modal, model: file });
+                        }}
+                      >
+                        <FolderOpen size={15} />
+                      </button>
+                    </div>
+                    <small className="form-hint">
+                      {packageOf(modal)?.model?.huggingface
+                        ? t(
+                            "本地模型文件的完整路径，或 Hugging Face 仓库 ID（首次启动时下载）。",
+                          )
+                        : t("本地模型文件的完整路径。")}
+                    </small>
+                  </label>
+                )}
+              </>
             ) : (
               <>
                 <label>

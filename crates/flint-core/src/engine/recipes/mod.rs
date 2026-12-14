@@ -29,6 +29,9 @@ pub(crate) trait Recipe: Sync {
     fn validate(&self, c: &Config) -> Result<()>;
     /// Upgrades configurations saved by an older Flint.
     fn migrate(&self, _c: &mut Config) {}
+    /// Recomputes derived fields after the user edits the configuration,
+    /// e.g. whether a required model is set.
+    fn refresh(&self, _c: &mut Config) {}
     /// Shown in the UI as the command that will run.
     fn command_preview(&self, c: &Config) -> String;
     /// Environment variables for every process of this recipe.
@@ -39,6 +42,11 @@ pub(crate) trait Recipe: Sync {
     fn ready_to_start(&self, c: &Config) -> Result<()>;
     /// Runs right before the service starts, e.g. a model integrity check.
     fn before_start(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()>;
+    /// Seconds the service may take to pass its first health check, e.g.
+    /// longer when it downloads a model on first start.
+    fn startup_timeout(&self) -> u64 {
+        300
+    }
     /// The long-running service command.
     fn command(&self, engine: &Engine, c: &Config) -> Command;
     /// Extra checks after the generic HTTP health check passed, e.g. that the
@@ -127,10 +135,19 @@ pub(crate) fn availability(
             _ => None,
         }
     };
+    let variant = if reason.is_none() { variant } else { None };
+    // A variant nobody has run on real hardware yet (e.g. a GPU build CI
+    // cannot test) is offered but labelled.
+    let verified = variant.is_some_and(|v| {
+        !package["unverifiedVariants"]
+            .as_array()
+            .is_some_and(|u| u.iter().any(|x| x == v))
+    });
     serde_json::json!({
         "platform": platform,
         "available": reason.is_none(),
-        "variant": if reason.is_none() { variant } else { None },
+        "variant": variant,
+        "verified": verified,
         "reason": reason,
     })
 }
@@ -267,6 +284,16 @@ mod tests {
         assert_eq!(
             availability(&p, None, &mac("15.1"))["reason"]["code"],
             "package_no_variant"
+        );
+        let p = serde_json::json!({"support": {"macos-arm64": "ok"},
+            "unverifiedVariants": ["metal"]});
+        assert_eq!(
+            availability(&p, Some("metal"), &mac("15.1"))["verified"],
+            false
+        );
+        assert_eq!(
+            availability(&p, Some("cpu"), &mac("15.1"))["verified"],
+            true
         );
     }
 

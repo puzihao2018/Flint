@@ -31,6 +31,7 @@ The app ships `flint` next to itself:
 | `flint add-release <package> <version>` | Register a built-in release, e.g. `flint add-release mineru 4.1.2` |
 | `flint remove <id>` | Unregister it, stopping it first. Add `--delete-data`, `--delete-environment` or `--delete-models` to delete files too. |
 | `flint acknowledge <id>` | Clear the record left when Flint quit while it ran |
+| `flint model <id> <path-or-repo>` | Choose the model a built-in service loads (llama.cpp): an absolute path to a `.gguf` file or a Hugging Face repository id; `--clear` removes it |
 | `flint auto-start <id> on\|off` | Start it whenever Flint (the app or `flint serve`) starts, or stop doing so |
 | `flint events` | Print every change as it happens |
 | `flint call <method> [json]` | Send a raw request (see below) |

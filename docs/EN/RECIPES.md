@@ -2,7 +2,7 @@
 
 [简体中文](../CN/RECIPES.md)
 
-A built-in app that installs into a Python environment Flint manages needs no Rust. It is three kinds of files in `registry/`, picked up when Flint is built:
+A built-in app that installs into a Python environment Flint manages, or that ships prebuilt binaries, needs no Rust. It is three kinds of files in `registry/`, picked up when Flint is built:
 
 | File | What it holds |
 |---|---|
@@ -75,6 +75,42 @@ Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `
 4. Starts `service.run`, waits for `healthPath` to answer with a 2xx status (MCP servers must complete an initialize handshake), and then applies every `check`.
 
 Every process gets `HF_HOME` in Flint's shared cache, so Hugging Face downloads are reused across apps.
+
+## Binary apps (kind: binary)
+
+An app that ships prebuilt executables, such as llama.cpp, uses `kind: binary`. Flint downloads the release archives for this platform and variant, refuses any whose SHA-256 differs from the pin, and unpacks them into `runtimes/<id>/<version>+<variant>/files/`.
+
+```yaml
+environment:
+  mode: managed
+  kind: binary
+  github: ggml-org/llama.cpp       # whose GitHub releases carry the archives
+  tag: "v${version}"               # the release tag of a version
+  assetsTagFile: nightly-tag.txt   # optional: names the release with the archives
+  assets:                          # asset name patterns per platform and variant
+    linux-x64:
+      cpu: ["llama-${tag}-bin-ubuntu-x64.tar.gz"]
+      vulkan: ["llama-${tag}-bin-ubuntu-vulkan-x64.tar.gz"]
+    windows-x64:
+      cuda12: ["llama-${tag}-bin-win-cuda-12*-x64.zip", "cudart-llama-bin-win-cuda-12*-x64.zip"]
+parameters:
+  port: {default: 8080}
+  model:                           # optional: a model the user chooses
+    required: true                 # "needs a model" until one is set
+    pathFlag: "-m"                 # used for a local file
+    huggingfaceFlag: "-hf"         # used for a Hugging Face repository id
+    extensions: [".gguf"]
+service:
+  run:
+    binary: llama-server           # an executable from the archives
+    args: [--host, "${host}", --port, "${port}", "${model}"]
+  startupTimeout: 3600             # seconds; default 300
+```
+
+- `binary` names an executable inside the unpacked archives (`.exe` is added on Windows); Flint finds it however deep the archive nests it. `script` and `module` are for `python-uv` only.
+- `${model}` must be a whole argument. It becomes the matching flag and the model, or nothing when no model is set. Users set the model on the service's settings or with `flint model <id> <path-or-repo>`.
+- `scripts/pin-binary.py <id> --write` resolves the patterns against each release in the catalog and records `artifacts` (name, https URL, size, SHA-256) under it; `--latest` adds the newest upstream release; `--check` verifies the pins (CI runs it).
+- List variants nobody has run on real hardware under `unverifiedVariants` in the catalog. The package page and `flint catalog --json` (`availability.verified`) label them.
 
 ## Checklist
 

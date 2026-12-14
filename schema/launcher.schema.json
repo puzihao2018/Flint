@@ -286,7 +286,7 @@
     "recipeStep": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Exactly one of script (console-script entry point of the managed environment), module (python -m) or program.",
+      "description": "Exactly one of script (console-script entry point of the managed environment), module (python -m), binary (an executable from a binary recipe's archives) or program.",
       "properties": {
         "script": {
           "type": "string",
@@ -304,8 +304,16 @@
         "args": {
           "type": "array",
           "items": {
-            "type": "string",
-            "pattern": "^(?:[^$\\u0000]|\\$(?!\\{)|\\$\\{(?:port|host|dataDir|cacheDir)\\})*$"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?:[^$\\u0000]|\\$(?!\\{)|\\$\\{(?:port|host|dataDir|cacheDir)\\})*$"
+              },
+              {
+                "const": "${model}",
+                "description": "The chosen model's flag and value (parameters.model)."
+              }
+            ]
           }
         },
         "env": {
@@ -321,6 +329,10 @@
         "label": {
           "type": "string",
           "maxLength": 120
+        },
+        "binary": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+$"
         }
       },
       "oneOf": [
@@ -332,6 +344,11 @@
         {
           "required": [
             "module"
+          ]
+        },
+        {
+          "required": [
+            "binary"
           ]
         },
         {
@@ -361,7 +378,10 @@
               "const": "managed"
             },
             "kind": {
-              "const": "python-uv"
+              "enum": [
+                "python-uv",
+                "binary"
+              ]
             },
             "python": {
               "type": "string",
@@ -393,14 +413,78 @@
                   "pattern": "^https://"
                 }
               }
+            },
+            "github": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+              "description": "binary: the GitHub repository whose releases carry the archives."
+            },
+            "tag": {
+              "type": "string",
+              "minLength": 1,
+              "description": "binary: release tag of a version, e.g. b${version}."
+            },
+            "assets": {
+              "type": "object",
+              "description": "binary: asset name patterns (fnmatch; ${tag}, ${version}) per platform and variant, pinned by scripts/pin-binary.py.",
+              "propertyNames": {
+                "pattern": "^(macos|linux|windows)-(arm64|x64)$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "assetsTagFile": {
+              "type": "string",
+              "minLength": 1,
+              "description": "binary: an asset of the tagged release whose text names the release that carries the archives (e.g. llama.cpp's nightly-tag.txt)."
             }
           },
           "required": [
             "mode",
-            "kind",
-            "python",
-            "packages",
-            "lockedAt"
+            "kind"
+          ],
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "python-uv"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "python",
+                  "packages",
+                  "lockedAt"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "binary"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "github",
+                  "tag",
+                  "assets"
+                ]
+              }
+            }
           ]
         },
         "variants": {
@@ -420,7 +504,44 @@
           "description": "In order of preference; Flint installs the first one this machine supports."
         },
         "parameters": {
-          "$ref": "#/$defs/v2/properties/parameters"
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "port": {
+              "$ref": "#/$defs/v2/properties/parameters/properties/port"
+            },
+            "model": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "A model the user chooses; ${model} as a whole run argument expands to the flag and the model.",
+              "properties": {
+                "required": {
+                  "type": "boolean"
+                },
+                "pathFlag": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "huggingfaceFlag": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "extensions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^\\.[A-Za-z0-9]+$"
+                  }
+                }
+              },
+              "required": [
+                "pathFlag"
+              ]
+            }
+          },
+          "required": [
+            "port"
+          ]
         },
         "env": {
           "$ref": "#/$defs/recipeStep/properties/env"
@@ -480,6 +601,12 @@
                   }
                 ]
               }
+            },
+            "startupTimeout": {
+              "type": "integer",
+              "minimum": 10,
+              "maximum": 7200,
+              "description": "Seconds to wait for the first healthy answer (default 300)."
             }
           },
           "required": [

@@ -1191,3 +1191,8 @@ html[lang="en"] .sidebar {
   margin: 0;
   color: #405437;
 }
+.package-facts dd .unverified {
+  display: block;
+  margin-top: 2px;
+  color: #a0613a;
+}
