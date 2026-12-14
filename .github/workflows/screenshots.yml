@@ -1,0 +1,56 @@
+name: Screenshots
+# Regenerates the README and website screenshots and the hero GIF from a real
+# build on a clean data folder: the app installs and starts Docling Serve,
+# Playwright MCP and two MinerU versions for real. Run it before each release
+# (Actions -> Screenshots -> Run workflow) and commit the `screenshots`
+# artifact into docs/images/.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/screenshots/**"
+      - ".github/workflows/screenshots.yml"
+permissions:
+  contents: read
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install webview, WebDriver, fonts and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev webkit2gtk-driver xvfb ffmpeg fonts-noto-cjk fonts-inter
+      - name: Set up pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the app, the flint command and tauri-driver
+        run: |
+          npm ci
+          npx tauri build --no-bundle
+          cargo build --release --locked -p flint-cli
+          cargo install tauri-driver --locked
+      - name: Capture
+        env:
+          GDK_SCALE: "2"
+        run: |
+          xvfb-run -a -s "-screen 0 2800x1900x24" \
+            python3 scripts/screenshots/capture.py \
+            --app target/release/service-launcher --flint target/release/flint --out shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots/
