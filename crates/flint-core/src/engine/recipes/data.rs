@@ -13,7 +13,7 @@ use super::{platform_key, Recipe};
 use crate::engine::{err, runtimes, Config, Engine, Result, VARIANTS};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, fs, path::PathBuf, process::Command, sync::atomic::AtomicBool};
+use std::{collections::BTreeMap, fs, path::{Path, PathBuf}, process::Command, sync::atomic::AtomicBool};
 
 include!(concat!(env!("OUT_DIR"), "/data_recipes.rs"));
 
@@ -145,6 +145,10 @@ struct Service {
     /// Checks on the JSON body of the health response, all of which must hold.
     #[serde(default)]
     check: Vec<Check>,
+    /// Folders the app expects in its working folder (the instance folder),
+    /// created empty before each start when missing.
+    #[serde(default)]
+    folders: Vec<String>,
 }
 /// `path` is dotted (`a.b.0.c`); `equals` may use `${version}`.
 #[derive(Debug, Deserialize)]
@@ -405,6 +409,18 @@ impl DataRecipe {
                 return Err(invalid(
                     id,
                     "each check needs a path and one of equals, exists",
+                ));
+            }
+        }
+        for f in &file.service.folders {
+            let p = Path::new(f);
+            if f.is_empty()
+                || !p.is_relative()
+                || p.components().any(|c| !matches!(c, std::path::Component::Normal(_)))
+            {
+                return Err(invalid(
+                    id,
+                    "folders must be relative paths inside the working folder",
                 ));
             }
         }
@@ -960,7 +976,12 @@ impl Recipe for DataRecipe {
     }
     fn before_start(&self, engine: &Engine, c: &Config, _: &AtomicBool) -> Result<()> {
         // Catches a runtime whose files were deleted, with a clear message.
-        self.command(engine, c, &self.file.service.run).map(|_| ())
+        self.command(engine, c, &self.file.service.run)?;
+        let dir = engine.instance_dir(&c.id);
+        for f in &self.file.service.folders {
+            fs::create_dir_all(dir.join(f)).map_err(err)?;
+        }
+        Ok(())
     }
     fn startup_timeout(&self) -> u64 {
         self.file.service.startup_timeout.unwrap_or(300)

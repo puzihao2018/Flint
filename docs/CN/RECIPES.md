@@ -52,6 +52,8 @@ service:
       equals: "${version}"
     - path: models.0.id
       exists: true
+  # 可选：应用要求在工作目录中存在的空文件夹。
+  folders: [static/dist]
 ```
 
 每条命令（`run` 或安装步骤）必须且只能指定以下之一：
@@ -61,6 +63,8 @@ service:
 - `program`：其他程序，查找方式与终端相同。
 
 参数是数据，不会作为 shell 代码执行。可用占位符：`${port}`、`${host}`、`${dataDir}`（实例数据目录）、`${cacheDir}`（实例缓存目录）。`check` 中的 `equals` 还可使用 `${version}`，即正在运行的版本。
+
+服务在其实例目录中运行。`folders` 列出的相对路径会在每次启动前于该目录中创建为空文件夹，用于那些缺少源码树中某个文件夹就拒绝启动的应用。
 
 ## 锁文件
 

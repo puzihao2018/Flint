@@ -53,6 +53,8 @@ service:
       equals: "${version}"
     - path: models.0.id
       exists: true
+  # Optional: empty folders the app expects in its working folder.
+  folders: [static/dist]
 ```
 
 A command (`run` or an install step) names exactly one of:
@@ -62,6 +64,8 @@ A command (`run` or an install step) names exactly one of:
 - `program`: another program, found like your terminal finds it.
 
 Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `${dataDir}` (the instance's data folder), `${cacheDir}` (its cache folder). In `check`, `equals` may use `${version}`, the release being run.
+
+The service runs in its instance folder. `folders` lists relative paths created there, empty, before each start, for apps that refuse to start without a folder they would normally find in their source tree.
 
 ## Locks
 
