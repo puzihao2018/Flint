@@ -48,7 +48,7 @@ You can also add any web app, HTTP API or MCP server of your own: point Flint at
 The catalog shows what runs on your machine, how much disk it takes and under which license. Flint builds an isolated environment from pinned, reproducible locks, downloads the models, and checks the API answers before it calls the service ready.
 
 </td>
-<td width="50%"><img src="docs/images/catalog.png" alt="Flint's app catalog with MinerU, Docling Serve, llama.cpp server and Playwright MCP." /></td>
+<td width="50%"><img src="docs/images/package-detail.png" alt="Docling Serve in Flint's catalog: whether it runs here, disk use and license." /></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/images/version-switch.png" alt="A MinerU service switched from 4.1.2 to 4.0.12, with its check passed and a button to switch back." /></td>
@@ -80,8 +80,26 @@ Everything in the app is also a command. `flint` talks to the running app (or to
 ```console
 $ flint add-release playwright-mcp 0.0.87
 $ flint start playwright-mcp-0-0-87          # waits until the MCP handshake passes
+Playwright MCP 0.0.87 (playwright-mcp-0-0-87)
+  status:   running
+  version:  0.0.87+cpu
+  endpoint: http://127.0.0.1:8931/mcp
+
 $ flint status
+ID                     NAME                   STATUS   PORT  ENDPOINT
+docling-1-42-0         Docling Serve 1.42.0   running  5001  http://127.0.0.1:5001
+mineru                 MinerU 4.1.2           stopped  8000
+playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:8931/mcp
+
 $ flint mcp-config playwright-mcp-0-0-87     # paste into Claude Code, Cursor, Codex…
+{
+  "mcpServers": {
+    "playwright-mcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:8931/mcp"
+    }
+  }
+}
 ```
 <!-- agent-session:end -->
 

@@ -54,8 +54,26 @@ MinerU、Docling、llama.cpp 这类优秀的本地 AI 工具，往往只提供�
 ```console
 $ flint add-release playwright-mcp 0.0.87
 $ flint start playwright-mcp-0-0-87          # 等待 MCP 握手通过
+Playwright MCP 0.0.87 (playwright-mcp-0-0-87)
+  status:   running
+  version:  0.0.87+cpu
+  endpoint: http://127.0.0.1:8931/mcp
+
 $ flint status
+ID                     NAME                   STATUS   PORT  ENDPOINT
+docling-1-42-0         Docling Serve 1.42.0   running  5001  http://127.0.0.1:5001
+mineru                 MinerU 4.1.2           stopped  8000
+playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:8931/mcp
+
 $ flint mcp-config playwright-mcp-0-0-87     # 粘贴到 Claude Code、Cursor、Codex 等客户端
+{
+  "mcpServers": {
+    "playwright-mcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:8931/mcp"
+    }
+  }
+}
 ```
 
 MCP 服务通过 Streamable HTTP 提供，任何 MCP 客户端都能按 URL 连接。退出码和错误码的说明见[命令行指南](CLI.md)和[给编程 AI 的指南](AI-INTEGRATION.md)。

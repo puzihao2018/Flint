@@ -233,6 +233,10 @@ class Capture:
         self.flint("install", "mineru", record=False)
         self.flint("switch", "mineru", "4.0.12", timeout=5400)
         self.flint("versions", "mineru")
+        # The switch stops the service it started for the check; wait for that.
+        end = time.time() + 300
+        while self.status_of("mineru") not in ("stopped", "running") and time.time() < end:
+            time.sleep(2)
         self.service("MinerU")
         self.d.wait("return document.querySelector('.switch-note.done')", 60)
         self.shot("version-switch")

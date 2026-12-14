@@ -211,9 +211,24 @@
           </div>
           <div class="terminal" aria-label="Example flint session">
             <div class="code-header"><span>Terminal</span></div>
-<pre><code id="agent-session"><span class="prompt">$</span> flint add-release playwright-mcp 0.0.87
-<span class="prompt">$</span> flint start playwright-mcp-0-0-87
-<span class="prompt">$</span> flint mcp-config playwright-mcp-0-0-87</code></pre>
+<pre><code id="agent-session"><span class="prompt">$</span> flint start playwright-mcp-0-0-87
+Playwright MCP 0.0.87 (playwright-mcp-0-0-87)
+  status:   running
+  version:  0.0.87+cpu
+  endpoint: http://127.0.0.1:8931/mcp
+
+<span class="prompt">$</span> flint status
+ID                     NAME                   STATUS   PORT  ENDPOINT
+docling-1-42-0         Docling Serve 1.42.0   running  5001  http://127.0.0.1:5001
+mineru                 MinerU 4.1.2           stopped  8000
+playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:8931/mcp
+
+<span class="prompt">$</span> flint mcp-config playwright-mcp-0-0-87
+{
+  "mcpServers": {
+    "playwright-mcp": { "type": "http", "url": "http://127.0.0.1:8931/mcp" }
+  }
+}</code></pre>
           </div>
         </div>
       </section>
