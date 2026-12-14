@@ -46,7 +46,10 @@ The app ships `flint` next to itself:
 | `flint auto-start <id> on\|off` | Start it whenever Flint (the app or `flint serve`) starts, or stop doing so |
 | `flint events` | Print every change as it happens |
 | `flint call <method> [json]` | Send a raw request (see below) |
-| `flint serve` | Manage services without the app, until Ctrl-C or SIGTERM. Starts the services marked with `auto-start` (skip with `--no-auto-start`) and stops its services on exit. |
+| `flint serve` | Manage services without the app, until Ctrl-C or SIGTERM. Starts the services marked with `auto-start` (skip with `--no-auto-start`) and stops its services on exit. `--recipe-dir <folder or .recipe.yaml>` also offers local data recipes (`source: local`) and turns off online catalog checks. |
+| `flint recipe init <id> --version <v> [--kind python-uv\|node\|binary] [--github owner/repo] [--mcp] [--port N]` | Write a new data recipe to start from in `registry/` (see [contributing](CONTRIBUTING.md)) |
+| `flint recipe lock <id> [--check]` | Write (or check) a recipe's locks or archive pins for every release and platform, with the scripts of a Flint checkout |
+| `flint recipe test <id\|folder\|file.recipe.yaml> [--version V] [--keep]` | What CI runs for each recipe: host a throwaway Flint with the recipe, register the release, run `scripts/smoke/<id>.setup.sh`, install, start until the health and API checks pass, run `scripts/smoke/<id>.py` for one real request, print `MEASURED` disk use, stop and remove. On failure it prints the service log and keeps the data folder. |
 
 `start`, `stop`, `install` and `switch` wait by default. Pass `--no-wait` to return as soon as the request is accepted, or `--timeout <seconds>` to give up waiting.
 

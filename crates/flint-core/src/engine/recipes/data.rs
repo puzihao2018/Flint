@@ -512,7 +512,7 @@ impl DataRecipe {
         for release in catalog["releases"].as_array().into_iter().flatten() {
             let version = release["version"].as_str().unwrap_or("?");
             let Some(platforms) = release["artifacts"].as_object() else {
-                return Err(invalid(id, format!("release {version} has no artifacts")));
+                return Err(invalid(id, format!("release {version} has no artifacts; pin them with `flint recipe lock {id}`")));
             };
             for (platform, variants) in platforms {
                 for (variant, files) in variants.as_object().into_iter().flatten() {
@@ -577,6 +577,11 @@ impl DataRecipe {
         std::iter::once(&self.file.service.run)
             .chain(&self.file.install)
             .any(|s| s.program.is_some())
+    }
+
+    /// Marks the catalog entry as loaded from a local folder.
+    pub(crate) fn set_local(&mut self) {
+        self.catalog["source"] = json!("local");
     }
 
     /// Marks the catalog entry as coming from online index `serial`.

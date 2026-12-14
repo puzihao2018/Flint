@@ -348,6 +348,93 @@ fn refresh_from(root: &Path, url: &str, public_key: &str) -> Result<bool> {
     result
 }
 
+/// The files of data recipe `id` in `dir`, chosen as Flint's build and
+/// the index builder choose them: (recipe.yaml, catalog JSON, locks).
+pub(crate) fn recipe_files(
+    dir: &Path,
+    id: &str,
+) -> Result<(String, String, BTreeMap<String, String>)> {
+    let read = |name: &str| {
+        fs::read_to_string(dir.join(name))
+            .map_err(|e| msg!("recipe_file_missing", file = name, error = e.to_string()))
+    };
+    let recipe = read(&format!("{id}.recipe.yaml"))?;
+    let catalog = read(&format!("{id}.json"))?;
+    let mut locks = BTreeMap::new();
+    for entry in fs::read_dir(dir).map_err(err)?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_lock = name.ends_with(".lock")
+            && name
+                .strip_prefix(&format!("{id}-"))
+                .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+        if is_lock {
+            locks.insert(name.clone(), read(&name)?);
+        }
+    }
+    Ok((recipe, catalog, locks))
+}
+
+/// Loads data recipes from a folder (every `<id>.recipe.yaml` in it, with
+/// its catalog entry and locks) or one `<id>.recipe.yaml`, on top of the
+/// catalog in use, for `flint recipe test`. Returns their IDs. They are
+/// listed with `source: "local"`.
+pub fn use_local_recipes(path: &Path) -> Result<Vec<String>> {
+    let missing = |e: std::io::Error| {
+        msg!(
+            "recipe_file_missing",
+            file = path.display().to_string(),
+            error = e.to_string()
+        )
+    };
+    let one = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| n.strip_suffix(".recipe.yaml"))
+        .map(str::to_owned);
+    let (dir, ids) = match one {
+        Some(id) => (path.parent().unwrap_or(Path::new(".")), vec![id]),
+        None => {
+            let mut ids: Vec<String> = fs::read_dir(path)
+                .map_err(missing)?
+                .flatten()
+                .filter_map(|e| {
+                    e.file_name()
+                        .to_string_lossy()
+                        .strip_suffix(".recipe.yaml")
+                        .map(str::to_owned)
+                })
+                .collect();
+            ids.sort();
+            (path, ids)
+        }
+    };
+    if ids.is_empty() {
+        return Err(msg!("recipe_none_found", dir = path.display().to_string()));
+    }
+    let mut loaded = Vec::new();
+    for id in &ids {
+        let (recipe, catalog, locks) = recipe_files(dir, id)?;
+        let locks: Vec<(&str, &'static str)> = locks
+            .into_iter()
+            .map(|(n, t)| -> (&str, &'static str) {
+                (Box::leak(n.into_boxed_str()), Box::leak(t.into_boxed_str()))
+            })
+            .collect();
+        let mut r = DataRecipe::parse(&recipe, &catalog, &locks)
+            .map_err(|e| msg!("recipe_invalid", error = e))?;
+        if r.id() != id {
+            return Err(msg!(
+                "recipe_invalid",
+                error = format!("{id}.recipe.yaml has id {}", r.id())
+            ));
+        }
+        r.set_local();
+        loaded.push(r);
+    }
+    recipes::add_local(loaded);
+    Ok(ids)
+}
+
 /// Checks for a newer index now (`flint catalog --refresh` without a
 /// running Flint). See [`Engine::refresh_catalog`].
 pub fn refresh_catalog(root: &Path) -> Result<CatalogStatus> {

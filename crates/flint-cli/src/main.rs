@@ -9,6 +9,8 @@ use flint_core::{
     engine::Engine,
     host::{self, Client, RemoteError},
 };
+mod recipe;
+
 use serde_json::{json, Value};
 use std::{
     io::{self, BufRead, Read, Seek, SeekFrom, Write},
@@ -187,6 +189,16 @@ enum Command {
         /// Do not start the services marked to start automatically.
         #[arg(long)]
         no_auto_start: bool,
+        /// Also offer the data recipes in this folder, or this one
+        /// `<id>.recipe.yaml` (for testing them; see `flint recipe test`).
+        /// Turns off online catalog checks.
+        #[arg(long, value_name = "PATH")]
+        recipe_dir: Option<PathBuf>,
+    },
+    /// Write, lock and test data recipes for the catalog (contributors).
+    Recipe {
+        #[command(subcommand)]
+        command: recipe::RecipeCommand,
     },
 }
 
@@ -252,6 +264,7 @@ type Outcome = Result<Value, Failure>;
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
+    let data_dir = cli.data_dir.clone();
     let Some(root) = cli.data_dir.or_else(flint_platform::dirs::data_dir) else {
         return report(
             json,
@@ -263,6 +276,7 @@ fn main() -> ExitCode {
     let printer: Option<fn(&Value)> = match &command {
         Command::Status => Some(print_status),
         Command::Catalog { .. } => Some(print_catalog),
+        Command::Recipe { .. } => Some(print_recipe),
         Command::CatalogOnline { .. } => Some(print_catalog_status),
         Command::Doctor => Some(print_doctor),
         Command::Runtime { .. } => Some(print_runtimes),
@@ -276,7 +290,11 @@ fn main() -> ExitCode {
         _ => None,
     };
     let result = match command {
-        Command::Serve { no_auto_start } => serve(root, json, !no_auto_start),
+        Command::Serve {
+            no_auto_start,
+            recipe_dir,
+        } => serve(root, json, !no_auto_start, recipe_dir),
+        Command::Recipe { command } => recipe::run(command, data_dir, json),
         Command::Catalog { refresh } => catalog(&root, refresh),
         Command::CatalogOnline { state } => catalog_online(&root, state),
         Command::Doctor => Ok(flint_core::engine::doctor()),
@@ -569,6 +587,7 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             call(&mut client, &method, params)
         }
         Command::Serve { .. }
+        | Command::Recipe { .. }
         | Command::Catalog { .. }
         | Command::CatalogOnline { .. }
         | Command::Doctor => unreachable!(),
@@ -814,9 +833,13 @@ fn follow(path: PathBuf) -> Outcome {
     }
 }
 
-fn serve(root: PathBuf, json: bool, auto_start: bool) -> Outcome {
+fn serve(root: PathBuf, json: bool, auto_start: bool, recipe_dir: Option<PathBuf>) -> Outcome {
     let fail = |e: flint_core::message::Message| Failure::Other(e.render("en"));
     let lock = host::lock(&root).map_err(fail)?;
+    if let Some(dir) = &recipe_dir {
+        let ids = flint_core::engine::use_local_recipes(dir).map_err(fail)?;
+        eprintln!("Offering local recipes: {}", ids.join(", "));
+    }
     let engine = Engine::new(root.clone(), uv()).map_err(fail)?;
     host::serve(engine.clone(), &root, &lock, "serve").map_err(fail)?;
     let (tx, rx) = mpsc::channel();
@@ -836,7 +859,9 @@ fn serve(root: PathBuf, json: bool, auto_start: bool) -> Outcome {
         );
     }
     io::stdout().flush()?;
-    engine.start_catalog_updates();
+    if recipe_dir.is_none() {
+        engine.start_catalog_updates();
+    }
     for (id, result) in engine.apply_auto_updates() {
         match result {
             Ok(v) if !json => eprintln!("Updated {id} to {} automatically.", v.config.version),
@@ -928,6 +953,24 @@ fn print_status(snapshot: &Value) {
         println!("{}", line.join("  ").trim_end());
     }
 }
+fn print_recipe(r: &Value) {
+    for f in r["files"].as_array().into_iter().flatten() {
+        println!("Wrote {}", text(f));
+    }
+    let next: Vec<String> = r["next"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(text)
+        .collect();
+    if !next.is_empty() {
+        println!("Next:");
+        for (i, step) in next.iter().enumerate() {
+            println!("  {}. {step}", i + 1);
+        }
+    }
+}
+
 fn print_catalog_status(s: &Value) {
     let source = match s["serial"].as_u64() {
         Some(serial) => format!(

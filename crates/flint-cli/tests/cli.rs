@@ -48,6 +48,9 @@ fn agents_can_add_start_inspect_stop_and_remove_a_service() {
         .iter()
         .any(|p| p["id"] == "mineru" && p["releases"].as_array().unwrap().len() >= 2));
 
+    // Tests stay offline: no online catalog checks.
+    let out = flint(&data, &["catalog-online", "off"]);
+    assert_eq!(json(&out)["online"], false);
     let mut child = Command::new(env!("CARGO_BIN_EXE_flint"))
         .args(["--json", "--data-dir"])
         .arg(&data)
@@ -147,6 +150,8 @@ fn agents_can_add_start_inspect_stop_and_remove_a_service() {
 }
 
 fn serve(data: &Path, extra: &[&str]) -> Server {
+    // Tests stay offline: no online catalog checks.
+    assert!(flint(data, &["catalog-online", "off"]).status.success());
     let mut child = Command::new(env!("CARGO_BIN_EXE_flint"))
         .args(["--json", "--data-dir"])
         .arg(data)

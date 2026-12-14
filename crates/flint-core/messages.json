@@ -610,5 +610,17 @@
   "catalog_older": {
     "zh-CN": "下载的在线目录（{serial}）比正在使用的（{current}）旧，已忽略",
     "en": "The downloaded online catalog ({serial}) is older than the one in use ({current}), so it was ignored"
+  },
+  "recipe_file_missing": {
+    "zh-CN": "无法读取配方文件 {file}：{error}",
+    "en": "Could not read recipe file {file}: {error}"
+  },
+  "recipe_none_found": {
+    "zh-CN": "{dir} 中没有 *.recipe.yaml",
+    "en": "There is no *.recipe.yaml in {dir}"
+  },
+  "recipe_invalid": {
+    "zh-CN": "配方无效：{error}",
+    "en": "The recipe is not valid: {error}"
   }
 }
