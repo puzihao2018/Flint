@@ -3,9 +3,13 @@
   "id": "playwright-mcp",
   "name": "Playwright MCP",
   "category": "service",
-  "categories": ["browser"],
+  "categories": [
+    "browser"
+  ],
   "protocol": "mcp-http",
-  "exposes": ["mcp"],
+  "exposes": [
+    "mcp"
+  ],
   "upstream": "https://github.com/microsoft/playwright-mcp",
   "license": "Apache-2.0",
   "licenseUrl": "https://github.com/microsoft/playwright-mcp/blob/main/LICENSE",
@@ -26,7 +30,21 @@
       "label": "0.0.87",
       "api": "MCP Streamable HTTP at /mcp",
       "releaseUrl": "https://github.com/microsoft/playwright-mcp/releases",
-      "notes": "Browser tools over MCP with Playwright's bundled Chromium; the browser profile is kept between sessions."
+      "notes": "Browser tools over MCP with Playwright's bundled Chromium; the browser profile is kept between sessions.",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 19365930,
+          "downloads": 877169545
+        },
+        "linux-x64": {
+          "environment": 19365930,
+          "downloads": 751369203
+        },
+        "windows-x64": {
+          "environment": 19370550,
+          "downloads": 1024729715
+        }
+      }
     }
   ]
 }
