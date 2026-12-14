@@ -72,7 +72,8 @@ for(const p of packages) {
     assert.ok(!/\p{Script=Han}/u.test(value), `Catalog text must be English: ${value}`);
   }
   for(const value of [p.description,...p.releases.map(r=>r.notes)]) {
-    assert.ok(Object.hasOwn(zh,value), `Untranslated catalog: ${value}`);
+    // Built-in translations, or the package's own (`translations`).
+    assert.ok(Object.hasOwn(zh,value) || Object.hasOwn(p.translations?.['zh-CN'] ?? {},value), `Untranslated catalog: ${value}`);
   }
   for(const c of p.categories) assert.ok(Object.hasOwn(zh,`category.${c}`), `Unlabelled category: ${c}`);
 }

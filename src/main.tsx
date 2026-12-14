@@ -1,4 +1,5 @@
 import {
+  addCatalogTranslations,
   describe,
   type EngineMessage,
   resolveLocale,
@@ -239,6 +240,8 @@ type Package = {
   releases: Release[];
   /** verified: tested on every platform it lists; community: not. */
   tier: "verified" | "community";
+  /** Its own translations of its description and notes, by locale. */
+  translations?: Partial<Record<"zh-CN" | "en", Record<string, string>>>;
   /** bundled: built into this Flint; online: from the signed online catalog. */
   source: "bundled" | "online";
   indexSerial?: number;
@@ -568,7 +571,9 @@ function App() {
 
   const refresh = async () => {
     try {
-      setData(await core<Snapshot>("snapshot"));
+      const snapshot = await core<Snapshot>("snapshot");
+      addCatalogTranslations(snapshot.catalog);
+      setData(snapshot);
     } catch (e) {
       setError(shown(e));
     }

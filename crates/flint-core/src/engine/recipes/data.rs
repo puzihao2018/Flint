@@ -492,6 +492,22 @@ impl DataRecipe {
             }
             Some(_) => return Err(invalid(id, "tier must be verified or community")),
         }
+        // Its own translations: {"zh-CN": {"<English text>": "<text>"}}.
+        if let Some(t) = catalog.get("translations") {
+            let ok = t.as_object().is_some_and(|locales| {
+                locales.values().all(|entries| {
+                    entries
+                        .as_object()
+                        .is_some_and(|e| e.values().all(Value::is_string))
+                })
+            });
+            if !ok {
+                return Err(invalid(
+                    id,
+                    "translations must map a locale to {English text: translation}",
+                ));
+            }
+        }
         catalog["source"] = json!("bundled");
         let id: &'static str = Box::leak(file.id.clone().into_boxed_str());
         Ok(Self {
