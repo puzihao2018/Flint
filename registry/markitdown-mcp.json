@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "0.1",
+  "id": "markitdown-mcp",
+  "name": "MarkItDown MCP",
+  "category": "service",
+  "tier": "community",
+  "categories": [
+    "documents",
+    "developer"
+  ],
+  "protocol": "mcp-http",
+  "exposes": [
+    "mcp"
+  ],
+  "upstream": "https://github.com/microsoft/markitdown",
+  "license": "MIT",
+  "licenseUrl": "https://github.com/microsoft/markitdown/blob/main/LICENSE",
+  "description": "Lets AI agents read documents and web pages: converts PDF, Word, PowerPoint, Excel, HTML and other files or URLs to Markdown, as an MCP server over Streamable HTTP.",
+  "support": {
+    "macos-arm64": "ci-installs-and-converts",
+    "linux-x64": "ci-installs-and-converts",
+    "windows-x64": "ci-installs-and-converts"
+  },
+  "releases": [
+    {
+      "label": "0.0.1a9",
+      "notes": "Microsoft's MarkItDown with its MCP server (an early release). One tool, convert_to_markdown, takes an http, https, file or data URI.",
+      "version": "0.0.1a9",
+      "api": "MCP tool convert_to_markdown",
+      "releaseUrl": "https://pypi.org/project/markitdown-mcp/0.0.1a9/"
+    }
+  ],
+  "translations": {
+    "zh-CN": {
+      "Lets AI agents read documents and web pages: converts PDF, Word, PowerPoint, Excel, HTML and other files or URLs to Markdown, as an MCP server over Streamable HTTP.": "让 AI 智能体读取文档和网页：把 PDF、Word、PowerPoint、Excel、HTML 等文件或网址转换为 Markdown，以 Streamable HTTP 方式提供 MCP 服务。",
+      "Microsoft's MarkItDown with its MCP server (an early release). One tool, convert_to_markdown, takes an http, https, file or data URI.": "微软 MarkItDown 及其 MCP 服务器（早期版本）。提供一个工具 convert_to_markdown，接受 http、https、file 或 data 地址。"
+    }
+  }
+}

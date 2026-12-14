@@ -1,4 +1,5 @@
 import {
+  addCatalogTranslations,
   describe,
   type EngineMessage,
   resolveLocale,
@@ -237,8 +238,20 @@ type Package = {
   protocol: string;
   categories: string[];
   releases: Release[];
-  /** verified: tested on every platform it lists; community: not. */
+  /** verified: tested in CI or validated by hand on every platform it lists. */
   tier: "verified" | "community";
+  /** Why a package marked verified shows as community (a lapsed validation). */
+  tierNote?: EngineMessage;
+  /** How each release was checked on this machine's platform. */
+  checked?: {
+    platform: string;
+    releases: Record<
+      string,
+      { how: "ci" | "hand" | "stale" | "unsupported"; message?: EngineMessage }
+    >;
+  };
+  /** Its own translations of its description and notes, by locale. */
+  translations?: Partial<Record<"zh-CN" | "en", Record<string, string>>>;
   /** bundled: built into this Flint; online: from the signed online catalog. */
   source: "bundled" | "online";
   indexSerial?: number;
@@ -568,7 +581,9 @@ function App() {
 
   const refresh = async () => {
     try {
-      setData(await core<Snapshot>("snapshot"));
+      const snapshot = await core<Snapshot>("snapshot");
+      addCatalogTranslations(snapshot.catalog);
+      setData(snapshot);
     } catch (e) {
       setError(shown(e));
     }
@@ -1283,8 +1298,8 @@ function App() {
                   <dt>{t("来源")}</dt>
                   <dd>
                     {openPackage.tier === "verified"
-                      ? t("已验证：每周在它列出的每个平台上自动测试")
-                      : t("社区：由贡献者维护，未经每周测试")}
+                      ? t("已验证：在它列出的每个平台上每周自动测试或近期人工验证")
+                      : t("社区：由贡献者维护")}
                     <small>
                       {openPackage.source === "online"
                         ? t("来自在线目录（{date} 发布）", {
@@ -1294,7 +1309,28 @@ function App() {
                           })
                         : t("来自 Flint 内置目录")}
                     </small>
+                    {openPackage.tierNote && (
+                      <small>{d(openPackage.tierNote)}</small>
+                    )}
                   </dd>
+                  {(() => {
+                    const newest = openPackage.releases.at(-1)?.version ?? "";
+                    const check = openPackage.checked?.releases[newest];
+                    return check?.message ? (
+                      <>
+                        <dt>{t("检查方式")}</dt>
+                        <dd>
+                          {d(check.message)}
+                          <small>
+                            {t("{version}，{platform}", {
+                              version: newest,
+                              platform: openPackage.checked?.platform ?? "",
+                            })}
+                          </small>
+                        </dd>
+                      </>
+                    ) : null;
+                  })()}
                   <dt>{t("本机")}</dt>
                   <dd
                     className={

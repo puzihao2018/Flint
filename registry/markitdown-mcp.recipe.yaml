@@ -1,0 +1,23 @@
+# MarkItDown MCP: Microsoft's MarkItDown as an MCP server over Streamable
+# HTTP: converts files and URLs to Markdown for agents. See docs/EN/RECIPES.md.
+# Locks: flint recipe lock markitdown-mcp   Test: flint recipe test markitdown-mcp
+schemaVersion: "0.3"
+id: markitdown-mcp
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  # markitdown[all] needs this pre-release; naming it lets the lock pick it.
+  packages: ["markitdown-mcp==${version}", "azure-ai-contentunderstanding>=1.2.0b3"]
+  lockedAt: "2026-12-14T00:00:00Z"
+variants: [cpu]
+parameters:
+  port:
+    default: 3001
+service:
+  protocol: mcp-http
+  run:
+    script: markitdown-mcp
+    args: [--http, --host, "${host}", --port, "${port}"]
+  # Flint completes an MCP initialize handshake here.
+  healthPath: /mcp

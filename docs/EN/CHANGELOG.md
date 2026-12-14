@@ -4,6 +4,20 @@
 
 ## Unreleased
 
+SearXNG now also answers in JSON (`/search?q=...&format=json`), so agents and scripts can use its results. Its settings live in `settings.yml` in the service's data folder, which Flint writes once and you may edit. Recipes can ship such files (`files`).
+
+Each app now says how it was checked on your platform: "Tested weekly in CI" or "Validated by hand on <date>, <hardware>" (package page, `flint catalog`). A hand validation older than six months, or one for another release, shows as "Not recently checked" and no longer counts toward Verified.
+
+New app: **SearXNG**, a private metasearch engine that queries Google, Bing, DuckDuckGo, Wikipedia and more at once without tracking you (macOS, Linux). Recipes can now follow projects without release tags (each version pins a commit) and give a service its own secret key (`${secret}`).
+
+New app: **Speaches**, speech to text with Whisper models and text to speech (TTS) with Kokoro and Piper voices, through an OpenAI-compatible local API and a web page (CPU; macOS, Windows, Linux). The first app that runs from its own source tree.
+
+Recipes can now package apps that only run from their own source tree (`environment.source`): Flint downloads the release archive pinned by SHA-256, unpacks it into the runtime, installs dependencies from the usual locks and runs the service inside the tree. No git clones and no upstream install scripts.
+
+New app: **Chroma**, the open-source vector database for embeddings, retrieval and AI memory, through a local HTTP API with data kept in the service's folder (macOS, Windows, Linux).
+
+New app: **MarkItDown MCP**, Microsoft's MCP server that turns files and web pages (PDF, Word, Excel, PowerPoint, HTML and more) into Markdown for AI agents (macOS, Windows, Linux). Catalog entries can now carry their own translations, so apps from the online catalog appear translated without a Flint update.
+
 Adding an app to the catalog no longer needs Rust or a Flint release: `flint recipe init` writes a data recipe to start from, `flint recipe lock` pins its dependencies, and `flint recipe test` installs, starts, checks and removes it in a throwaway Flint exactly as CI does. CI now tests the recipes a pull request touches on macOS, Linux and Windows. See the new section in the contributing guide.
 
 The catalog now updates online: new apps and new versions appear without a Flint update. Flint downloads a signed catalog from the project website at launch and daily, verifies it with the release key, and keeps its current catalog when offline or when a check fails (**Settings & storage → App catalog**, `flint catalog --refresh`, `flint catalog-online on|off`). Apps are marked **Verified** (tested every week on each platform they list) or **Community**.

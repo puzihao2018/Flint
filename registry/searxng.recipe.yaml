@@ -1,0 +1,44 @@
+# SearXNG: a private metasearch engine. See docs/EN/RECIPES.md.
+# Locks: flint recipe lock searxng   Test: flint recipe test searxng
+schemaVersion: "0.3"
+id: searxng
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  # SearXNG has no release tags and runs from its source tree: each release
+  # pins one commit (`ref` in the catalog) and its archive's SHA-256.
+  source:
+    url: "https://github.com/searxng/searxng/archive/${ref}.tar.gz"
+  # Its own pinned requirements, read from that commit's tree.
+  packages: ["-r requirements.txt", "-r requirements-server.txt"]
+  lockedAt: "2026-12-13T00:00:00Z"
+env:
+  # The tree holds the searx package; it is not installed as a package.
+  PYTHONPATH: "${sourceDir}"
+  # SearXNG refuses to start without its own secret key.
+  SEARXNG_SECRET: "${secret}"
+  # Its caches (SQLite) go to the system temp folder; keep them with this service.
+  TMPDIR: "${cacheDir}"
+  # Flint's settings (below), kept in the service's data folder.
+  SEARXNG_SETTINGS_PATH: "${dataDir}/settings.yml"
+# Written once into the data folder; edit it there to change SearXNG's settings.
+files:
+  settings.yml: |
+    # SearXNG settings for this Flint service. Flint wrote this file once and
+    # won't overwrite it. Reference: https://docs.searxng.org/admin/settings/
+    use_default_settings: true
+    search:
+      # JSON lets agents and scripts use /search?q=...&format=json.
+      formats: [html, json]
+variants: [cpu]
+parameters:
+  port:
+    default: 8888
+service:
+  protocol: http-api
+  run:
+    # The server SearXNG's own container uses.
+    module: granian
+    args: [--interface, wsgi, --host, "${host}", --port, "${port}", "searx.webapp:app"]
+  healthPath: /healthz

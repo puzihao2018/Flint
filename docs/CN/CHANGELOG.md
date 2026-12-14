@@ -4,6 +4,20 @@
 
 ## 未发布
 
+SearXNG 现在也可以返回 JSON（`/search?q=...&format=json`），方便智能体和脚本使用搜索结果。它的设置保存在服务数据目录中的 `settings.yml`，由 Flint 写入一次，你可以自行修改。配方可以附带这类文件（`files`）。
+
+每个应用现在会说明它在你的平台上是如何检查的："每周在 CI 中测试"或"<日期> 在 <硬件> 上人工验证"（应用页面、`flint catalog`）。超过六个月或针对其他版本的人工验证显示为"近期未检查"，并且不再计入已验证。
+
+新应用：**SearXNG**，私密的元搜索引擎，同时查询 Google、Bing、DuckDuckGo、维基百科等来源且不追踪你（macOS、Linux）。配方现在可以跟随没有发布标签的项目（每个版本登记一个提交），并为服务生成专属密钥（`${secret}`）。
+
+新应用：**Speaches**，通过兼容 OpenAI 的本地 API 和网页，用 Whisper 模型把语音转成文字，并用 Kokoro 和 Piper 音色把文字转成语音（CPU；macOS、Windows、Linux）。这是第一个从自身源码树运行的应用。
+
+配方现在可以打包只能从自身源码树运行的应用（`environment.source`）：Flint 下载按 SHA-256 登记的发布压缩包，解压到运行时中，照常从锁文件安装依赖，并在源码树中运行服务。不使用 git clone，也不运行上游安装脚本。
+
+新应用：**Chroma**，开源向量数据库，用于存储向量嵌入、检索和 AI 记忆，通过本地 HTTP API 访问，数据保存在该服务的文件夹中（macOS、Windows、Linux）。
+
+新应用：**MarkItDown MCP**，微软的 MCP 服务，可把文件和网页（PDF、Word、Excel、PowerPoint、HTML 等）转换为 Markdown 供 AI 智能体使用（macOS、Windows、Linux）。目录条目现在可以自带翻译，在线目录中的应用无需更新 Flint 即可显示译文。
+
 向应用目录添加应用不再需要写 Rust 或发布新版 Flint：`flint recipe init` 生成数据配方起点，`flint recipe lock` 锁定依赖，`flint recipe test` 在临时 Flint 中按 CI 的方式安装、启动、检查并删除。CI 现在会在 macOS、Linux 和 Windows 上测试拉取请求涉及的配方。见贡献指南中的新章节。
 
 应用目录现在可在线更新：新应用和新版本无需更新 Flint 即可出现。Flint 在启动时和每天一次从项目网站下载已签名的目录，用发布密钥校验，离线或检查失败时继续使用当前目录（**设置与存储 → 应用目录**，`flint catalog --refresh`，`flint catalog-online on|off`）。应用标为 **已验证**（每周在列出的每个平台上测试）或 **社区**。

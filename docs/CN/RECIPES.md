@@ -7,7 +7,7 @@
 | 文件 | 内容 |
 |---|---|
 | `<id>.recipe.yaml` | 如何安装和运行：launcher.yaml schema 0.3，`environment.mode: managed` |
-| `<id>.json` | 目录条目：名称、英文描述、上游地址、许可证、`exposes`、分类、`support` 平台和各版本（见[版本配方](RELEASES.md)）；某个版本无法读取旧版本的数据文件夹时，为它设置 `dataCompat` 组；`change`（patch、minor 或 breaking）说明相对上一个版本的变化 |
+| `<id>.json` | 目录条目：名称、英文描述、上游地址、许可证、`exposes`、分类、`support` 平台和各版本（见[版本配方](RELEASES.md)）；某个版本无法读取旧版本的数据文件夹时，为它设置 `dataCompat` 组；`change`（patch、minor 或 breaking）说明相对上一个版本的变化。可选的 `translations`（`{"zh-CN": {"<英文描述或说明>": "<译文>"}}`）无需更新 Flint 即可翻译该条目 |
 | `<id>-<版本>-<平台>[-<变体>].lock` | 每个版本和平台（`macos-arm64`、`linux-x64`、`windows-x64`）的锁定依赖，可按运行时变体分别提供 |
 
 ## recipe.yaml
@@ -60,7 +60,9 @@ service:
 - `module`：执行 `python -m <module>`。
 - `program`：其他程序，查找方式与终端相同。
 
-参数是数据，不会作为 shell 代码执行。可用占位符：`${port}`、`${host}`、`${dataDir}`（实例数据目录）、`${cacheDir}`（实例缓存目录）。`check` 中的 `equals` 还可使用 `${version}`，即正在运行的版本。
+参数是数据，不会作为 shell 代码执行。可用占位符：`${port}`、`${host}`、`${dataDir}`（实例数据目录）、`${cacheDir}`（实例缓存目录），从源码树运行的应用还可用 `${sourceDir}`。`${secret}` 是 Flint 为每个服务生成一次的随机密钥，保存在实例目录中（仅所有者可读），重启和切换版本后保持不变；它只能用于 `env`，不能用于参数，也不会出现在预览或日志中。`check` 中的 `equals` 还可使用 `${version}`，即正在运行的版本。
+
+`files`（可选）把数据目录中的路径映射到一段文本，Flint 会在服务首次启动前写入该文件，例如应用通过 `env` 变量读取的设置文件（`SEARXNG_SETTINGS_PATH: "${dataDir}/settings.yml"`）。已存在的文件不会被覆盖，用户可以自行修改；路径必须位于数据目录内。
 
 ## 锁文件
 
@@ -138,6 +140,29 @@ service:
 - `script` 指已安装包 package.json 中的 bin，由 Flint 管理的 Node 运行，该 Node 也位于 `PATH` 最前面。
 - `scripts/lock-recipe.py <id>` 使用 `npm install --package-lock-only --before lockedAt` 生成锁文件；运行时请把配方指定版本的 Node 放在 `PATH` 最前面（CI 会这样做）。
 
+## 从源码树运行的应用（environment.source）
+
+有些应用只能在其代码仓库的检出目录中运行：它们按运行位置读取文件或提供文件夹。`python-uv` 配方可以指定发布压缩包：
+
+```yaml
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  source:
+    url: "https://github.com/owner/app/archive/refs/tags/v${version}.tar.gz"
+  packages: ["app @ https://github.com/owner/app/archive/refs/tags/v${version}.tar.gz"]
+  lockedAt: "2025-10-20T00:00:00Z"
+```
+
+- `scripts/lock-recipe.py <id>`（或 `flint recipe lock <id>`）为每个版本下载压缩包，并在 `<id>.json` 中该版本的 `source` 下登记地址、大小和 SHA-256；`--check` 会重新计算哈希。只允许已登记、对应具体版本的压缩包：不允许 git clone 或分支。
+- Flint 下载压缩包，SHA-256 不符即拒绝，然后解压到 `runtimes/<id>/<version>+<variant>/source/`（去掉压缩包中唯一的顶层文件夹）。它与环境一样按版本区分、可切换，并随运行时一起删除。
+- 依赖仍来自各平台的锁文件。锁文件中指向该压缩包地址的那一行改为从已校验的源码树安装，不会再次下载。不会运行上游的安装脚本。
+- 服务和安装步骤在源码树中运行；参数和 `env` 中可用 `${sourceDir}` 指代它。请把源码树视为只读，并用应用自己的选项或环境变量，把可写文件（数据、缓存、设置）指向 `${dataDir}` 或 `${cacheDir}`。
+- 较早的版本请把 `lockedAt` 设在其发布日期附近，使依赖与上游测试时一致。
+- 没有发布标签的项目：在地址中使用 `${ref}`，并为目录中的每个版本提供可读、可排序的 `version`（提交日期，如 `2026.12.12`）、带短提交号的标签，以及 `ref`（完整的 40 位提交号）。压缩包按该提交和其 SHA-256 登记。
+- 包列表中的 `-r <文件>` 从该版本的源码树读取依赖文件（用于直接从源码运行、而非作为包安装的应用；请在 `env` 中加上 `PYTHONPATH: "${sourceDir}"`）。
+
 ## 在线目录与分级
 
 配方无需发布新版 Flint 也能到达用户。main 分支上 `registry/` 每次变化时，CI（`.github/workflows/pages.yml`）运行 `scripts/build-catalog-index.py`，把每个数据配方、目录条目和锁文件打包成一个 JSON 索引，用发布密钥签名（`tauri signer sign`），并发布到项目网站的 `catalog/v1/index.json`。另一个作业会像 Flint 一样下载并确认签名有效。
@@ -150,6 +175,16 @@ Flint 在启动时和每天一次获取索引，用 `src-tauri/tauri.conf.json` 
 - 索引中的 `minFlint` 让更旧的 Flint 继续使用现有目录。
 
 每个目录条目都有 `tier`。`verified` 表示 `support` 中的每个平台都由 CI 每周测试（说明以 `ci-` 开头）或已在真实硬件上验证（`validated-`）；不满足时 `cargo test` 会报错。其他为 `community`，也是新配方的默认值。
+
+`validated-` 平台需要在 `validations` 中有带日期的记录，每个已检查的版本一条：
+
+```json
+"validations": [
+  {"platform": "macos-arm64", "release": "4.1.2", "date": "2026-10-29", "hardware": "Apple M5 Max / 128 GB"}
+]
+```
+
+应用页面和 `flint catalog --json`（`checked`）会按用户所在平台说明每个版本的检查方式："每周在 CI 中测试"、"<日期> 在 <硬件> 上人工验证"，或在验证超过六个月、或针对其他版本时显示"近期未检查"。若已验证条目的最新版本在任一列出的平台上缺少近期验证，它会显示为社区，并用 `tierNote` 说明原因，直到重新验证。
 
 ## 检查清单
 

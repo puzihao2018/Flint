@@ -60,7 +60,8 @@ fn validate_template(value: &str) -> Result<()> {
     Ok(())
 }
 impl Engine {
-    /// Fill in `${port}`, `${host}`, `${dataDir}` and `${cacheDir}` in a
+    /// Fill in `${port}`, `${host}`, `${dataDir}`, `${cacheDir}`,
+    /// `${sourceDir}` (a source recipe's unpacked tree) and `${secret}` in a
     /// validated template. Single pass: replacement values are never
     /// interpreted again.
     pub(super) fn expand(&self, c: &Config, value: &str) -> String {
@@ -76,12 +77,43 @@ impl Engine {
                 "host" => "127.0.0.1".into(),
                 "dataDir" => self.instance_dir(&c.id).join("data").display().to_string(),
                 "cacheDir" => self.cache_dir(&c.id).display().to_string(),
+                "sourceDir" => self.runtime_dir(c).join("source").display().to_string(),
+                "secret" => self.instance_secret(&c.id),
                 other => format!("${{{other}}}"),
             });
             rest = suffix;
         }
         output.push_str(rest);
         output
+    }
+    /// A random secret for this service, made on first use and kept in its
+    /// instance folder (owner-only on Unix), so it survives restarts and
+    /// version switches. Callers put it in the environment, never in logs.
+    pub(super) fn instance_secret(&self, id: &str) -> String {
+        let path = self.instance_dir(id).join("secret");
+        if let Ok(secret) = std::fs::read_to_string(&path) {
+            if secret.trim().len() >= 32 {
+                return secret.trim().to_owned();
+            }
+        }
+        let secret = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
+        let _ = std::fs::create_dir_all(self.instance_dir(id));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        if let Ok(mut file) = options.open(&path) {
+            use std::io::Write;
+            let _ = file.write_all(secret.as_bytes());
+        }
+        secret
     }
     pub(super) fn structured_command(&self, c: &Config, spec: &CommandSpec) -> Result<Command> {
         spec.validate()?;

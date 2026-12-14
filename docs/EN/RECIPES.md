@@ -7,7 +7,7 @@ A built-in app that installs into a Python environment Flint manages, or that sh
 | File | What it holds |
 |---|---|
 | `<id>.recipe.yaml` | How to install and run it: launcher.yaml schema 0.3 with `environment.mode: managed` |
-| `<id>.json` | Its catalog entry: name, English description, upstream, license, `exposes`, categories, `support` platforms, releases (see [releases](RELEASES.md)), each with an optional `dataCompat` group when a release cannot read an older release's data folder, and `change` (patch, minor or breaking) relative to the release before it |
+| `<id>.json` | Its catalog entry: name, English description, upstream, license, `exposes`, categories, `support` platforms, releases (see [releases](RELEASES.md)), each with an optional `dataCompat` group when a release cannot read an older release's data folder, and `change` (patch, minor or breaking) relative to the release before it. Optional `translations` (`{"zh-CN": {"<English description or notes>": "<translation>"}}`) translate the entry without a Flint update |
 | `<id>-<version>-<platform>[-<variant>].lock` | Pinned dependencies for each release and platform (`macos-arm64`, `linux-x64`, `windows-x64`), optionally per runtime variant |
 
 ## recipe.yaml
@@ -61,7 +61,9 @@ A command (`run` or an install step) names exactly one of:
 - `module`: runs `python -m <module>`.
 - `program`: another program, found like your terminal finds it.
 
-Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `${dataDir}` (the instance's data folder), `${cacheDir}` (its cache folder). In `check`, `equals` may use `${version}`, the release being run.
+Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `${dataDir}` (the instance's data folder), `${cacheDir}` (its cache folder), and `${sourceDir}` for apps that run from their source tree. `${secret}` is a random secret Flint makes once per service and keeps (owner-only) in its instance folder, so it survives restarts and version switches; it may only appear in `env`, never in arguments, and is never shown in previews or logs. In `check`, `equals` may use `${version}`, the release being run.
+
+`files` (optional) maps a path inside the data folder to text that Flint writes there before the service first starts, such as a settings file the app reads through an `env` variable (`SEARXNG_SETTINGS_PATH: "${dataDir}/settings.yml"`). Flint never overwrites a file that already exists, so users can edit it; paths must stay inside the data folder.
 
 ## Locks
 
@@ -139,6 +141,29 @@ service:
 - `script` names a bin from the installed packages' package.json and runs it with the managed Node, which is also first on `PATH`.
 - `scripts/lock-recipe.py <id>` writes the lock with `npm install --package-lock-only --before lockedAt`; run it with the recipe's Node version first on `PATH` (CI does).
 
+## Apps that run from their source tree (environment.source)
+
+Some apps only work from a checkout of their repository: they read files or serve folders relative to where they run. A `python-uv` recipe can name the release archive:
+
+```yaml
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  source:
+    url: "https://github.com/owner/app/archive/refs/tags/v${version}.tar.gz"
+  packages: ["app @ https://github.com/owner/app/archive/refs/tags/v${version}.tar.gz"]
+  lockedAt: "2025-10-20T00:00:00Z"
+```
+
+- `scripts/lock-recipe.py <id>` (or `flint recipe lock <id>`) downloads the archive for every release and pins its URL, size and SHA-256 under the release's `source` in `<id>.json`; `--check` hashes it again. Only pinned, release-specific archives are allowed: no git clones or branches.
+- Flint downloads the archive, refuses it unless the SHA-256 matches, and unpacks it into `runtimes/<id>/<version>+<variant>/source/` (dropping the archive's single top folder). Like the environment, it is per version, switchable and removed with the runtime.
+- Dependencies still come from the per-platform locks. The lock line that names the archive URL installs from the checked tree instead of downloading again. No upstream install script runs.
+- The service and install steps run inside the tree; `${sourceDir}` names it in arguments and `env`. Treat the tree as read-only and point the app's writable files (data, caches, settings) at `${dataDir}` or `${cacheDir}` with its own options or environment variables.
+- For older releases, set `lockedAt` near the release date so dependencies resolve as upstream tested them.
+- Projects without release tags: use `${ref}` in the URL and give each catalog release a readable, sortable `version` (the commit date, e.g. `2026.12.12`), a label with the short commit, and `ref`, the full 40-character commit. The archive is pinned by that commit and its SHA-256.
+- A package line `-r <file>` reads a requirements file from the release's tree (for apps that are run from source rather than installed as a package; add `PYTHONPATH: "${sourceDir}"` to `env`).
+
 ## Online catalog and tiers
 
 Recipes also reach Flint without a Flint release. On every change to `registry/` on main, CI (`.github/workflows/pages.yml`) runs `scripts/build-catalog-index.py`, which packs every data recipe, its catalog entry and its locks into one JSON index, signs it with the release key (`tauri signer sign`), and publishes both on the project website at `catalog/v1/index.json`. A second job downloads it the way Flint does and checks that it verifies.
@@ -151,6 +176,16 @@ Flint fetches the index at launch and daily, verifies the signature with the pub
 - `minFlint` in the index makes older Flint versions keep their catalog.
 
 Each catalog entry has a `tier`. `verified` means every platform under `support` is tested by CI each week (its note starts with `ci-`) or was checked on real hardware (`validated-`); `cargo test` rejects a verified entry that is not. Everything else is `community`, the default for new recipes.
+
+A `validated-` platform needs a dated record in `validations`, one per release checked:
+
+```json
+"validations": [
+  {"platform": "macos-arm64", "release": "4.1.2", "date": "2026-10-29", "hardware": "Apple M5 Max / 128 GB"}
+]
+```
+
+The package page and `flint catalog --json` (`checked`) say for each release, on the user's platform, how it was checked: "Tested weekly in CI", "Validated by hand on <date>, <hardware>", or "Not recently checked" when the validation is more than six months old or was for another release. A verified entry whose newest release lacks a recent validation on any listed platform shows as Community, with `tierNote` saying why, until someone validates it again.
 
 ## Checklist
 

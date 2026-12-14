@@ -36,6 +36,11 @@ pub(crate) struct RecipeFile {
     /// Environment variables for every process of this recipe.
     #[serde(default)]
     env: BTreeMap<String, String>,
+    /// Files Flint writes into the service's data folder before the first
+    /// start (path relative to that folder -> text). Users may edit them;
+    /// Flint never overwrites one that exists.
+    #[serde(default)]
+    files: BTreeMap<String, String>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -80,6 +85,18 @@ pub(crate) struct Environment {
     /// locks and to install from them, e.g. PyTorch's CPU wheels on Linux.
     #[serde(default)]
     indexes: BTreeMap<String, Vec<String>>,
+    /// python-uv: an app that runs from its own source tree. The release
+    /// archive (pinned by SHA-256 in each catalog release's `source`) is
+    /// unpacked into the runtime, the service runs inside it, and the lock
+    /// line that names this URL installs from the unpacked tree.
+    #[serde(default)]
+    source: Option<SourceSpec>,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SourceSpec {
+    /// https URL of the release archive (.tar.gz or .zip); `${version}`.
+    url: String,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -254,9 +271,22 @@ impl Step {
             args: self
                 .args
                 .iter()
-                .map(|a| a.replace("${model}", "${port}"))
+                .map(|a| {
+                    a.replace("${model}", "${port}")
+                        .replace("${sourceDir}", "${dataDir}")
+                        .replace("${secret}", "${port}")
+                })
                 .collect(),
-            env: self.env.clone(),
+            env: self
+                .env
+                .iter()
+                .map(|(k, v)| {
+                    let v = v
+                        .replace("${sourceDir}", "${dataDir}")
+                        .replace("${secret}", "${port}");
+                    (k.clone(), v)
+                })
+                .collect(),
         }
         .validate()
         .map_err(|e| invalid(id, e))
@@ -310,6 +340,9 @@ impl DataRecipe {
                 if !(e.github.is_empty() && e.assets.is_empty() && e.node.is_empty()) {
                     return Err(invalid(id, "github, assets and node need another kind"));
                 }
+                if let Some(source) = &e.source {
+                    Self::validate_source(id, &catalog, source)?;
+                }
             }
             ("managed", "node") => {
                 if e.packages.is_empty() || e.locked_at.is_empty() {
@@ -317,6 +350,9 @@ impl DataRecipe {
                         id,
                         "environment kind node needs node, packages and lockedAt",
                     ));
+                }
+                if e.source.is_some() {
+                    return Err(invalid(id, "source needs kind python-uv"));
                 }
                 if node::pin(&e.node).is_none() {
                     return Err(invalid(
@@ -351,6 +387,9 @@ impl DataRecipe {
                         id,
                         "python, packages, indexes and node need another kind",
                     ));
+                }
+                if e.source.is_some() {
+                    return Err(invalid(id, "source needs kind python-uv"));
                 }
                 Self::validate_artifacts(id, &catalog, &e.assets)?;
             }
@@ -408,6 +447,24 @@ impl DataRecipe {
                 ));
             }
         }
+        let uses_source_dir = std::iter::once(&file.service.run)
+            .chain(&file.install)
+            .flat_map(|s| s.args.iter().chain(s.env.values()))
+            .chain(file.env.values())
+            .any(|v| v.contains("${sourceDir}"));
+        if std::iter::once(&file.service.run)
+            .chain(&file.install)
+            .flat_map(|s| &s.args)
+            .any(|a| a.contains("${secret}"))
+        {
+            return Err(invalid(
+                id,
+                "${secret} may only appear in env (arguments are visible to other programs)",
+            ));
+        }
+        if uses_source_dir && e.source.is_none() {
+            return Err(invalid(id, "${sourceDir} needs environment.source"));
+        }
         file.service.run.validate(id, &e.kind)?;
         for step in &file.install {
             step.validate(id, &e.kind)?;
@@ -429,7 +486,16 @@ impl DataRecipe {
         crate::engine::CommandSpec {
             program: "env".into(),
             args: Vec::new(),
-            env: file.env.clone(),
+            env: file
+                .env
+                .iter()
+                .map(|(k, v)| {
+                    let v = v
+                        .replace("${sourceDir}", "${dataDir}")
+                        .replace("${secret}", "${port}");
+                    (k.clone(), v)
+                })
+                .collect(),
         }
         .validate()
         .map_err(|e| invalid(id, e))?;
@@ -453,6 +519,12 @@ impl DataRecipe {
             )
         } else if e.kind == "node" {
             format!("npm ci (pinned packages, on Node.js {})", e.node)
+        } else if e.source.is_some() {
+            format!(
+                "Download the release source archive, check its SHA-256, then uv pip sync \
+                 (pinned dependencies for Python {})",
+                e.python
+            )
         } else {
             format!("uv pip sync (pinned dependencies for Python {})", e.python)
         };
@@ -491,6 +563,37 @@ impl DataRecipe {
                 }
             }
             Some(_) => return Err(invalid(id, "tier must be verified or community")),
+        }
+        // Its own translations: {"zh-CN": {"<English text>": "<text>"}}.
+        if let Some(t) = catalog.get("translations") {
+            let ok = t.as_object().is_some_and(|locales| {
+                locales.values().all(|entries| {
+                    entries
+                        .as_object()
+                        .is_some_and(|e| e.values().all(Value::is_string))
+                })
+            });
+            if !ok {
+                return Err(invalid(
+                    id,
+                    "translations must map a locale to {English text: translation}",
+                ));
+            }
+        }
+        for name in file.files.keys() {
+            let path = std::path::Path::new(name);
+            let plain = !name.is_empty()
+                && path.is_relative()
+                && path
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+                && !name.contains(['\\', ':', '\0']);
+            if !plain {
+                return Err(invalid(
+                    id,
+                    format!("files: {name:?} must be a plain path inside the data folder"),
+                ));
+            }
         }
         catalog["source"] = json!("bundled");
         let id: &'static str = Box::leak(file.id.clone().into_boxed_str());
@@ -548,6 +651,72 @@ impl DataRecipe {
             }
         }
         Ok(())
+    }
+
+    /// Source recipes: every release pins `source` (name, https URL equal to
+    /// the recipe's URL for that version, SHA-256).
+    fn validate_source(
+        id: &str,
+        catalog: &Value,
+        spec: &SourceSpec,
+    ) -> std::result::Result<(), String> {
+        if !spec.url.starts_with("https://")
+            || !(spec.url.ends_with(".tar.gz") || spec.url.ends_with(".zip"))
+        {
+            return Err(invalid(id, "source url must be an https .tar.gz or .zip"));
+        }
+        for release in catalog["releases"].as_array().into_iter().flatten() {
+            let version = release["version"].as_str().unwrap_or("?");
+            let pinned: Option<Artifact> = serde_json::from_value(release["source"].clone()).ok();
+            // Projects without release tags pin a full commit per release.
+            let reference = release["ref"].as_str().unwrap_or_default();
+            if spec.url.contains("${ref}")
+                && !(reference.len() == 40 && reference.bytes().all(|b| b.is_ascii_hexdigit()))
+            {
+                return Err(invalid(
+                    id,
+                    format!(
+                        "release {version} needs ref, the full commit its archive is made from"
+                    ),
+                ));
+            }
+            let ok = pinned.is_some_and(|a| {
+                a.url
+                    == spec
+                        .url
+                        .replace("${version}", version)
+                        .replace("${ref}", reference)
+                    && a.sha256.len() == 64
+                    && a.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+                    && (a.name.ends_with(".tar.gz") || a.name.ends_with(".zip"))
+                    && !a.name.contains(['/', '\\'])
+            });
+            if !ok {
+                return Err(invalid(
+                    id,
+                    format!(
+                        "release {version} needs its source pinned (name, url, sha256); \
+                         pin it with `flint recipe lock {id}`"
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// The pinned source archive of a release, for source recipes.
+    fn source(&self, version: &str) -> Result<Option<Artifact>> {
+        if self.file.environment.source.is_none() {
+            return Ok(None);
+        }
+        serde_json::from_value(self.release(version)?["source"].clone())
+            .map(Some)
+            .map_err(|_| msg!("release_lock_missing"))
+    }
+
+    /// Where a source recipe's tree is unpacked.
+    fn source_dir(engine: &Engine, c: &Config) -> PathBuf {
+        engine.runtime_dir(c).join("source")
     }
 
     /// The pinned archives of a binary release for this platform and variant.
@@ -723,9 +892,16 @@ impl DataRecipe {
             }
         }
         let expand = |v: &String| engine.expand(c, v);
+        // Apps that run from their source tree find their files relative to
+        // it; everything else runs in the instance folder.
+        let cwd = if self.file.environment.source.is_some() {
+            Self::source_dir(engine, c)
+        } else {
+            engine.instance_dir(&c.id)
+        };
         cmd.args(args)
             .envs(step.env.iter().map(|(k, v)| (k, expand(v))))
-            .current_dir(engine.instance_dir(&c.id));
+            .current_dir(cwd);
         Ok(cmd)
     }
 
@@ -904,7 +1080,11 @@ impl Recipe for DataRecipe {
                 .map(|a| format!("{}\n", a.sha256))
                 .collect()
         } else {
-            self.lock(version, variant).ok()?.to_owned()
+            let mut text = self.lock(version, variant).ok()?.to_owned();
+            if let Some(source) = self.source(version).ok()? {
+                text.push_str(&format!("\nsource {}\n", source.sha256));
+            }
+            text
         };
         Some(runtimes::sha256(text.as_bytes()))
     }
@@ -943,6 +1123,16 @@ impl Recipe for DataRecipe {
         }
     }
     fn before_start(&self, engine: &Engine, c: &Config, _: &AtomicBool) -> Result<()> {
+        let data = engine.instance_dir(&c.id).join("data");
+        for (name, text) in &self.file.files {
+            let path = data.join(name);
+            if !path.exists() {
+                if let Some(dir) = path.parent() {
+                    fs::create_dir_all(dir).map_err(err)?;
+                }
+                fs::write(&path, text).map_err(err)?;
+            }
+        }
         // Catches a runtime whose files were deleted, with a clear message.
         self.command(engine, c, &self.file.service.run).map(|_| ())
     }
@@ -993,7 +1183,11 @@ impl DataRecipe {
         if !engine.uv.is_file() {
             return Err(msg!("uv_missing"));
         }
-        let lock_text = self.lock(&c.version, variant)?;
+        let mut lock_text = self.lock(&c.version, variant)?.to_owned();
+        if let Some(source) = self.source(&c.version)? {
+            let tree = self.install_source(engine, c, &source, cancel)?;
+            lock_text = install_from_tree(&lock_text, &source.url, &tree)?;
+        }
         let python = &self.file.environment.python;
         if !engine.bin(c, "python").exists() {
             engine.step(
@@ -1018,6 +1212,52 @@ impl DataRecipe {
                 .args(self.index_args())
                 .arg(&lock),
         )
+    }
+
+    /// Download the pinned source archive, check its SHA-256 and unpack it
+    /// into `source/`, dropping the archive's single top folder. A finished
+    /// unpack is recorded, so a repair skips it.
+    fn install_source(
+        &self,
+        engine: &Engine,
+        c: &Config,
+        source: &Artifact,
+        cancel: &AtomicBool,
+    ) -> Result<PathBuf> {
+        let runtime = engine.runtime_dir(c);
+        let tree = Self::source_dir(engine, c);
+        let done = runtime.join("source.done");
+        if tree.is_dir() && fs::read_to_string(&done).is_ok_and(|d| d.trim() == source.sha256) {
+            return Ok(tree);
+        }
+        let _ = fs::remove_file(&done);
+        let _ = fs::remove_dir_all(&tree);
+        let downloads = runtime.join("downloads");
+        fs::create_dir_all(&downloads).map_err(err)?;
+        let archive_path = downloads.join(&source.name);
+        archive::download(engine, c, cancel, source, &archive_path)?;
+        engine.log(&c.id, msg!("stage_unpack", name = &source.name));
+        engine.update(&c.id, |e| {
+            e.view.stage = Some(msg!("stage_unpack", name = &source.name))
+        });
+        let staging = runtime.join("source.part");
+        let _ = fs::remove_dir_all(&staging);
+        fs::create_dir_all(&staging).map_err(err)?;
+        archive::unpack(&archive_path, &staging)
+            .map_err(|e| msg!("unpack_failed", name = &source.name, error = e.to_string()))?;
+        let entries: Vec<_> = fs::read_dir(&staging)
+            .map_err(err)?
+            .filter_map(|e| e.ok())
+            .collect();
+        let top = match entries.as_slice() {
+            [only] if only.path().is_dir() => only.path(),
+            _ => staging.clone(),
+        };
+        fs::rename(&top, &tree).map_err(err)?;
+        let _ = fs::remove_dir_all(&staging);
+        let _ = fs::remove_file(&archive_path);
+        fs::write(done, &source.sha256).map_err(err)?;
+        Ok(tree)
     }
 
     /// Download each pinned archive, check its SHA-256, and unpack it into
@@ -1058,6 +1298,14 @@ impl DataRecipe {
         }
         fs::write(done, expected).map_err(err)
     }
+}
+
+/// A source recipe's lock names the release archive URL; point that line at
+/// the unpacked tree, whose archive Flint has checked against its SHA-256.
+fn install_from_tree(lock: &str, url: &str, tree: &std::path::Path) -> Result<String> {
+    let file = reqwest::Url::from_directory_path(tree)
+        .map_err(|_| msg!("runtime_invalid", runtime = tree.display().to_string()))?;
+    Ok(lock.replace(url, file.as_str().trim_end_matches('/')))
 }
 
 #[cfg(test)]

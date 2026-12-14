@@ -13,6 +13,7 @@ on:
       - crates/flint-core/src/engine/recipes/**
       - crates/flint-core/build.rs
       - scripts/lock-recipe.py
+      - scripts/locks-from-ci.py
       - scripts/pin-binary.py
       - scripts/drafts/**
       - scripts/smoke/**
@@ -73,6 +74,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       recipes: ${{ steps.pick.outputs.recipes }}
+      matrix: ${{ steps.pick.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -92,9 +94,8 @@ jobs:
     if: needs.plan.outputs.recipes != '[]'
     strategy:
       fail-fast: false
-      matrix:
-        os: [macos-15, ubuntu-24.04, windows-2025]
-        recipe: ${{ fromJSON(needs.plan.outputs.recipes) }}
+      # Each recipe on each platform its catalog entry supports.
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
