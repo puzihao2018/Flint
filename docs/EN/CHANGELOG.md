@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+`flint doctor` (and Settings & storage → Hardware) shows the OS, CPU architecture, glibc, memory, GPUs and VRAM, which of Metal, CUDA, DirectML, Vulkan and ROCm are available, and the runtime variants this machine can run (cpu, metal, cuda12, directml, vulkan, rocm). Each App catalog card and `flint catalog` now say whether the package runs on this computer and with which runtime, and the package page lists what the service gives you and its license.
+
 Built-in apps now install into a runtime store, `runtimes/<package>/<version>+<variant>/`, so one environment can serve several services and later be switched. Existing MinerU installs move there automatically the first time this version starts; nothing is downloaded again and models stay where they are. `flint runtime ls` lists runtimes with their size and the services using them.
 
 The App catalog is now a grid of cards with search and category filters; each card opens the release picker and install view. `flint catalog` lists the built-in packages and releases (with `--json`, and without a running Flint), and `flint add-release <package> <version>` works for any of them. The snapshot's `catalog` is now a list of packages, and the socket has a `catalog` method.

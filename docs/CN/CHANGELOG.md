@@ -4,6 +4,8 @@
 
 ## 未发布
 
+`flint doctor`（以及「设置与存储」中的「硬件」）显示系统、CPU 架构、glibc、内存、显卡与显存、Metal、CUDA、DirectML、Vulkan、ROCm 是否可用，以及本机可运行的运行时变体（cpu、metal、cuda12、directml、vulkan、rocm）。应用市场的卡片和 `flint catalog` 会说明该应用能否在本机运行、使用哪种运行时；应用包页面还会列出服务提供的能力和许可证。
+
 内置应用改为安装到运行时目录 `runtimes/<应用包>/<版本>+<变体>/`，一个环境可供多个服务共用，后续也可切换。已安装的 MinerU 会在新版本首次启动时自动移入，不会重新下载，模型位置不变。`flint runtime ls` 可列出各运行时的大小及使用它的服务。
 
 应用市场改为卡片网格，支持搜索和分类筛选；点开卡片进入原有的版本选择与部署页面。`flint catalog` 列出内置应用包及其版本（支持 `--json`，Flint 未运行时也可用），`flint add-release <应用包> <版本>` 适用于任意内置应用包。快照中的 `catalog` 改为应用包列表，socket 新增 `catalog` 方法。

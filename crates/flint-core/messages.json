@@ -426,5 +426,13 @@
   "runtime_invalid": {
     "zh-CN": "运行时引用无效：{runtime}",
     "en": "Invalid runtime reference: {runtime}"
+  },
+  "package_platform_unsupported": {
+    "zh-CN": "暂不支持此平台（{platform}）",
+    "en": "Not available for this platform ({platform})"
+  },
+  "package_glibc_too_old": {
+    "zh-CN": "需要 glibc {required} 或更新版本，本机为 {found}",
+    "en": "Needs glibc {required} or newer; this system has {found}"
   }
 }

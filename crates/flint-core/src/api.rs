@@ -29,6 +29,8 @@ pub enum Request {
     Catalog,
     /// Installed runtimes (environments) and the services using each.
     Runtimes,
+    /// This machine's OS, GPUs, accelerators and runtime variants.
+    Doctor,
     /// One service.
     Get {
         id: String,
@@ -116,6 +118,7 @@ impl Engine {
             Request::Snapshot => ok(self.snapshot()),
             Request::Catalog => ok(self.catalog()),
             Request::Runtimes => ok(self.runtimes()?),
+            Request::Doctor => ok(crate::engine::doctor()),
             Request::Get { id } => ok(self.view(&id)?),
             Request::Save { config } => ok(json!({ "id": self.upsert(*config)? })),
             Request::AddRelease { recipe, version } => {

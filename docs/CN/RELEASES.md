@@ -7,6 +7,7 @@
 ## 当前实现
 
 - 每个内置应用包是 `registry/` 下的一个文件（如 registry/mineru.json），包含 ID、名称、英文描述、上游地址、协议和 `categories`（documents、llm、speech、image、search、browser、data、developer），并在 `crates/flint-core/src/engine/recipes/` 中有对应配方、登记在 `recipes::all()`。`flint catalog --json` 和 socket 的 `catalog` 方法返回全部应用包，每个版本列出已登记的服务。
+- `support` 列出应用包支持的平台（`macos-arm64`、`linux-x64`、`windows-x64` 等），`requires.glibc` 可指定 Linux 上的最低 glibc 版本。目录据此和硬件探测结果附加 `availability`（`available`、将安装的运行时 `variant`，以及无法运行时的原因 `reason`）。无法在本机运行的应用包仍会显示，但不能安装。应用包页面还会显示可选字段：`license`、`licenseUrl`、`exposes`（`http-api`、`mcp`、`web-ui`）、`sizeHint`（大致下载字节数）和 `icon`（`data:image/` URI；没有时显示首字母）。
 - registry/mineru.json 的 releases：version、label、python、api、releaseUrl、notes。
 - 每个支持的 Release 都有独立的 Python 3.12 依赖锁，覆盖 macOS arm64、Linux x64 和 Windows x64（`registry/mineru[-<版本>]-<平台>.lock`）；4.0.12 与 4.1.2 分别锁定全部依赖，不能只替换主包版本。Linux 和 Windows 的锁由 `uv pip compile mineru==<版本> --python-version 3.12 --python-platform <平台>` 生成，并以 macOS 锁作为约束（平台为 `x86_64-manylinux_2_34` 和 `x86_64-pc-windows-msvc`）；`.github/workflows/mineru.yml` 每周安装并实际调用验证。
 - 每个版本安装到一个运行时 `runtimes/<应用包>/<版本>+<变体>/`，其中保存环境、requirements.lock 和 runtime.json（版本、变体、锁文件哈希、安装与最近使用时间）。MinerU 在 macOS 使用 `metal` 变体，Windows 使用 `directml`，Linux 使用 `cpu`。实例 ID、数据目录和模型目录隔离，模型保留原路径。

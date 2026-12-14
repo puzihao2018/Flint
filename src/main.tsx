@@ -142,7 +142,33 @@ type Package = {
   protocol: string;
   categories: string[];
   releases: Release[];
+  license?: string;
+  licenseUrl?: string;
+  /** What the service offers: http-api, mcp, web-ui. */
+  exposes?: string[];
+  /** Approximate download and install size in bytes. */
+  sizeHint?: number;
+  /** A data:image URI; the first letter is shown when absent. */
+  icon?: string;
+  /** Whether it runs on this machine, and with which runtime variant. */
+  availability: {
+    available: boolean;
+    variant: string | null;
+    reason: EngineMessage | null;
+  };
 };
+const exposesLabel: Record<string, string> = {
+  "http-api": "本地 HTTP API",
+  mcp: "供 AI Agent 使用的 MCP 服务",
+  "web-ui": "浏览器中使用的网页界面",
+};
+/** The package's icon, or its first letter. */
+const PackageIcon = ({ p }: { p: Package }) =>
+  p.icon?.startsWith("data:image/") ? (
+    <img src={p.icon} alt="" />
+  ) : (
+    <>{p.name.slice(0, 1)}</>
+  );
 const protocolLabel = (protocol: string) =>
   protocol === "mcp-http" ? "MCP" : "HTTP API";
 /** "GitHub · owner" for a GitHub URL, otherwise the host name. */
@@ -156,6 +182,15 @@ const upstreamLabel = (url: string) => {
   } catch {
     return url;
   }
+};
+/** This machine, as `flint doctor` reports it. */
+type Hardware = {
+  os: string;
+  arch: string;
+  glibc: string | null;
+  memoryBytes: number | null;
+  gpus: { vendor: string; name: string; vramBytes: number | null }[];
+  variants: string[];
 };
 type Snapshot = {
   services: Service[];
@@ -337,6 +372,13 @@ function App() {
       setError(shown(e));
     }
   };
+  const [hardware, setHardware] = useState<Hardware | null>(null);
+  useEffect(() => {
+    if (tray) return;
+    core<Hardware>("doctor")
+      .then(setHardware)
+      .catch(() => setHardware(null));
+  }, []);
   const [loginLaunch, setLoginLaunch] = useState<boolean | null>(null);
   useEffect(() => {
     if (tray) return;
@@ -840,19 +882,21 @@ function App() {
                 value={marketQuery}
                 onChange={(e) => setMarketQuery(e.target.value)}
               />
-              <div className="market-filters" role="tablist">
-                {["all", ...categories].map((c) => (
-                  <button
-                    key={c}
-                    role="tab"
-                    aria-selected={marketCategory === c}
-                    className={marketCategory === c ? "chosen" : ""}
-                    onClick={() => setMarketCategory(c)}
-                  >
-                    {c === "all" ? t("全部") : t(`category.${c}`)}
-                  </button>
-                ))}
-              </div>
+              {categories.length >= 2 && (
+                <div className="market-filters" role="tablist">
+                  {["all", ...categories].map((c) => (
+                    <button
+                      key={c}
+                      role="tab"
+                      aria-selected={marketCategory === c}
+                      className={marketCategory === c ? "chosen" : ""}
+                      onClick={() => setMarketCategory(c)}
+                    >
+                      {c === "all" ? t("全部") : t(`category.${c}`)}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             {shownPackages.length === 0 ? (
               <p className="market-empty">{t("没有匹配的应用")}</p>
@@ -871,7 +915,7 @@ function App() {
                       }}
                     >
                       <span className="package-initial">
-                        {p.name.slice(0, 1)}
+                        <PackageIcon p={p} />
                       </span>
                       <span className="package-title">
                         <strong>{p.name}</strong>
@@ -881,6 +925,19 @@ function App() {
                       </span>
                       <span className="package-description">
                         {t(p.description)}
+                      </span>
+                      <span
+                        className={
+                          p.availability.available
+                            ? "package-fit"
+                            : "package-fit unavailable"
+                        }
+                      >
+                        {p.availability.available
+                          ? t("可在本机运行 · {variant}", {
+                              variant: p.availability.variant ?? "",
+                            })
+                          : d(p.availability.reason)}
                       </span>
                       <span className="package-meta">
                         <span className="tag">{protocolLabel(p.protocol)}</span>
@@ -921,7 +978,9 @@ function App() {
             </button>
             <div className="market-card">
               <div className="market-cover">
-                <span className="giant-m">{openPackage.name.slice(0, 1)}</span>
+                <span className="giant-m">
+                  <PackageIcon p={openPackage} />
+                </span>
                 <span className="version-chip">v{releaseVersion}</span>
               </div>
               <div className="market-content">
@@ -937,6 +996,42 @@ function App() {
                   ))}
                 </div>
                 <p>{t(openPackage.description)}</p>
+                <dl className="package-facts">
+                  <dt>{t("本机")}</dt>
+                  <dd
+                    className={
+                      openPackage.availability.available ? "" : "unavailable"
+                    }
+                  >
+                    {openPackage.availability.available
+                      ? t("可以运行，使用 {variant} 运行时", {
+                          variant: openPackage.availability.variant ?? "",
+                        })
+                      : d(openPackage.availability.reason)}
+                  </dd>
+                  {openPackage.exposes && openPackage.exposes.length > 0 && (
+                    <>
+                      <dt>{t("提供")}</dt>
+                      <dd>
+                        {openPackage.exposes
+                          .map((e) => t(exposesLabel[e] ?? e))
+                          .join(", ")}
+                      </dd>
+                    </>
+                  )}
+                  {openPackage.sizeHint && (
+                    <>
+                      <dt>{t("下载大小")}</dt>
+                      <dd>≈ {formatBytes(openPackage.sizeHint)}</dd>
+                    </>
+                  )}
+                  {openPackage.license && (
+                    <>
+                      <dt>{t("许可证")}</dt>
+                      <dd>{openPackage.license}</dd>
+                    </>
+                  )}
+                </dl>
                 <label>
                   {t("选择 Release")}
                   <select
@@ -983,7 +1078,11 @@ function App() {
                   </button>
                   <button
                     className="button primary"
-                    disabled={pending || !releaseVersion}
+                    disabled={
+                      pending ||
+                      !releaseVersion ||
+                      !openPackage.availability.available
+                    }
                     onClick={async () => {
                       setPending(true);
                       try {
@@ -1098,6 +1197,40 @@ function App() {
               </label>
               <p>{t("更新从 GitHub 发布页下载，安装前会校验签名。")}</p>
             </div>
+            {hardware && (
+              <div className="settings-card">
+                <h3>{t("硬件")}</h3>
+                <dl className="hardware">
+                  <dt>{t("系统")}</dt>
+                  <dd>
+                    {hardware.os} {hardware.arch}
+                    {hardware.glibc ? ` · glibc ${hardware.glibc}` : ""}
+                    {hardware.memoryBytes
+                      ? ` · ${formatBytes(hardware.memoryBytes)}`
+                      : ""}
+                  </dd>
+                  <dt>{t("显卡")}</dt>
+                  <dd>
+                    {hardware.gpus.length === 0
+                      ? t("未检测到显卡")
+                      : hardware.gpus
+                          .map((g) =>
+                            g.vramBytes
+                              ? `${g.name} (${formatBytes(g.vramBytes)})`
+                              : g.name,
+                          )
+                          .join(", ")}
+                  </dd>
+                  <dt>{t("可用运行时")}</dt>
+                  <dd>{hardware.variants.join(", ")}</dd>
+                </dl>
+                <p className="form-hint">
+                  {t(
+                    "内置应用按这台电脑的硬件选择运行时。命令行：flint doctor",
+                  )}
+                </p>
+              </div>
+            )}
             <div className="settings-card">
               <h3>{t("数据目录")}</h3>
               <code className="path">{data.dataRoot}</code>

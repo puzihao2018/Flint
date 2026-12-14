@@ -206,5 +206,20 @@
   "搜索应用": "Search apps",
   "全部": "All",
   "没有匹配的应用": "No matching apps",
-  "已添加": "Added"
+  "已添加": "Added",
+  "硬件": "Hardware",
+  "系统": "System",
+  "显卡": "GPU",
+  "未检测到显卡": "No GPU found",
+  "可用运行时": "Runtime variants",
+  "内置应用按这台电脑的硬件选择运行时。命令行：flint doctor": "Built-in apps pick a runtime for this computer's hardware. Command line: flint doctor",
+  "本地 HTTP API": "A local HTTP API",
+  "供 AI Agent 使用的 MCP 服务": "An MCP server for AI agents",
+  "浏览器中使用的网页界面": "A web interface in your browser",
+  "可在本机运行 · {variant}": "Runs here · {variant}",
+  "本机": "This computer",
+  "可以运行，使用 {variant} 运行时": "Runs here with the {variant} runtime",
+  "提供": "Gives you",
+  "下载大小": "Download size",
+  "许可证": "License"
 }

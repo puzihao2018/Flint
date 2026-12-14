@@ -60,6 +60,49 @@ pub(crate) fn find(id: &str) -> Option<&'static dyn Recipe> {
     all().iter().copied().find(|r| r.id() == id)
 }
 
+/// This machine as a catalog platform key, e.g. `macos-arm64`, `linux-x64`.
+pub(crate) fn platform_key(os: &str, arch: &str) -> String {
+    let arch = match arch {
+        "aarch64" => "arm64",
+        "x86_64" => "x64",
+        other => other,
+    };
+    format!("{os}-{arch}")
+}
+
+/// Whether a package runs here: `{"available", "variant", "reason"}`, where
+/// `reason` is a message saying why not. A package lists the platforms it
+/// supports under `support`, and may require a minimum glibc on Linux under
+/// `requires.glibc`.
+pub(crate) fn availability(
+    package: &Value,
+    variant: &str,
+    hw: &flint_platform::hardware::Hardware,
+) -> Value {
+    let platform = platform_key(&hw.os, &hw.arch);
+    let reason = if package["support"].get(&platform).is_none() {
+        Some(msg!("package_platform_unsupported", platform = &platform))
+    } else {
+        match (package["requires"]["glibc"].as_str(), hw.glibc.as_deref()) {
+            (Some(required), Some(found)) if hw.os == "linux" && older(found, required) => Some(
+                msg!("package_glibc_too_old", required = required, found = found),
+            ),
+            _ => None,
+        }
+    };
+    serde_json::json!({
+        "available": reason.is_none(),
+        "variant": reason.is_none().then_some(variant),
+        "reason": reason,
+    })
+}
+
+/// Whether dotted version `a` is older than `b` ("2.31" < "2.34").
+fn older(a: &str, b: &str) -> bool {
+    let parse = |v: &str| -> Vec<u32> { v.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
+    parse(a) < parse(b)
+}
+
 /// Categories a package may list, in the order the market shows them.
 pub const CATEGORIES: [&str; 8] = [
     "documents",
@@ -88,6 +131,28 @@ mod tests {
             for key in ["name", "description", "upstream", "protocol"] {
                 assert!(p[key].as_str().is_some_and(|v| !v.is_empty()), "{id}.{key}");
             }
+            for platform in p["support"].as_object().unwrap().keys() {
+                assert!(
+                    [
+                        "macos-arm64",
+                        "macos-x64",
+                        "linux-x64",
+                        "linux-arm64",
+                        "windows-x64",
+                        "windows-arm64"
+                    ]
+                    .contains(&platform.as_str()),
+                    "{id}: platform {platform}"
+                );
+            }
+            if let Some(exposes) = p.get("exposes") {
+                for e in exposes.as_array().unwrap() {
+                    assert!(
+                        ["http-api", "mcp", "web-ui"].contains(&e.as_str().unwrap()),
+                        "{id}: {e}"
+                    );
+                }
+            }
             let categories = p["categories"].as_array().unwrap();
             assert!(!categories.is_empty(), "{id} has no category");
             for c in categories {
@@ -100,6 +165,37 @@ mod tests {
                 recipe.new_instance(version).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn availability_follows_platform_and_glibc() {
+        use flint_platform::hardware::Hardware;
+        let p = serde_json::json!({
+            "support": {"linux-x64": "ci", "macos-arm64": "ok"},
+            "requires": {"glibc": "2.34"}
+        });
+        let hw = |os: &str, arch: &str, glibc: Option<&str>| Hardware {
+            os: os.into(),
+            arch: arch.into(),
+            glibc: glibc.map(Into::into),
+            ..Default::default()
+        };
+        let a = availability(&p, "cpu", &hw("linux", "x86_64", Some("2.39")));
+        assert_eq!(
+            (a["available"].clone(), a["variant"].clone()),
+            (true.into(), "cpu".into())
+        );
+        let a = availability(&p, "cpu", &hw("linux", "x86_64", Some("2.31")));
+        assert_eq!(a["reason"]["code"], "package_glibc_too_old");
+        assert!(a["variant"].is_null());
+        let a = availability(&p, "directml", &hw("windows", "x86_64", None));
+        assert_eq!(a["reason"]["code"], "package_platform_unsupported");
+        assert_eq!(a["reason"]["params"]["platform"], "windows-x64");
+        assert_eq!(
+            availability(&p, "metal", &hw("macos", "aarch64", None))["available"],
+            true
+        );
+        assert!(older("2.9", "2.34") && !older("2.34", "2.34") && !older("2.40", "2.34"));
     }
 
     #[test]

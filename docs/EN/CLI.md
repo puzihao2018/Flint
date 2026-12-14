@@ -26,6 +26,7 @@ The app ships `flint` next to itself:
 | `flint logs <id> [-f]` | Print its recent log, or follow it |
 | `flint add <launcher.yaml>` | Register an app from a manifest. Nothing runs until you start it. |
 | `flint catalog` | List the built-in packages, their releases and which are registered. Works without a running Flint. |
+| `flint doctor` | Describe this machine: OS, CPU architecture, glibc, memory, GPUs with VRAM, the GPU interfaces available (Metal, CUDA, DirectML, Vulkan, ROCm), the runtime variants Flint can install, and the variant each built-in package uses. Works without a running Flint. |
 | `flint runtime ls` | List installed runtimes (one per package, version and hardware variant) with size, path and the services using them |
 | `flint add-release <package> <version>` | Register a built-in release, e.g. `flint add-release mineru 4.1.2` |
 | `flint remove <id>` | Unregister it, stopping it first. Add `--delete-data`, `--delete-environment` or `--delete-models` to delete files too. |
@@ -71,6 +72,6 @@ Send one JSON object per line and read one reply per line:
 {"id": 1, "result": null}
 ```
 
-The methods are `hello`, `snapshot`, `catalog`, `runtimes`, `get`, `save`, `add_release`, `read_manifest`, `install`, `start`, `stop`, `set_auto_start`, `acknowledge`, `removal_preview`, `remove`, `logs`, `log_path` and `subscribe`. Errors come back as `{"id": 1, "error": {"code", "params", "message"}}`. After `subscribe`, the reply carries a snapshot, and from then on the connection only carries events: `{"event": "service_changed", "service": {...}}` or `{"event": "service_removed", "id": "..."}`. Blank lines are keep-alives.
+The methods are `hello`, `snapshot`, `catalog`, `runtimes`, `doctor`, `get`, `save`, `add_release`, `read_manifest`, `install`, `start`, `stop`, `set_auto_start`, `acknowledge`, `removal_preview`, `remove`, `logs`, `log_path` and `subscribe`. Errors come back as `{"id": 1, "error": {"code", "params", "message"}}`. After `subscribe`, the reply carries a snapshot, and from then on the connection only carries events: `{"event": "service_changed", "service": {...}}` or `{"event": "service_removed", "id": "..."}`. Blank lines are keep-alives.
 
 The socket is unauthenticated within your user account, like the files in your data folder. Anything that runs as you can start the commands you have registered.
