@@ -4,6 +4,8 @@
 
 ## 未发布
 
+新应用：**Chroma**，开源向量数据库，用于存储向量嵌入、检索和 AI 记忆，通过本地 HTTP API 访问，数据保存在该服务的文件夹中（macOS、Windows、Linux）。
+
 新应用：**MarkItDown MCP**，微软的 MCP 服务，可把文件和网页（PDF、Word、Excel、PowerPoint、HTML 等）转换为 Markdown 供 AI 智能体使用（macOS、Windows、Linux）。目录条目现在可以自带翻译，在线目录中的应用无需更新 Flint 即可显示译文。
 
 向应用目录添加应用不再需要写 Rust 或发布新版 Flint：`flint recipe init` 生成数据配方起点，`flint recipe lock` 锁定依赖，`flint recipe test` 在临时 Flint 中按 CI 的方式安装、启动、检查并删除。CI 现在会在 macOS、Linux 和 Windows 上测试拉取请求涉及的配方。见贡献指南中的新章节。

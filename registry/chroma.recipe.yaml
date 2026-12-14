@@ -1,0 +1,26 @@
+# Chroma: an open-source vector database for embeddings and retrieval.
+# See docs/EN/RECIPES.md.
+# Locks: flint recipe lock chroma   Test: flint recipe test chroma
+schemaVersion: "0.3"
+id: chroma
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  packages: ["chromadb==${version}"]
+  lockedAt: "2026-12-14T00:00:00Z"
+env:
+  ANONYMIZED_TELEMETRY: "False"
+variants: [cpu]
+parameters:
+  port:
+    default: 8000
+service:
+  protocol: http-api
+  run:
+    script: chroma
+    args: [run, --host, "${host}", --port, "${port}", --path, "${dataDir}"]
+  healthPath: /api/v2/heartbeat
+  check:
+    - path: nanosecond heartbeat
+      exists: true
