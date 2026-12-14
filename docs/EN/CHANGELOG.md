@@ -2,7 +2,7 @@
 
 [简体中文](../CN/CHANGELOG.md)
 
-## Unreleased
+## 0.1.16 — 2026-12-14
 
 Services can now switch version, LM Studio style. Pick a version under **Version** on a built-in service's page (or `flint switch <id> <version>`): Flint stops the service, installs that version if needed, starts it and checks it, keeping the service's ID, port, settings and address. If the new version fails its check, Flint switches back by itself and says why; the old version stays installed, so **Switch back** is quick. Versions whose data is not compatible (MinerU 4.0 and 4.1) keep separate data folders that come back when you switch back. **Run another version alongside** creates a second service instead, and `flint versions <id>` lists what a service can switch to.
 

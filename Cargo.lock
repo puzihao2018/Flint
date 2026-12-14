@@ -1201,7 +1201,7 @@ dependencies = [
 
 [[package]]
 name = "flint-cli"
-version = "0.1.15"
+version = "0.1.16"
 dependencies = [
  "clap",
  "ctrlc",
@@ -1213,7 +1213,7 @@ dependencies = [
 
 [[package]]
 name = "flint-core"
-version = "0.1.15"
+version = "0.1.16"
 dependencies = [
  "flate2",
  "flint-platform",
@@ -1232,7 +1232,7 @@ dependencies = [
 
 [[package]]
 name = "flint-platform"
-version = "0.1.15"
+version = "0.1.16"
 dependencies = [
  "libc",
  "serde",
@@ -3850,7 +3850,7 @@ dependencies = [
 
 [[package]]
 name = "service-launcher"
-version = "0.1.15"
+version = "0.1.16"
 dependencies = [
  "ctrlc",
  "flint-core",
