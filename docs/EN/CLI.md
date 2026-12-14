@@ -27,7 +27,11 @@ The app ships `flint` next to itself:
 | `flint add <launcher.yaml>` | Register an app from a manifest. Nothing runs until you start it. |
 | `flint catalog` | List the built-in packages, their releases and which are registered. Works without a running Flint. |
 | `flint doctor` | Describe this machine: OS, CPU architecture, glibc, memory, GPUs with VRAM, the GPU interfaces available (Metal, CUDA, DirectML, Vulkan, ROCm), the runtime variants Flint can install, and the variant each built-in package uses. Works without a running Flint. |
-| `flint runtime ls` | List installed runtimes (one per package, version and hardware variant) with size, path and the services using them |
+| `flint runtime ls` | List installed runtimes (one per package, version and hardware variant) with size, path, the services using them, last use, and `upToDate` (false when this Flint ships a newer lock for it) |
+| `flint runtime get <package> <version>[+<variant>]` | Install a runtime ahead of time, e.g. before a switch. Waits; an installed, up-to-date runtime is left as it is |
+| `flint runtime update [<runtime>]` | Reinstall runtimes installed from an older lock: one (`mineru/4.1.2+metal`) or all outdated ones |
+| `flint runtime repair <runtime>` | Delete a runtime's environment and install it again from its lock |
+| `flint runtime rm <runtime>` / `--unused` | Delete a runtime no service uses, or every unused one. Models, service data and download caches are kept; a runtime in use is refused (`runtime_in_use`). Nothing is ever deleted automatically. |
 | `flint add-release <package> <version>` | Register a built-in release as a new service, e.g. `flint add-release mineru 4.1.2`. To change an existing service's version, use `flint switch` instead. |
 | `flint versions <id>` | List the versions a built-in service can switch to: current, previous, installed (no download), and whether it keeps the data folder |
 | `flint switch <id> <version>[+<variant>]` | Switch a built-in service to another version, keeping its ID, port, settings and data, e.g. `flint switch mineru 4.0.12`. It stops the service, installs the version if needed, starts it and waits for the health check; if anything fails, Flint switches back by itself and the command exits 1 with the reason (`switch_rolled_back`). A service that was stopped is started for the check and stopped again. |
@@ -77,6 +81,6 @@ Send one JSON object per line and read one reply per line:
 {"id": 1, "result": null}
 ```
 
-The methods are `hello`, `snapshot`, `catalog`, `runtimes`, `doctor`, `get`, `save`, `add_release`, `versions`, `switch`, `read_manifest`, `install`, `start`, `stop`, `set_auto_start`, `acknowledge`, `removal_preview`, `remove`, `logs`, `log_path` and `subscribe`. Errors come back as `{"id": 1, "error": {"code", "params", "message"}}`. After `subscribe`, the reply carries a snapshot, and from then on the connection only carries events: `{"event": "service_changed", "service": {...}}` or `{"event": "service_removed", "id": "..."}`. Blank lines are keep-alives.
+The methods are `hello`, `snapshot`, `catalog`, `runtimes`, `doctor`, `get`, `save`, `add_release`, `versions`, `switch`, `runtime_get`, `runtime_update`, `runtime_repair`, `runtime_remove`, `read_manifest`, `install`, `start`, `stop`, `set_auto_start`, `acknowledge`, `removal_preview`, `remove`, `logs`, `log_path` and `subscribe`. Errors come back as `{"id": 1, "error": {"code", "params", "message"}}`. After `subscribe`, the reply carries a snapshot, and from then on the connection only carries events: `{"event": "service_changed", "service": {...}}` or `{"event": "service_removed", "id": "..."}`. Blank lines are keep-alives.
 
 The socket is unauthenticated within your user account, like the files in your data folder. Anything that runs as you can start the commands you have registered.

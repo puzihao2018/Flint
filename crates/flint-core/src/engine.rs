@@ -252,6 +252,8 @@ pub struct Engine {
     uv: PathBuf,
     registry: Arc<events::Registry>,
     closing: Arc<AtomicBool>,
+    /// Runtimes being installed, updated, repaired or removed on their own.
+    runtime_ops: Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>,
 }
 
 impl Engine {
@@ -268,6 +270,7 @@ impl Engine {
             uv,
             registry: Arc::default(),
             closing: Arc::new(AtomicBool::new(false)),
+            runtime_ops: Arc::default(),
         };
         for mut c in configs {
             c.validate()?;
@@ -336,8 +339,25 @@ impl Engine {
             .map(|e| e.view.clone())
             .ok_or_else(|| msg!("service_not_found"))
     }
+    /// Where a service keeps its data and log. Runtime operations, which act
+    /// for no service, use `@<runtime>` and keep theirs inside the runtime.
     fn instance_dir(&self, id: &str) -> PathBuf {
-        self.root.join("instances").join(id)
+        match id.strip_prefix('@').and_then(runtimes::parse) {
+            Some((package, version, variant)) => self
+                .root
+                .join("runtimes")
+                .join(package)
+                .join(format!("{version}+{variant}"))
+                .join("flint"),
+            None => self.root.join("instances").join(id),
+        }
+    }
+    fn cache_dir(&self, id: &str) -> PathBuf {
+        if id.starts_with('@') {
+            self.instance_dir(id).join("cache")
+        } else {
+            self.root.join("cache").join(id)
+        }
     }
     pub fn log_path(&self, id: &str) -> Result<PathBuf> {
         self.view(id)?;
@@ -711,14 +731,14 @@ sys.exit(p[0].load()())";
     fn process_env(&self, c: &Config, cmd: &mut Command) -> Result<()> {
         let data = self.instance_dir(&c.id).join("data");
         fs::create_dir_all(&data).map_err(err)?;
-        fs::create_dir_all(self.root.join("cache").join(&c.id)).map_err(err)?;
+        fs::create_dir_all(self.cache_dir(&c.id)).map_err(err)?;
         // Tool-specific environment belongs to built-in recipes only; custom
         // commands keep their own.
         if let Some(recipe) = recipes::find(&c.recipe) {
             recipe.env(self, c, cmd);
         }
         cmd.env("LAUNCHER_DATA_DIR", &data)
-            .env("LAUNCHER_CACHE_DIR", self.root.join("cache").join(&c.id))
+            .env("LAUNCHER_CACHE_DIR", self.cache_dir(&c.id))
             .env("LAUNCHER_INSTANCE_ID", &c.id)
             .env("LAUNCHER_PORT", c.port.to_string())
             .env("LAUNCHER_HOST", "127.0.0.1");
@@ -783,6 +803,7 @@ sys.exit(p[0].load()())";
         if recipes::find(&config.recipe).is_none() && config.install_steps.is_empty() {
             return Err(msg!("no_install_steps"));
         }
+        self.runtime_idle(&config)?;
         let (c, cancel) = self.reserve(id, Status::Installing)?;
         let engine = self.clone();
         thread::spawn(move || {
@@ -834,6 +855,7 @@ sys.exit(p[0].load()())";
         if let Some(recipe) = recipes::find(&v.config.recipe) {
             recipe.ready_to_start(&v.config)?;
         }
+        self.runtime_idle(&v.config)?;
         // Reserve first: a repeated start must not bind the port while the first
         // worker is performing its own preflight or starting the real server.
         let (c, cancel) = self.reserve(id, Status::Starting)?;

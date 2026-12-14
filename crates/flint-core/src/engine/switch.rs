@@ -223,6 +223,9 @@ impl Engine {
         if c.runtime.as_deref() == Some(to.as_str()) {
             return Err(msg!("switch_same_version", version = target));
         }
+        if self.runtime_ops.lock().unwrap().contains(&to) {
+            return Err(msg!("runtime_busy", runtime = &to));
+        }
         let was_running;
         {
             let mut state = self.state();
@@ -542,6 +545,10 @@ mod tests {
     use super::*;
     use crate::engine::recipes::Recipe;
 
+    /// Bumping this makes every fixture runtime look outdated.
+    pub(crate) static LOCK_EPOCH: std::sync::atomic::AtomicU32 =
+        std::sync::atomic::AtomicU32::new(0);
+
     /// A recipe whose releases run the lifecycle fixture: 1 and 2 share data,
     /// 3 has its own, 4 crashes at start.
     struct Fixture;
@@ -580,12 +587,23 @@ mod tests {
             format!("fixture {}", c.version)
         }
         fn env(&self, _: &Engine, _: &Config, _: &mut Command) {}
-        fn install(&self, engine: &Engine, c: &Config, _: &AtomicBool) -> Result<()> {
+        fn install(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()> {
+            self.install_runtime(engine, c, cancel)?;
+            engine.update(&c.id, |e| e.view.config.installed = true);
+            engine.save()
+        }
+        fn install_runtime(&self, engine: &Engine, c: &Config, _: &AtomicBool) -> Result<()> {
             let files = engine.runtime_dir(c).join("files");
             fs::create_dir_all(&files).map_err(err)?;
             fs::write(files.join("version"), &c.version).map_err(err)?;
-            engine.update(&c.id, |e| e.view.config.installed = true);
-            engine.save()
+            engine.log(&c.id, "installed");
+            Ok(())
+        }
+        fn lock_digest(&self, version: &str, _: &str) -> Option<String> {
+            Some(format!(
+                "lock-{version}-{}",
+                LOCK_EPOCH.load(Ordering::SeqCst)
+            ))
         }
         fn ready_to_start(&self, _: &Config) -> Result<()> {
             Ok(())
@@ -619,6 +637,18 @@ mod tests {
         }
     }
 
+    /// Register the fixture once, and run these tests one at a time: they
+    /// share the fixture's default port.
+    fn register() -> std::sync::MutexGuard<'static, ()> {
+        static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let mut list = recipes::TEST_RECIPES.lock().unwrap();
+        if !list.iter().any(|r| r.id() == "switchy") {
+            list.push(&Fixture);
+        }
+        guard
+    }
+
     fn settle(engine: &Engine, id: &str) -> View {
         let deadline = Instant::now() + Duration::from_secs(60);
         loop {
@@ -638,6 +668,17 @@ mod tests {
         }
     }
 
+    impl Engine {
+        fn runtimes_of(&self, package: &str) -> Vec<RuntimeInfo> {
+            let mut seen = std::collections::BTreeSet::new();
+            self.runtimes()
+                .unwrap()
+                .into_iter()
+                .filter(|r| r.package == package && seen.insert(r.id.clone()))
+                .collect()
+        }
+    }
+
     fn wait_status(engine: &Engine, id: &str, status: Status) {
         let deadline = Instant::now() + Duration::from_secs(30);
         while engine.view(id).unwrap().status != status {
@@ -648,7 +689,7 @@ mod tests {
 
     #[test]
     fn switching_keeps_the_service_and_rolls_back_on_failure() {
-        recipes::TEST_RECIPES.lock().unwrap().push(&Fixture);
+        let _serial = register();
         let root = tempfile::tempdir().unwrap();
         let engine = Engine::new(root.path().to_path_buf(), root.path().join("no-uv")).unwrap();
         let id = engine.add_release("switchy", "1").unwrap();
@@ -739,6 +780,79 @@ mod tests {
         assert_eq!(
             engine.switch(&id, "2+rocm").unwrap_err().code(),
             "variant_unavailable"
+        );
+        engine.shutdown();
+    }
+
+    #[test]
+    fn runtimes_install_update_repair_and_remove_only_when_unused() {
+        let _serial = register();
+        let root = tempfile::tempdir().unwrap();
+        let engine = Engine::new(root.path().to_path_buf(), root.path().join("no-uv")).unwrap();
+        let id = engine.add_release("switchy", "1").unwrap();
+        engine.install(&id).unwrap();
+        assert!(engine.wait_idle(&id, Duration::from_secs(30)));
+        let one = "switchy/1+cpu";
+
+        let two = engine.runtime_get("switchy/2").unwrap();
+        assert_eq!(two.id, "switchy/2+cpu");
+        assert!(two.installed && two.services.is_empty());
+        assert_eq!(two.up_to_date, Some(true));
+        // Runtime operations log inside the runtime, not as a service.
+        assert!(root
+            .path()
+            .join("runtimes/switchy/2+cpu/flint/service.log")
+            .exists());
+        assert!(!root.path().join("instances/@switchy").exists());
+
+        assert_eq!(
+            engine.runtime_remove(one).unwrap_err().code(),
+            "runtime_in_use"
+        );
+        engine.start(&id).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while engine.view(&id).unwrap().status != Status::Running {
+            assert!(Instant::now() < deadline);
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(
+            engine.runtime_repair(one).unwrap_err().code(),
+            "runtime_in_use_running"
+        );
+        engine.stop(&id).unwrap();
+        assert!(engine.wait_idle(&id, Duration::from_secs(30)));
+
+        // A newer lock makes both outdated; update refreshes them.
+        LOCK_EPOCH.fetch_add(1, Ordering::SeqCst);
+        let list = engine.runtimes_of("switchy");
+        assert!(list.iter().all(|r| r.up_to_date == Some(false)), "{list:?}");
+        let updated = engine.runtime_update(None).unwrap();
+        assert_eq!(updated.len(), 2);
+        assert!(engine
+            .runtimes_of("switchy")
+            .iter()
+            .all(|r| r.up_to_date == Some(true)));
+        assert!(engine.runtime_update(None).unwrap().is_empty());
+
+        // Repair reinstalls from scratch.
+        let file = root.path().join("runtimes/switchy/2+cpu/files/version");
+        fs::write(&file, "broken").unwrap();
+        engine.runtime_repair("switchy/2+cpu").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "2");
+
+        // A busy runtime blocks starting its services.
+        engine.runtime_ops.lock().unwrap().insert(one.into());
+        assert_eq!(engine.start(&id).unwrap_err().code(), "runtime_busy");
+        engine.runtime_ops.lock().unwrap().remove(one);
+
+        let removed = engine.runtime_remove_unused().unwrap();
+        assert_eq!(removed.removed, vec!["switchy/2+cpu".to_owned()]);
+        assert!(removed.freed_bytes > 0);
+        assert!(!root.path().join("runtimes/switchy/2+cpu").exists());
+        assert!(root.path().join("runtimes/switchy/1+cpu").exists());
+        assert_eq!(
+            engine.runtime_remove("switchy/9+cpu").unwrap_err().code(),
+            "release_not_adapted"
         );
         engine.shutdown();
     }

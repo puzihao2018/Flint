@@ -31,7 +31,7 @@ impl Engine {
         paths.push(("data", self.instance_dir(&c.id)));
         // These directories are shared download caches, never instance data.
         if !["uv", "huggingface", "modelscope"].contains(&c.id.as_str()) {
-            paths.push(("data", self.root.join("cache").join(&c.id)));
+            paths.push(("data", self.cache_dir(&c.id)));
         }
         paths
     }
@@ -184,7 +184,7 @@ impl Engine {
     }
 }
 
-fn validate_path(root: &Path, path: &Path) -> Result<()> {
+pub(super) fn validate_path(root: &Path, path: &Path) -> Result<()> {
     use std::path::Component;
     let relative = path
         .strip_prefix(root)

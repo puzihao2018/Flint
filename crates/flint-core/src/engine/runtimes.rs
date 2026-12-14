@@ -71,11 +71,42 @@ pub struct RuntimeInfo {
     pub lock_hash: Option<String>,
     pub installed_at: Option<u64>,
     pub last_used: Option<u64>,
-    /// Services that use it.
+    /// Services that use it. A runtime in use cannot be removed.
     pub services: Vec<String>,
+    /// The package's display name.
+    pub name: String,
+    /// Whether it was installed from the lock this Flint ships for it;
+    /// `false` means `flint runtime update` would refresh it, `null` that it
+    /// is unknown (installed before Flint recorded it).
+    pub up_to_date: Option<bool>,
+    /// A runtime operation (get, update, repair, remove) is running on it.
+    pub busy: bool,
 }
 
-fn sha256(bytes: &[u8]) -> String {
+/// What `flint runtime rm` freed.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovedRuntimes {
+    pub removed: Vec<String>,
+    pub freed_bytes: u64,
+}
+
+/// Holds a runtime for one operation; dropping it releases the runtime.
+struct OpGuard<'a> {
+    engine: &'a Engine,
+    reference: String,
+}
+impl Drop for OpGuard<'_> {
+    fn drop(&mut self) {
+        self.engine
+            .runtime_ops
+            .lock()
+            .unwrap()
+            .remove(&self.reference);
+    }
+}
+
+pub(crate) fn sha256(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     Sha256::digest(bytes)
         .iter()
@@ -126,11 +157,204 @@ impl Engine {
             variant: variant.into(),
             ..Default::default()
         });
-        if let Ok(lock) = fs::read(dir.join("requirements.lock")) {
-            record.lock_hash = Some(sha256(&lock));
+        if let Some(digest) = recipes::find(&c.recipe).and_then(|r| r.lock_digest(version, variant))
+        {
+            record.lock_hash = Some(digest);
         }
         f(&mut record);
         Self::write_record(&dir, &record)
+    }
+    /// Refuse to install or start a service while its runtime is being
+    /// updated, repaired or removed on its own.
+    pub(crate) fn runtime_idle(&self, c: &Config) -> Result<()> {
+        match &c.runtime {
+            Some(reference) if self.runtime_ops.lock().unwrap().contains(reference) => {
+                Err(msg!("runtime_busy", runtime = reference))
+            }
+            _ => Ok(()),
+        }
+    }
+    /// `<package>/<version>[+<variant>]` as a configuration for runtime
+    /// operations (ID `@<runtime>`), with the best variant here when none is
+    /// named.
+    fn runtime_target(&self, reference: &str) -> Result<(&'static dyn recipes::Recipe, Config)> {
+        let invalid = || msg!("runtime_invalid", runtime = reference);
+        let (package, rest) = reference.split_once('/').ok_or_else(invalid)?;
+        let recipe = recipes::find(package).ok_or_else(|| msg!("recipe_unknown"))?;
+        let (version, variant) = match rest.rsplit_once('+') {
+            Some((version, variant)) => (version, variant),
+            None => (
+                rest,
+                recipe.variant().ok_or_else(|| {
+                    msg!(
+                        "package_no_variant",
+                        variants = recipe.catalog()["variants"].to_string()
+                    )
+                })?,
+            ),
+        };
+        let full = self::reference(package, version, variant);
+        parse(&full).ok_or_else(invalid)?;
+        let mut c = recipe.new_instance(version)?;
+        c.id = format!("@{full}");
+        c.runtime = Some(full);
+        Ok((recipe, c))
+    }
+    /// Reserve a runtime for an operation: no other runtime operation, and
+    /// no service using it busy (running, installing...).
+    fn hold(&self, reference: &str) -> Result<OpGuard<'_>> {
+        if let Some(e) = self
+            .state()
+            .values()
+            .find(|e| e.busy && e.view.config.runtime.as_deref() == Some(reference))
+        {
+            return Err(msg!(
+                "runtime_in_use_running",
+                runtime = reference,
+                service = &e.view.config.name
+            ));
+        }
+        if !self
+            .runtime_ops
+            .lock()
+            .unwrap()
+            .insert(reference.to_owned())
+        {
+            return Err(msg!("runtime_busy", runtime = reference));
+        }
+        Ok(OpGuard {
+            engine: self,
+            reference: reference.to_owned(),
+        })
+    }
+    fn runtime_info(&self, reference: &str) -> Result<RuntimeInfo> {
+        self.runtimes()?
+            .into_iter()
+            .find(|r| r.id == reference)
+            .ok_or_else(|| msg!("runtime_not_found", runtime = reference))
+    }
+    /// Install a runtime from its lock, e.g. ahead of a switch. Waits until
+    /// it is done. An installed, up-to-date runtime is left as it is.
+    pub fn runtime_get(&self, reference: &str) -> Result<RuntimeInfo> {
+        let (recipe, c) = self.runtime_target(reference)?;
+        let full = c.runtime.clone().unwrap_or_default();
+        if let Ok(info) = self.runtime_info(&full) {
+            if info.installed && info.up_to_date != Some(false) {
+                return Ok(info);
+            }
+        }
+        let _hold = self.hold(&full)?;
+        self.install_runtime_now(recipe, &c, false)?;
+        self.runtime_info(&full)
+    }
+    /// Reinstall a runtime from the lock this Flint ships: its environment
+    /// (or unpacked files) is deleted and installed again. Downloads come
+    /// from the shared caches where possible.
+    pub fn runtime_repair(&self, reference: &str) -> Result<RuntimeInfo> {
+        let (recipe, c) = self.runtime_target(reference)?;
+        let full = c.runtime.clone().unwrap_or_default();
+        let _hold = self.hold(&full)?;
+        self.install_runtime_now(recipe, &c, true)?;
+        self.runtime_info(&full)
+    }
+    /// Bring runtimes installed from an older lock up to date: `reference`,
+    /// or every outdated runtime when `None`. Returns the runtimes updated.
+    pub fn runtime_update(&self, reference: Option<&str>) -> Result<Vec<RuntimeInfo>> {
+        let targets: Vec<String> = match reference {
+            Some(r) => {
+                let (_, c) = self.runtime_target(r)?;
+                vec![c.runtime.unwrap_or_default()]
+            }
+            None => self
+                .runtimes()?
+                .into_iter()
+                .filter(|r| r.installed && r.up_to_date == Some(false))
+                .map(|r| r.id)
+                .collect(),
+        };
+        let mut updated = Vec::new();
+        for target in targets {
+            let info = self.runtime_info(&target)?;
+            if info.up_to_date == Some(false) {
+                updated.push(self.runtime_repair(&target)?);
+            }
+        }
+        Ok(updated)
+    }
+    fn install_runtime_now(
+        &self,
+        recipe: &dyn recipes::Recipe,
+        c: &Config,
+        fresh: bool,
+    ) -> Result<()> {
+        let dir = self.runtime_dir(c);
+        if fresh {
+            for name in ["env", "files", "files.done", "downloads"] {
+                let path = dir.join(name);
+                validate_runtime_path(&self.root, &path)?;
+                if path.is_dir() {
+                    fs::remove_dir_all(&path).map_err(err)?;
+                } else if path.exists() {
+                    fs::remove_file(&path).map_err(err)?;
+                }
+            }
+        }
+        fs::create_dir_all(&dir).map_err(err)?;
+        // Not installed until this finishes: a failure leaves it marked so.
+        self.touch_runtime(c, |r| r.installed_at = None)?;
+        self.log(
+            &c.id,
+            msg!(
+                "runtime_installing",
+                runtime = c.runtime.as_deref().unwrap_or_default()
+            ),
+        );
+        let result = recipe.install_runtime(self, c, &self.closing);
+        if let Err(ref error) = result {
+            self.log(&c.id, error);
+            return result;
+        }
+        self.touch_runtime(c, |r| r.installed_at = Some(now()))
+    }
+    /// Delete a runtime no service uses. Nothing else is touched: models,
+    /// service data and download caches stay.
+    pub fn runtime_remove(&self, reference: &str) -> Result<RemovedRuntimes> {
+        let (_, c) = self.runtime_target(reference)?;
+        let full = c.runtime.clone().unwrap_or_default();
+        let info = self.runtime_info(&full)?;
+        if !info.services.is_empty() {
+            return Err(msg!(
+                "runtime_in_use",
+                runtime = &full,
+                services = info.services.join(", ")
+            ));
+        }
+        let _hold = self.hold(&full)?;
+        let dir = self.runtime_dir(&c);
+        validate_runtime_path(&self.root, &dir)?;
+        fs::remove_dir_all(&dir).map_err(err)?;
+        if let Some(parent) = dir.parent() {
+            let _ = fs::remove_dir(parent);
+        }
+        Ok(RemovedRuntimes {
+            removed: vec![full],
+            freed_bytes: info.size_bytes,
+        })
+    }
+    /// Delete every runtime no service uses ("Remove unused").
+    pub fn runtime_remove_unused(&self) -> Result<RemovedRuntimes> {
+        let mut total = RemovedRuntimes {
+            removed: Vec::new(),
+            freed_bytes: 0,
+        };
+        for r in self.runtimes()? {
+            if r.services.is_empty() && !r.busy {
+                let done = self.runtime_remove(&r.id)?;
+                total.removed.extend(done.removed);
+                total.freed_bytes += done.freed_bytes;
+            }
+        }
+        Ok(total)
     }
     /// Give every built-in service a runtime, moving environments installed
     /// by an older Flint from `apps/` into the store. Moving is a rename, so
@@ -220,7 +444,7 @@ impl Engine {
     pub fn runtimes(&self) -> Result<Vec<RuntimeInfo>> {
         let state = self.state();
         let mut list = Vec::new();
-        for recipe in recipes::all() {
+        for recipe in recipes::every() {
             let package = recipe.id();
             let dir = self.root.join("runtimes").join(package);
             let Ok(entries) = fs::read_dir(&dir) else {
@@ -232,6 +456,11 @@ impl Engine {
                 .filter_map(|e| e.file_name().into_string().ok())
                 .collect();
             names.sort();
+            let display = recipe.catalog()["name"]
+                .as_str()
+                .unwrap_or(package)
+                .to_owned();
+            let ops = self.runtime_ops.lock().unwrap().clone();
             for name in names {
                 let id = format!("{package}/{name}");
                 let Some((_, version, variant)) = parse(&id) else {
@@ -239,12 +468,23 @@ impl Engine {
                 };
                 let path = dir.join(&name);
                 let record = Self::read_record(&path).unwrap_or_default();
+                let up_to_date = match (&record.lock_hash, recipe.lock_digest(version, variant)) {
+                    (Some(have), Some(want)) => Some(*have == want),
+                    _ => None,
+                };
+                let complete = path.join("env").is_dir() || path.join("files").is_dir();
                 list.push(RuntimeInfo {
+                    name: display.clone(),
+                    up_to_date,
+                    busy: ops.contains(&id),
                     package: package.into(),
                     version: version.into(),
                     variant: variant.into(),
                     // python-uv and node install into env/, binary into files/.
-                    installed: path.join("env").is_dir() || path.join("files").is_dir(),
+                    // A runtime whose install did not finish has its folder
+                    // but no install time.
+                    installed: complete
+                        && (record.installed_at.is_some() || record.migrated_from.is_some()),
                     size_bytes: removal::tree_bytes(&path)?,
                     path: path.display().to_string(),
                     lock_hash: record.lock_hash,
@@ -261,6 +501,14 @@ impl Engine {
         }
         Ok(list)
     }
+}
+
+/// A runtime path must sit inside `<root>/runtimes/` with no link on the way.
+fn validate_runtime_path(root: &Path, path: &Path) -> Result<()> {
+    if !path.starts_with(root.join("runtimes")) {
+        return Err(msg!("removal_path_outside"));
+    }
+    removal::validate_path(root, path)
 }
 
 #[cfg(test)]

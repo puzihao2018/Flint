@@ -6,6 +6,8 @@
 
 Services can now switch version, LM Studio style. Pick a version under **Version** on a built-in service's page (or `flint switch <id> <version>`): Flint stops the service, installs that version if needed, starts it and checks it, keeping the service's ID, port, settings and address. If the new version fails its check, Flint switches back by itself and says why; the old version stays installed, so **Switch back** is quick. Versions whose data is not compatible (MinerU 4.0 and 4.1) keep separate data folders that come back when you switch back. **Run another version alongside** creates a second service instead, and `flint versions <id>` lists what a service can switch to.
 
+**Settings & storage → Runtimes** lists every installed version with its size, the services using it and when it was last used. Versions in use cannot be removed; **Remove unused** frees the rest, and **Repair** reinstalls one. Nothing is deleted automatically. From the command line: `flint runtime get | update | repair | rm`.
+
 Three new apps in the catalog, each installed with one click and checked on macOS, Windows and Linux in CI:
 
 - **Docling Serve**: converts PDF, Office, HTML and image files to Markdown or JSON through a local HTTP API (CPU).
