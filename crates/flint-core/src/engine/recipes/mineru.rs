@@ -77,6 +77,7 @@ pub fn default_config() -> Config {
         runtime: None,
         model: None,
         previous_runtime: None,
+        update_policy: Default::default(),
     }
 }
 

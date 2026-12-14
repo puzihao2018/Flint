@@ -33,6 +33,8 @@
 | `flint runtime repair <运行时>` | 删除运行时的环境，再按依赖锁重新安装 |
 | `flint runtime rm <运行时>` / `--unused` | 删除没有服务使用的运行时，或全部未使用的。模型、服务数据和下载缓存会保留；仍被使用的运行时会被拒绝（`runtime_in_use`）。Flint 从不自动删除 |
 | `flint add-release <应用包> <版本>` | 把内置版本登记为一个新服务，例如 `flint add-release mineru 4.1.2`。要更换已有服务的版本，请用 `flint switch` |
+| `flint update [<id>] [--check] [--allow-breaking]` | 把内置服务更新到最新版本。`--check` 只列出可用更新（`version`、`update.change` 为 patch/minor/breaking，以及发布说明）。不指定 id 时更新所有策略不是 `off` 的服务；指定时只更新该服务。更新就是切换版本，因此同样会自动回滚。会改变接口的更新（`breaking`，如 MinerU 4.0 到 4.1）需要加 `--allow-breaking`，否则会被拒绝（`update_breaking`） |
+| `flint update-policy <id> notify\|auto-patch\|off` | 设置内置服务对新版本的处理：显示“有可用更新”（默认）、在 Flint 启动时自动安装仅含补丁的更新，或不提醒 |
 | `flint versions <id>` | 列出内置服务可切换的版本：当前、上一个、已安装（无需下载），以及是否沿用数据文件夹 |
 | `flint switch <id> <版本>[+<变体>]` | 把内置服务切换到另一个版本，保留 ID、端口、设置和数据，例如 `flint switch mineru 4.0.12`。会先停止服务，按需安装该版本，再启动并等待健康检查；任何一步失败，Flint 会自动切换回原版本，命令以退出码 1 返回原因（`switch_rolled_back`）。原本停止的服务会为检查而启动，检查后再停止 |
 | `flint remove <id>` | 取消登记（运行中会先停止）。加 `--delete-data`、`--delete-environment` 或 `--delete-models` 同时删除文件 |
@@ -81,6 +83,6 @@ flint stop "$id"
 {"id": 1, "result": null}
 ```
 
-方法有 `hello`、`snapshot`、`catalog`、`runtimes`、`doctor`、`get`、`save`、`add_release`、`versions`、`switch`、`runtime_get`、`runtime_update`、`runtime_repair`、`runtime_remove`、`read_manifest`、`install`、`start`、`stop`、`set_auto_start`、`acknowledge`、`removal_preview`、`remove`、`logs`、`log_path` 和 `subscribe`。错误以 `{"id": 1, "error": {"code", "params", "message"}}` 返回。`subscribe` 的回复携带一份快照，此后该连接只传输事件：`{"event": "service_changed", "service": {...}}` 或 `{"event": "service_removed", "id": "..."}`。空行用于保活。
+方法有 `hello`、`snapshot`、`catalog`、`runtimes`、`doctor`、`get`、`save`、`add_release`、`versions`、`switch`、`runtime_get`、`runtime_update`、`runtime_repair`、`runtime_remove`、`updates`、`update`、`set_update_policy`、`read_manifest`、`install`、`start`、`stop`、`set_auto_start`、`acknowledge`、`removal_preview`、`remove`、`logs`、`log_path` 和 `subscribe`。错误以 `{"id": 1, "error": {"code", "params", "message"}}` 返回。`subscribe` 的回复携带一份快照，此后该连接只传输事件：`{"event": "service_changed", "service": {...}}` 或 `{"event": "service_removed", "id": "..."}`。空行用于保活。
 
 在你的用户账户内，这个 socket 不做额外认证，与数据目录中的文件一样：任何以你的身份运行的程序都能启动你登记过的命令。

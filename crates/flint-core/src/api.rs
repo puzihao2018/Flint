@@ -91,6 +91,21 @@ pub enum Request {
         id: String,
         version: String,
     },
+    /// Services with an update available under their policy.
+    Updates,
+    /// Update a built-in service to its newest release (a switch). A
+    /// breaking update needs `allowBreaking`.
+    Update {
+        id: String,
+        #[serde(default, rename = "allowBreaking")]
+        allow_breaking: bool,
+    },
+    /// What a built-in service does about new releases: `notify`,
+    /// `auto-patch` or `off`.
+    SetUpdatePolicy {
+        id: String,
+        policy: crate::engine::UpdatePolicy,
+    },
     /// Start (or stop starting) a service whenever Flint starts.
     SetAutoStart {
         id: String,
@@ -174,6 +189,9 @@ impl Engine {
             Request::Stop { id } => ok(self.stop(&id)?),
             Request::Versions { id } => ok(self.versions(&id)?),
             Request::Switch { id, version } => ok(self.switch(&id, &version)?),
+            Request::Updates => ok(self.updates()),
+            Request::Update { id, allow_breaking } => ok(self.apply_update(&id, allow_breaking)?),
+            Request::SetUpdatePolicy { id, policy } => ok(self.set_update_policy(&id, policy)?),
             Request::SetAutoStart { id, enabled } => ok(self.set_auto_start(&id, enabled)?),
             Request::Acknowledge { id } => ok(self.acknowledge(&id)?),
             Request::RemovalPreview { id } => ok(self.removal_preview(&id)?),
