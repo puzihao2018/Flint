@@ -84,7 +84,8 @@ environment:
   mode: managed
   kind: binary
   github: ggml-org/llama.cpp       # 发布压缩包所在的 GitHub 仓库
-  tag: "b${version}"               # 版本对应的发布标签
+  tag: "v${version}"               # 版本对应的发布标签
+  assetsTagFile: nightly-tag.txt   # 可选：其内容指明存放压缩包的发布
   assets:                          # 各平台、各变体的资源文件名模式
     linux-x64:
       cpu: ["llama-${tag}-bin-ubuntu-x64.tar.gz"]

@@ -57,9 +57,23 @@ def version_of(tag_pattern, tag):
     return tag[len(prefix) : len(tag) - len(suffix) if suffix else None]
 
 
+def fetch_text(url):
+    request = urllib.request.Request(url, headers={"User-Agent": "flint-pin"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read().decode().strip()
+
+
 def pin(env, version):
     tag = env["tag"].replace("${version}", version)
     release = api(f"repos/{env['github']}/releases/tags/{tag}")
+    pointer = env.get("assetsTagFile")
+    if pointer:
+        # This release names another one (e.g. a nightly build) that carries
+        # the archives; ${tag} in the patterns is that one's tag.
+        [file] = [a for a in release["assets"] if a["name"] == pointer]
+        tag = fetch_text(file["browser_download_url"])
+        print(f"{env['tag'].replace('${version}', version)}: archives come from {tag}", file=sys.stderr)
+        release = api(f"repos/{env['github']}/releases/tags/{tag}")
     assets = {a["name"]: a for a in release["assets"]}
     pinned = {}
     for platform, variants in env["assets"].items():
@@ -84,7 +98,7 @@ def pin(env, version):
                     }
                 )
             pinned.setdefault(platform, {})[variant] = files
-    return tag, release, pinned
+    return tag, release, pinned, (tag if pointer else None)
 
 
 def main():
@@ -124,11 +138,13 @@ def main():
             )
     stale = []
     for r in releases:
-        tag, release, pinned = pin(env, r["version"])
+        tag, release, pinned, build = pin(env, r["version"])
         print(f"{tag}: published {release.get('published_at')}", file=sys.stderr)
-        if r.get("artifacts") != pinned:
+        if r.get("artifacts") != pinned or r.get("buildTag") != build:
             stale.append(r["version"])
             r["artifacts"] = pinned
+            if build:
+                r["buildTag"] = build
     text = json.dumps(catalog, ensure_ascii=False, indent=2) + "\n"
     if args.check:
         if stale:

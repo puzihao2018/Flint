@@ -57,9 +57,15 @@ struct Environment {
     /// binary: the GitHub repository whose releases carry the archives.
     #[serde(default)]
     github: String,
-    /// binary: release tag for a version, e.g. `b${version}`.
+    /// binary: release tag for a version, e.g. `v${version}`.
     #[serde(default)]
     tag: String,
+    /// binary: when that release ships no archives itself, an asset of it
+    /// whose text names the release that does (llama.cpp's stable releases
+    /// point at a nightly build this way). Only scripts/pin-binary.py reads it.
+    #[serde(default)]
+    #[allow(dead_code)]
+    assets_tag_file: Option<String>,
     /// binary: asset names per platform key and variant (`${tag}` allowed),
     /// which scripts/pin-binary.py resolves to URL + SHA-256 in the catalog.
     #[serde(default)]

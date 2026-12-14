@@ -85,7 +85,8 @@ environment:
   mode: managed
   kind: binary
   github: ggml-org/llama.cpp       # whose GitHub releases carry the archives
-  tag: "b${version}"               # the release tag of a version
+  tag: "v${version}"               # the release tag of a version
+  assetsTagFile: nightly-tag.txt   # optional: names the release with the archives
   assets:                          # asset name patterns per platform and variant
     linux-x64:
       cpu: ["llama-${tag}-bin-ubuntu-x64.tar.gz"]
