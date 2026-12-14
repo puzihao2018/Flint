@@ -18,11 +18,18 @@ Open `http://127.0.0.1:4173`. The build checks local assets, anchor targets, dup
 - `index.html`: English copy, page structure, links, and accessible product demo markup.
 - `site.js`: Chinese copy, persisted language choice, simulated service controls, menu bar preview, and clipboard interaction.
 - `style.css`: responsive layouts, focus states, reduced-motion behavior, and Flint's existing green/cream/gold palette.
-- `assets/`: existing Flint brand artwork; no third-party artwork.
+- `assets/`: Flint brand artwork and the social card (`social.png`, 1280×640); no third-party artwork.
+- Screenshots and the hero GIF are not in `website/`: they live in `docs/images/`, shared with both READMEs, and the build copies the ones the page uses to `screens/`.
+
+## Catalog, screenshots and social card
+
+The catalog cards on the site and the "What you can run" tables in both READMEs are generated from `registry/*.json`. After adding or changing a package, run `python3 scripts/render-catalog.py` (Chinese descriptions live in that script; it refuses to run without one). CI runs it with `--check`.
+
+Screenshots come from a real build on a clean data folder: `scripts/screenshots/capture.py` drives the app through tauri-driver, installs Docling Serve, Playwright MCP and two MinerU versions for real, and writes English and Chinese screenshots, `hero.gif` (under 5 MB) and `agent-session.txt`, the transcript shown in the agent sections. Before each release, run **Actions → Screenshots → Run workflow**, download the `screenshots` artifact into `docs/images/`, paste `agent-session.txt` into the agent sections of the READMEs and the site, then regenerate the social card with `NODE_PATH="$(npm root -g)" node scripts/screenshots/social-card.cjs`. The app has no dark theme, so app screenshots are light; the site itself follows the visitor's light or dark setting.
 
 The preview is explicitly a simulation. It does not connect to localhost services or present simulated status as a real service check. Keep supported features and planned work separate. No invented metrics, testimonials, star counts, or supported integrations.
 
-The download buttons link to the macOS DMG, Windows installer, and Linux .deb and AppImage attached to the tagged GitHub release; the visitor's system is highlighted. When publishing a new version, update the version and asset URLs in the website (`index.html` and the Chinese version line in `site.js`), both READMEs, and both user guides, after the release is published so the links never point at a draft.
+The download buttons link to the macOS DMG, Windows installer, and Linux .deb and AppImage attached to the tagged GitHub release. The hero button points at the download for the visitor's system and names it. When publishing a new version, update the version and asset URLs in the website (`index.html`, including the JSON-LD block, and the Chinese version lines in `site.js`), both READMEs, and both user guides, after the release is published so the links never point at a draft.
 
 ## Deployment
 

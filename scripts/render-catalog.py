@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Render the "What you can run" catalog from registry/*.json.
+
+Writes the tables between `<!-- catalog:start -->` and `<!-- catalog:end -->`
+in README.md and docs/CN/README.md, and the catalog cards (plus their Chinese
+strings) in website/index.html and website/site.js.
+
+  python3 scripts/render-catalog.py          # rewrite the files
+  python3 scripts/render-catalog.py --check  # fail if they are out of date (CI)
+"""
+import html
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+START, END = "<!-- catalog:start -->", "<!-- catalog:end -->"
+JS_START, JS_END = "/* catalog:start */", "/* catalog:end */"
+
+# Registry text is English. Chinese copy for the README and website lives here;
+# --check fails when a package has no entry.
+ZH = {
+    "mineru": "把 PDF、扫描件和图片解析为 Markdown 和结构化内容。独立环境，本地 HTTP API。",
+    "docling": "通过本地 HTTP API 把 PDF、Word、PowerPoint、HTML 和图片转换为 Markdown、JSON 或 HTML。使用 CPU 运行。",
+    "llama-cpp": "在本地运行 GGUF 大语言模型，提供 OpenAI 兼容的 HTTP API 和自带的聊天页面。模型可选本地文件或 Hugging Face 仓库。",
+    "playwright-mcp": "让 AI Agent 使用真实浏览器：通过 MCP 打开网页、点击、输入、读取页面和截图。以无界面模式运行 Chromium。",
+}
+PROTOCOL = {"http-api": ("HTTP API", "HTTP API"), "mcp-http": ("MCP (Streamable HTTP)", "MCP（Streamable HTTP）")}
+EXPOSES = {"web-ui": ("web UI", "网页界面")}
+PLATFORMS = [("macos-arm64", "macOS"), ("windows-x64", "Windows"), ("linux-x64", "Linux")]
+GPU = {"metal": "Metal", "cuda12": "CUDA 12", "vulkan": "Vulkan", "rocm": "ROCm", "directml": "DirectML"}
+
+
+def packages():
+    out = []
+    for path in sorted((ROOT / "registry").glob("*.json")):
+        data = json.loads(path.read_text())
+        if "releases" in data and "name" in data:
+            out.append(data)
+    # The most familiar tools first; the rest alphabetically.
+    order = ["mineru", "docling", "llama-cpp", "playwright-mcp"]
+    out.sort(key=lambda p: (order.index(p["id"]) if p["id"] in order else len(order), p["name"]))
+    return out
+
+
+def size(p):
+    """Largest measured disk use of the newest release, in GB, or None."""
+    sizes = p["releases"][-1].get("sizes", {})
+    totals = [v.get("environment", 0) + v.get("downloads", 0) for v in sizes.values()]
+    return round(max(totals) / 1e9, 1) if totals else None
+
+
+def interface(p, zh):
+    i = 1 if zh else 0
+    parts = [PROTOCOL.get(p["protocol"], (p["protocol"],) * 2)[i]]
+    parts += [EXPOSES[e][i] for e in p.get("exposes", []) if e in EXPOSES]
+    return " + ".join(parts)
+
+
+def gpu_note(p, zh):
+    variants = [GPU.get(v, v) for v in p.get("unverifiedVariants", [])]
+    if not variants:
+        return ""
+    joined = "、".join(variants) if zh else ", ".join(variants)
+    return f"GPU 构建（{joined}）尚未在真实硬件上验证" if zh else f"GPU builds ({joined}) not yet verified on real hardware"
+
+
+def versions(p):
+    return ", ".join(r["version"] for r in p["releases"])
+
+
+def table(zh):
+    if zh:
+        head = "| 工具 | 用途 | 接口 | 版本 | 磁盘占用 | 许可证 |\n| --- | --- | --- | --- | --- | --- |"
+    else:
+        head = "| Tool | What it does | Interface | Versions | Disk | License |\n| --- | --- | --- | --- | --- | --- |"
+    rows = []
+    for p in packages():
+        desc = ZH[p["id"]] if zh else p["description"]
+        note = gpu_note(p, zh)
+        if note:
+            desc += f" *{note}.*" if not zh else f"*{note}。*"
+        gb = size(p)
+        disk = (f"约 {gb} GB" if zh else f"~{gb} GB") if gb else "—"
+        rows.append(f"| [{p['name']}]({p['upstream']}) | {desc} | {interface(p, zh)} | {versions(p)} | {disk} | {p.get('license', '—')} |")
+    foot = ("所有工具均已在 macOS（Apple Silicon）、Windows x64 和 Linux x86-64 上测试安装并完成真实请求。"
+            "磁盘占用为最新版本的环境加下载的模型，以实测最大值计。表格由 `scripts/render-catalog.py` 从 `registry/` 生成。") if zh else (
+            "Every tool is installed and answers a real request in testing on macOS (Apple Silicon), Windows x64 and Linux x86-64. "
+            "Disk is the newest release's environment plus downloaded models, the largest measured. "
+            "Generated from `registry/` by `scripts/render-catalog.py`.")
+    return "\n".join([head, *rows, "", foot])
+
+
+def cards():
+    out = []
+    for p in packages():
+        key = "cat-" + p["id"]
+        note = gpu_note(p, False)
+        gb = size(p)
+        meta = [interface(p, False), "v" + versions(p).replace(", ", " · v")]
+        if gb:
+            meta.append(f"~{gb} GB")
+        out.append(
+            f'<article class="catalog-card">\n'
+            f'  <div class="catalog-head"><span class="catalog-initial" aria-hidden="true">{html.escape(p["name"][0].upper())}</span>'
+            f'<h3><a href="{html.escape(p["upstream"])}">{html.escape(p["name"])}</a></h3></div>\n'
+            f'  <p data-i18n="{key}">{html.escape(p["description"])}</p>\n'
+            + (f'  <p class="catalog-note" data-i18n="{key}-gpu">{html.escape(note)}.</p>\n' if note else "")
+            + f'  <p class="catalog-meta">{" · ".join(html.escape(m) for m in meta)} · {html.escape(p.get("license", ""))}</p>\n'
+            f"</article>"
+        )
+    return "\n".join(out)
+
+
+def zh_strings():
+    lines = []
+    for p in packages():
+        lines.append(f'  "cat-{p["id"]}": {json.dumps(ZH[p["id"]], ensure_ascii=False)},')
+        note = gpu_note(p, True)
+        if note:
+            lines.append(f'  "cat-{p["id"]}-gpu": {json.dumps(note + "。", ensure_ascii=False)},')
+    return "\n".join(lines)
+
+
+def splice(text, start, end, body, path):
+    pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.S)
+    if not pattern.search(text):
+        sys.exit(f"{path}: missing {start} ... {end}")
+    return pattern.sub(lambda _: f"{start}\n{body}\n{end}", text)
+
+
+def main():
+    check = "--check" in sys.argv
+    missing = [p["id"] for p in packages() if p["id"] not in ZH]
+    if missing:
+        sys.exit(f"Add Chinese descriptions to scripts/render-catalog.py for: {', '.join(missing)}")
+    targets = [
+        (ROOT / "README.md", START, END, table(False)),
+        (ROOT / "docs/CN/README.md", START, END, table(True)),
+        (ROOT / "website/index.html", START, END, cards()),
+        (ROOT / "website/site.js", JS_START, JS_END, zh_strings()),
+    ]
+    stale = []
+    for path, start, end, body in targets:
+        old = path.read_text()
+        new = splice(old, start, end, body, path)
+        if new != old:
+            stale.append(path.relative_to(ROOT))
+            if not check:
+                path.write_text(new)
+    if check and stale:
+        sys.exit(f"Catalog out of date in {', '.join(map(str, stale))}; run python3 scripts/render-catalog.py")
+    print("Catalog " + ("up to date" if check or not stale else f"written to {', '.join(map(str, stale))}"))
+
+
+if __name__ == "__main__":
+    main()

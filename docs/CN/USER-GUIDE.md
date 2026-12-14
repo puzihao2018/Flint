@@ -9,13 +9,13 @@
 
 Flint 把命令行服务的安装、启动、端口配置和日志放到一个桌面应用里。首个内置配方是 MinerU；也可以添加已有的 HTTP API、MCP HTTP 服务或 Web App 启动命令。
 
-**当前版本：0.1.15 alpha · macOS（Apple Silicon）、Windows x64、Linux x86-64。** 暂不提供 Intel Mac 版本。Flint 使用 Tauri 2、Rust、React 和 TypeScript，源码采用 [MIT](../../LICENSE)。
+**当前版本：0.1.16 alpha · macOS（Apple Silicon）、Windows x64、Linux x86-64。** 暂不提供 Intel Mac 版本。Flint 使用 Tauri 2、Rust、React 和 TypeScript，源码采用 [MIT](../../LICENSE)。
 
 ## 安装与使用
 
 Flint 面向希望通过图形界面托管服务的用户。对于提供清单的项目，可以直接导入、按需安装依赖并启动，无需编写代码。macOS 版通过 DMG 安装，Windows 版提供安装程序，Linux 版提供 .deb 和 AppImage。
 
-1. 从 [0.1.15 发布页](https://github.com/puzihao2018/Flint/releases/tag/v0.1.15)下载 Flint，SHA-256 校验文件也在其中。macOS 上打开 [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.15/Flint-0.1.15-macOS-arm64.dmg)，将 Flint 拖入「应用程序」。Windows 和 Linux 见[下文](#windows-与-linux)。
+1. 从 [0.1.16 发布页](https://github.com/puzihao2018/Flint/releases/tag/v0.1.16)下载 Flint，SHA-256 校验文件也在其中。macOS 上打开 [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-macOS-arm64.dmg)，将 Flint 拖入「应用程序」。Windows 和 Linux 见[下文](#windows-与-linux)。
 2. 打开 Flint，在「应用市场 → MinerU」选择版本并部署。首次部署需要网络下载 Python、依赖和模型，耗时和磁盘占用取决于配置。
 3. 打开启动开关，等待检查通过，复制服务地址给需要它的客户端。
 4. 改端口时先停止服务，修改并保存，再启动。

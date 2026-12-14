@@ -8,13 +8,13 @@
 
 Flint brings installation, startup, port configuration, and logs for command-line services into a desktop app. MinerU is the first built-in recipe. You can also add startup commands for existing HTTP APIs, MCP HTTP servers, and web apps.
 
-**Current version: 0.1.15 alpha · macOS (Apple Silicon), Windows x64, Linux x86-64.** Intel Mac builds are not available. Flint uses Tauri 2, Rust, React, and TypeScript and is licensed under [MIT](../../LICENSE).
+**Current version: 0.1.16 alpha · macOS (Apple Silicon), Windows x64, Linux x86-64.** Intel Mac builds are not available. Flint uses Tauri 2, Rust, React, and TypeScript and is licensed under [MIT](../../LICENSE).
 
 ## Installation and usage
 
 Flint is designed for people who want to host services through a graphical interface. When a project supplies a manifest, import it, install any declared dependencies, and start it without writing code. Flint ships as a DMG for macOS, an installer for Windows, and a .deb or AppImage for Linux.
 
-1. Download Flint from the [0.1.15 release page](https://github.com/puzihao2018/Flint/releases/tag/v0.1.15), which also has SHA-256 checksums. On macOS, open the [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.15/Flint-0.1.15-macOS-arm64.dmg) and drag Flint into Applications. For Windows and Linux, see [below](#windows-and-linux).
+1. Download Flint from the [0.1.16 release page](https://github.com/puzihao2018/Flint/releases/tag/v0.1.16), which also has SHA-256 checksums. On macOS, open the [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-macOS-arm64.dmg) and drag Flint into Applications. For Windows and Linux, see [below](#windows-and-linux).
 2. Open Flint, go to **App market → MinerU**, choose a version, and install it. The first installation downloads Python, dependencies, and models; time and disk usage depend on the configuration.
 3. Turn on the service, wait for its checks to pass, and copy its address into your client.
 4. To change a port, stop the service, edit and save the port, then start it again.

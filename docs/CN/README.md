@@ -1,36 +1,104 @@
-# Flint
+<div align="center">
+  <img src="../../branding/app-icon.svg" width="88" alt="Flint 标志" />
+  <h1>Flint</h1>
+  <p><strong>把本地 AI 工具变成一键启动的服务。</strong><br />从应用市场安装，随时切换版本，任何 Agent 都能调用。</p>
 
-在自己的电脑上运行 Web 应用、HTTP API 和 MCP 服务，支持 macOS、Windows 和 Linux。项目只需添加一次，之后就能从菜单栏或托盘启停服务、查看运行状态、复制本地地址。脚本和编程 Agent 也可以通过 `flint` 命令行完成同样的操作。
+  <p>
+    <a href="https://github.com/puzihao2018/Flint/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/puzihao2018/Flint?include_prereleases&label=release&color=2b4a3f" /></a>
+    <img alt="macOS、Windows、Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-supported-2b4a3f" />
+    <a href="../../LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/license-MIT-d6a23c" /></a>
+    <a href="https://github.com/puzihao2018/Flint/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/puzihao2018/Flint?style=flat&color=d6a23c" /></a>
+  </p>
 
-[下载](#获取-flint) · [试用交互演示](https://zihaopu.cn/Flint/?lang=zh-CN) · [English](../../README.md)
+  <p>
+    <a href="#安装"><strong>下载</strong></a> ·
+    <a href="https://zihaopu.cn/Flint/?lang=zh-CN">网站</a> ·
+    <a href="#给-agent-用">给 Agent 用</a> ·
+    <a href="../../README.md">English</a>
+  </p>
 
-![导入项目清单，打开服务开关，复制本地地址。菜单栏示例中，Web 应用正在 3000 端口运行，MCP 服务已停止。](images/menu-bar.png)
+  <img src="../images/hero.gif" width="860" alt="在 Flint 应用市场打开 Docling Serve，安装、启动并复制本地地址。" />
+</div>
 
-**已有 Web 应用？** 导入它的 `launcher.yaml`，或选中项目目录并填写一次启动命令。Flint 会记住端口，关闭主窗口后应用仍在后台运行。
+MinerU、Docling、llama.cpp 这类优秀的本地 AI 工具，往往只提供一份终端教程：要自己搭 Python 环境、等模型下载、记住启动命令、管好端口。Flint 把它们变成看得见的服务：在应用市场选中，点击**安装**，打开开关，它就会一直在固定的 `http://127.0.0.1` 地址上响应，直到你关掉它。不用终端，不用 Docker。
 
-**想安装本地工具？** 在应用市场选择支持的版本，由 Flint 安装独立环境。打开控制台就能检查服务是否就绪、查看运行日志。
+<p align="center"><img src="../images/catalog-zh.png" width="760" alt="Flint 中文界面的应用市场。" /></p>
 
-## 获取 Flint
+## 可以运行什么
 
-**Flint 0.1.15 · alpha。** 校验文件见[发布页](https://github.com/puzihao2018/Flint/releases/tag/v0.1.15)。
+<!-- catalog:start -->
+| 工具 | 用途 | 接口 | 版本 | 磁盘占用 | 许可证 |
+| --- | --- | --- | --- | --- | --- |
+| [MinerU](https://github.com/opendatalab/MinerU) | 把 PDF、扫描件和图片解析为 Markdown 和结构化内容。独立环境，本地 HTTP API。 | HTTP API | 4.0.12, 4.1.2 | 约 0.7 GB | MinerU Open Source License (Apache-2.0 with additional terms) |
+| [Docling Serve](https://github.com/docling-project/docling-serve) | 通过本地 HTTP API 把 PDF、Word、PowerPoint、HTML 和图片转换为 Markdown、JSON 或 HTML。使用 CPU 运行。 | HTTP API | 1.42.0 | 约 3.9 GB | MIT |
+| [llama.cpp server](https://github.com/ggml-org/llama.cpp) | 在本地运行 GGUF 大语言模型，提供 OpenAI 兼容的 HTTP API 和自带的聊天页面。模型可选本地文件或 Hugging Face 仓库。*GPU 构建（CUDA 12、Metal、Vulkan）尚未在真实硬件上验证。* | HTTP API + 网页界面 | 1.1.1 | 约 0.1 GB | MIT |
+| [Playwright MCP](https://github.com/microsoft/playwright-mcp) | 让 AI Agent 使用真实浏览器：通过 MCP 打开网页、点击、输入、读取页面和截图。以无界面模式运行 Chromium。 | MCP（Streamable HTTP） | 0.0.87 | 约 1.0 GB | Apache-2.0 |
+
+所有工具均已在 macOS（Apple Silicon）、Windows x64 和 Linux x86-64 上测试安装并完成真实请求。磁盘占用为最新版本的环境加下载的模型，以实测最大值计。表格由 `scripts/render-catalog.py` 从 `registry/` 生成。
+<!-- catalog:end -->
+
+你也可以添加自己的 Web 应用、HTTP API 或 MCP 服务：选择项目目录并填写启动命令，或导入项目提供的 [`launcher.yaml`](#接入你的工具)。
+
+## 为什么用 Flint
+
+- **安装不用终端。** 应用市场会告诉你这台电脑能否运行、占用多少磁盘、使用什么许可证。Flint 按固定、可复现的依赖锁定搭建独立环境，下载模型，确认 API 正常响应后才标记为就绪。
+- **安全地切换版本。** 老客户端还在用 MinerU 旧版 API？在服务页换一个版本即可。Flint 会停止服务、按需安装该版本、启动并做健康检查；任何一步失败都会自动切回原版本。已安装的版本无需重新下载；也可以让两个版本用各自的端口并行运行。
+- **常驻后台，不打扰你。** 关闭窗口后服务继续运行。菜单栏（macOS）或托盘（Windows、Linux）可以查看状态、启停服务、复制地址。打开**登录时在后台启动 Flint**，并把服务设为**随 Flint 启动**，需要时它们已经就绪。
+
+<p align="center"><img src="../images/quick-panel-zh.png" width="320" alt="Flint 快捷面板，列出正在运行的服务及其本地地址。" /></p>
+
+## 给 Agent 用
+
+应用里的每个操作都有对应命令。`flint` 连接正在运行的应用（没有桌面环境时用 `flint serve`），等待健康检查通过，加 `--json` 输出 JSON。编程 Agent 和脚本拿到的是一个稳定的地址，而不是一个需要看管的进程。
+
+```console
+$ flint add-release playwright-mcp 0.0.87
+$ flint start playwright-mcp-0-0-87          # 等待 MCP 握手通过
+$ flint status
+$ flint mcp-config playwright-mcp-0-0-87     # 粘贴到 Claude Code、Cursor、Codex 等客户端
+```
+
+MCP 服务通过 Streamable HTTP 提供，任何 MCP 客户端都能按 URL 连接。退出码和错误码的说明见[命令行指南](CLI.md)和[给编程 AI 的指南](AI-INTEGRATION.md)。
+
+## 安装
+
+**Flint 0.1.16 · 测试版。** 校验文件见[发布页](https://github.com/puzihao2018/Flint/releases/tag/v0.1.16)。
 
 | 系统 | 下载 |
 | --- | --- |
-| macOS 13+，Apple Silicon | [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.15/Flint-0.1.15-macOS-arm64.dmg)：打开后将 Flint 拖入「应用程序」 |
-| Windows 10/11，x64 | [安装程序（.exe）](https://github.com/puzihao2018/Flint/releases/download/v0.1.15/Flint-0.1.15-windows-x64-setup.exe)：为当前用户安装，无需管理员权限 |
-| Linux x86-64 | Debian/Ubuntu 用 [.deb](https://github.com/puzihao2018/Flint/releases/download/v0.1.15/Flint-0.1.15-linux-amd64.deb)，或使用 [AppImage](https://github.com/puzihao2018/Flint/releases/download/v0.1.15/Flint-0.1.15-linux-amd64.AppImage)（`chmod +x` 后运行） |
+| macOS 13+，Apple Silicon | [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-macOS-arm64.dmg)：打开后将 Flint 拖入「应用程序」 |
+| Windows 10/11，x64 | [安装程序（.exe）](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-windows-x64-setup.exe)：为当前用户安装，无需管理员权限 |
+| Linux x86-64 | Debian/Ubuntu 用 [.deb](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-linux-amd64.deb)，或使用 [AppImage](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-linux-amd64.AppImage)（`chmod +x` 后运行） |
 
-每个版本都包含 [`flint` 命令行](CLI.md)，并可从 GitHub Release 一键更新。安装包暂未进行代码签名：Mac 版采用 ad-hoc 签名，**尚未经过 Apple 公证**；Windows 上 SmartScreen 可能提示风险，选择「更多信息 → 仍要运行」。暂不支持 Intel Mac。首次部署 MinerU 需要下载依赖和模型。安装、兼容性与卸载说明见[使用指南](USER-GUIDE.md)。
+每个版本都包含 [`flint` 命令行](CLI.md)，并可从 GitHub Release 自动更新，安装前会校验更新包签名。
 
-## 接入你的项目
+> [!NOTE]
+> **安装包暂未进行代码签名。** Mac 版采用 ad-hoc 签名，尚未经过 Apple 公证，首次打开会被拦截：请在「系统设置 → 隐私与安全性」中点击「仍要打开」。Windows 上 SmartScreen 可能提示风险，选择「更多信息 → 仍要运行」。如需确认文件完整，可对照发布页的 SHA-256 校验值。暂不支持 Intel Mac。安装、兼容性与卸载说明见[使用指南](USER-GUIDE.md)。
 
-要让用户直接导入你的项目，请随项目提供 [launcher.yaml](../../examples/python-webapp/launcher.yaml)，写明启动命令、端口设置和必要的安装步骤。
+## 与其他工具的区别
 
-[接入规范](COMMAND-CONTRACT.md) · [给编程 AI 的指南](AI-INTEGRATION.md) · [命令行](CLI.md) · [Node 示例](NODE-EXAMPLE.md) · [Python/uv 示例](PYTHON-EXAMPLE.md)
+Flint 可以和你已经在用的工具并存。
 
-**用脚本或 Agent 控制 Flint？** `flint status --json`、`flint start <id>`（等待健康检查通过）、`flint logs <id> -f` 以及 `flint serve`（不打开应用运行 Flint）的用法见[命令行指南](CLI.md)。
+| 如果你想要… | 可以选择 | Flint 的不同之处 |
+| --- | --- | --- |
+| 海量社区一键 AI 应用 | [Pinokio](https://github.com/pinokiocomputer/pinokio) | Flint 的应用市场更小、经过筛选：每个条目都有固定可复现的依赖锁定、健康检查，并在三个系统上由 CI 测试。每个工具都是常驻服务，地址固定，可切换版本并自动回滚，还提供给 Agent 用的命令行。 |
+| 与大模型聊天或提供模型服务 | [LM Studio](https://lmstudio.ai/)、[Ollama](https://ollama.com/) | 它们是出色的模型运行器。Flint 管理模型之外的本地工具，例如文档解析和 MCP 服务，也能把 llama.cpp server 作为其中一个服务运行。 |
+| 在容器里运行 MCP 服务 | [Docker MCP Toolkit](https://docs.docker.com/ai/mcp-catalog-and-toolkit/) | Flint 以原生进程运行工具：无需 Docker Desktop，Mac 上的工具可以直接使用 Apple Silicon。它同时管理 Web 应用和 HTTP API，不只是 MCP。 |
 
-MinerU 提供 HTTP API，不是 MCP。自定义 MCP 服务目前支持 Streamable HTTP，不支持 stdio 和旧式 SSE。
+## 接入你的工具
+
+随项目提供一个 [`launcher.yaml`](../../examples/python-webapp/launcher.yaml)，任何人都能把它导入 Flint：启动命令、端口、安装步骤和健康检查都写在这个小文件里。内置应用也是数据文件（不需要写 Rust），见[编写内置配方](RECIPES.md)。欢迎在 [Issues](https://github.com/puzihao2018/Flint/issues) 中推荐想加入应用市场的工具。
+
+[接入规范](COMMAND-CONTRACT.md) · [接入指南](AI-INTEGRATION.md) · [Node 示例](NODE-EXAMPLE.md) · [Python/uv 示例](PYTHON-EXAMPLE.md)
+
+## 路线图
+
+- **更多应用：** 语音转文字、文字转语音、网页抓取和向量数据库。
+- **无需发布新版应用即可更新的应用市场**，配方经过签名，并开放社区提交。
+- **代码签名与 Apple 公证**，以及 Homebrew 安装。
+- **在真实硬件上验证 llama.cpp 的 GPU 构建**（CUDA、Vulkan、Metal）。
+
+想要某个工具？[提一个 Issue](https://github.com/puzihao2018/Flint/issues/new)。
 
 ## 开发与贡献
 
@@ -43,6 +111,6 @@ npm test
 npm run release:mac      # Windows 和 Linux 上用 release:desktop
 ```
 
-[贡献指南](CONTRIBUTING.md) · [架构](ARCHITECTURE.md) · [验证范围](VALIDATION.md) · [更新记录](CHANGELOG.md) · [网站维护](WEBSITE.md)
+[贡献指南](CONTRIBUTING.md) · [架构](ARCHITECTURE.md) · [验证范围](VALIDATION.md) · [更新记录](CHANGELOG.md) · [网站与截图](WEBSITE.md)
 
-源码采用 [MIT](../../LICENSE) 许可证。第三方软件与模型保留各自许可证，详见[第三方声明](THIRD-PARTY-NOTICES.md)。
+Flint 采用 [MIT](../../LICENSE) 许可证。应用市场中的工具及其模型保留各自许可证，见上表和[第三方声明](THIRD-PARTY-NOTICES.md)。

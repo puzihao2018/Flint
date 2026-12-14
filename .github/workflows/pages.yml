@@ -9,6 +9,8 @@ on:
       - "examples/**"
       - "scripts/check-docs.py"
       - "scripts/build-website.py"
+      - "scripts/render-catalog.py"
+      - "registry/*.json"
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
@@ -18,6 +20,8 @@ on:
       - "examples/**"
       - "scripts/check-docs.py"
       - "scripts/build-website.py"
+      - "scripts/render-catalog.py"
+      - "registry/*.json"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 permissions:
@@ -35,6 +39,8 @@ jobs:
           python-version: "3.12"
       - name: Check documentation links and translations
         run: python3 scripts/check-docs.py
+      - name: Check the generated catalog
+        run: python3 scripts/render-catalog.py --check
       - name: Validate and build website
         run: python3 scripts/build-website.py
       - name: Check JavaScript syntax
