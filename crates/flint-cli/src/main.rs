@@ -608,8 +608,26 @@ fn print_catalog(packages: &Value) {
             } else {
                 format!("  registered as {}", services.join(", "))
             };
+            let platform = text(&p["availability"]["platform"]);
+            let measured = &r["sizes"][&platform];
+            let disk = match measured["environment"].as_u64() {
+                Some(env) => {
+                    let tiers: Vec<String> = measured["models"]
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|(tier, m)| Some(format!("{} {tier}", size(env + m.as_u64()?))))
+                        .collect();
+                    if tiers.is_empty() {
+                        format!("  about {}", size(env))
+                    } else {
+                        format!("  about {}", tiers.join(", "))
+                    }
+                }
+                None => String::new(),
+            };
             println!(
-                "  {:<10} {}{registered}",
+                "  {:<10} {}{disk}{registered}",
                 text(&r["version"]),
                 text(&r["api"])
             );
