@@ -245,5 +245,7 @@
   "Browser tools over MCP with Playwright's bundled Chromium; the browser profile is kept between sessions.": "Browser tools over MCP with Playwright's bundled Chromium; the browser profile is kept between sessions.",
   "MCP 客户端配置": "MCP client config",
   "粘贴到支持 Streamable HTTP 的 MCP 客户端配置中（如 Claude、Cursor、VS Code）。": "Paste into the configuration of an MCP client that supports Streamable HTTP (such as Claude, Cursor or VS Code).",
-  "复制配置": "Copy config"
+  "复制配置": "Copy config",
+  "改用端口 {port} 并启动": "Use port {port} instead and start",
+  "已改用端口 {port}": "Now using port {port}"
 }

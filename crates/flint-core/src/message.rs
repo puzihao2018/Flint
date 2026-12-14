@@ -43,6 +43,11 @@ impl Message {
     pub fn code(&self) -> &'static str {
         self.code
     }
+    /// The same message with one more parameter.
+    pub fn with(mut self, key: &'static str, value: impl Into<Param>) -> Self {
+        self.params.push((key, value.into()));
+        self
+    }
     pub fn param(&self, key: &str) -> Option<&Param> {
         self.params.iter().find(|(k, _)| *k == key).map(|(_, v)| v)
     }

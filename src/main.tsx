@@ -586,6 +586,20 @@ function App() {
       setPending(false);
     }
   };
+  /** Move a service to a free port the engine suggested, then start it. */
+  const switchPort = async (s: Service, port: number) => {
+    setPending(true);
+    try {
+      await core("save", { config: { ...s.config, port } });
+      await core("start", { id: s.config.id });
+      setNotice(t("已改用端口 {port}", { port: String(port) }));
+    } catch (e) {
+      setError(shown(e));
+    } finally {
+      setPending(false);
+      await refresh();
+    }
+  };
   const launch = async (s: Service) => {
     if (active(s)) await action(s, "stop");
     else await action(s, "start");
@@ -1581,6 +1595,24 @@ function App() {
                           {t("已确认旧进程结束，清除记录")}
                         </button>
                       )}
+                      {typeof current.error.params?.suggestedPort ===
+                        "string" &&
+                        !active(current) && (
+                          <button
+                            className="text-button"
+                            disabled={pending}
+                            onClick={() =>
+                              switchPort(
+                                current,
+                                Number(current.error?.params.suggestedPort),
+                              )
+                            }
+                          >
+                            {t("改用端口 {port} 并启动", {
+                              port: String(current.error.params.suggestedPort),
+                            })}
+                          </button>
+                        )}
                     </div>
                   </div>
                 )}

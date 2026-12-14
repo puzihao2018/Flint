@@ -78,7 +78,17 @@ fn http_lifecycle_config_and_port_conflict() {
     let id = add(&e, root.path(), "http");
     let c = e.view(&id).unwrap().config;
     let listener = TcpListener::bind(("127.0.0.1", c.port)).unwrap();
-    assert!(e.start(&id).unwrap_err().code().starts_with("port_in_use"));
+    let error = e.start(&id).unwrap_err();
+    assert!(error.code().starts_with("port_in_use"));
+    // The error names a free port to use instead, also in its JSON form.
+    let json = serde_json::to_value(&error).unwrap();
+    let suggested: u16 = json["params"]["suggestedPort"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_ne!(suggested, c.port);
+    flint_core::engine::ensure_port_free(suggested).unwrap();
     drop(listener);
     e.start(&id).unwrap();
     for _ in 0..30 {
