@@ -398,5 +398,21 @@
   "host_busy": {
     "zh-CN": "另一个 Flint 正在管理这个数据目录：{root}。请使用正在运行的那个，或先关闭它。",
     "en": "Another Flint is already managing this data folder: {root}. Use the one that is running, or quit it first."
+  },
+  "auto_starting": {
+    "zh-CN": "Flint 已启动，按设置自动启动此服务",
+    "en": "Flint started; starting this service automatically as configured"
+  },
+  "auto_start_failed": {
+    "zh-CN": "自动启动失败：{error}",
+    "en": "Could not start automatically: {error}"
+  },
+  "auto_start_interrupted": {
+    "zh-CN": "上次运行被中断，且旧进程可能仍在运行，请确认后清除中断记录",
+    "en": "The last run was interrupted and its process may still be running; check it, then clear the record"
+  },
+  "auto_start_cleared_record": {
+    "zh-CN": "上次运行的进程已结束且端口空闲，已清除中断记录",
+    "en": "The interrupted run's process has ended and its port is free; cleared the record"
   }
 }

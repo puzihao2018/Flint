@@ -73,6 +73,7 @@ pub fn default_config() -> Config {
         model_source: "huggingface".into(),
         installed: false,
         models_ready: false,
+        auto_start: false,
     }
 }
 

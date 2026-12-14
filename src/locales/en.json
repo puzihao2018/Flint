@@ -59,7 +59,7 @@
   "macOS 关闭主窗口后只保留菜单栏图标，服务继续运行。打开主窗口时恢复 Dock 图标。": "On macOS, closing the main window keeps Flint in the menu bar and services running. Reopening the window restores its Dock icon.",
   "明确退出会停止受管服务。进程意外中断时保留诊断记录，不接管其他应用。": "Quitting stops managed services. Unexpected exits leave diagnostic records; Flint does not take over other applications.",
   "停止服务并退出": "Stop services and quit",
-  "· macOS Apple Silicon alpha · 三端适配仍需分别验证": "· macOS Apple Silicon alpha · Other desktop platforms require separate validation",
+  "· 预览版 · macOS、Windows、Linux": "· Preview · macOS, Windows, Linux",
   "还没有服务": "No services yet",
   "从应用市场添加工具，或管理已有项目的启动命令。": "Add a tool from the catalog or manage an existing project's startup command.",
   "浏览应用市场": "Browse app catalog",
@@ -190,5 +190,9 @@
   "正在安装，Flint 即将重启…": "Installing; Flint will restart…",
   "此版本未配置更新签名，无法自动更新。": "This build has no update signing key, so it can't update itself.",
   "安装更新会停止所有由 Flint 启动的服务，然后重启 Flint。继续？": "Installing the update stops every service Flint started, then restarts Flint. Continue?",
-  "更新从 GitHub 发布页下载，安装前会校验签名。": "Updates come from Flint's GitHub releases, and their signature is checked before anything is installed."
+  "更新从 GitHub 发布页下载，安装前会校验签名。": "Updates come from Flint's GitHub releases, and their signature is checked before anything is installed.",
+  "登录系统时在后台启动 Flint": "Open Flint in the background when you log in",
+  "开机登录后 Flint 只在菜单栏或托盘中运行，不打开窗口，并启动设为“随 Flint 启动”的服务。": "After you log in, Flint runs in the menu bar or tray without opening a window, and starts the services set to start with Flint.",
+  "随 Flint 启动": "Start with Flint",
+  "Flint 启动时（包括登录后在后台启动）自动启动此服务": "Start this service whenever Flint starts, including when it opens in the background at login"
 }

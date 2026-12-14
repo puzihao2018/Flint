@@ -20,6 +20,8 @@ open = "5"
 tauri-plugin-updater = "2"
 semver = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls-native-roots"] }
+tauri-plugin-autostart = "2"
+ctrlc = { version = "3", features = ["termination"] }
 
 [dev-dependencies]
 tempfile = "3"

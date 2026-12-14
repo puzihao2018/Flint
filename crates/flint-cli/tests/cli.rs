@@ -115,3 +115,79 @@ fn agents_can_add_start_inspect_stop_and_remove_a_service() {
     let out = flint(&data, &["get", &id]);
     assert_eq!(json(&out)["error"]["code"], "service_not_found");
 }
+
+fn serve(data: &Path, extra: &[&str]) -> Server {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_flint"))
+        .args(["--json", "--data-dir"])
+        .arg(data)
+        .arg("serve")
+        .args(extra)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    assert!(ready.contains("serving"), "{ready}");
+    Server(child)
+}
+
+#[test]
+fn serve_starts_services_marked_to_start_automatically() {
+    let root = tempfile::tempdir().unwrap();
+    let data = root.path().join("data");
+    let server = serve(&data, &[]);
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let python = std::env::var("FLINT_TEST_PYTHON")
+        .unwrap_or_else(|_| if cfg!(windows) { "python" } else { "python3" }.into());
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/service.py");
+    let manifest = root.path().join("launcher.yaml");
+    std::fs::write(
+        &manifest,
+        format!(
+            "schemaVersion: \"0.2\"\nid: test.auto\nversion: \"1.0.0\"\nname: Auto\n\
+             platforms: [macos, linux, windows]\nenvironment:\n  mode: existing\n\
+             parameters:\n  port:\n    default: {port}\nservice:\n  protocol: http-api\n  run:\n    \
+             program: {python:?}\n    args: [{fixture:?}, --port, \"${{port}}\", --mode, http]\n  \
+             healthPath: /health\n",
+            fixture = fixture.display().to_string(),
+        ),
+    )
+    .unwrap();
+    let out = flint(&data, &["add", manifest.to_str().unwrap()]);
+    let id = json(&out)["id"].as_str().unwrap().to_owned();
+    let out = flint(&data, &["auto-start", &id, "on"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(json(&out)["config"]["autoStart"], true);
+    assert_eq!(
+        flint(&data, &["auto-start", &id, "maybe"]).status.code(),
+        Some(2)
+    );
+    drop(server);
+
+    // --no-auto-start leaves it alone.
+    let server = serve(&data, &["--no-auto-start"]);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(json(&flint(&data, &["get", &id]))["status"], "stopped");
+    drop(server);
+
+    // A plain serve starts it.
+    let _server = serve(&data, &[]);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut service = json(&flint(&data, &["get", &id]));
+    while service["status"] != "running" && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        service = json(&flint(&data, &["get", &id]));
+    }
+    assert_eq!(service["status"], "running", "{service}");
+    let out = flint(&data, &["auto-start", &id, "off"]);
+    assert_eq!(json(&out)["config"]["autoStart"], false);
+    let out = flint(&data, &["stop", &id, "--timeout", "15"]);
+    assert_eq!(json(&out)["status"], "stopped");
+}

@@ -21,6 +21,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager, State,
 };
+use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_dialog::DialogExt;
 use updates::{UpdateStatus, Updates};
 
@@ -80,6 +81,27 @@ fn set_check_updates(
     app.emit("preferences-changed", &prefs)
         .map_err(Message::raw)?;
     Ok(prefs)
+}
+/// Passed by the login item: start in the tray without opening a window.
+const HIDDEN_ARG: &str = "--hidden";
+
+/// Whether Flint opens when the user logs in. The operating system's login
+/// item (a LaunchAgent on macOS, the Run key on Windows, an XDG autostart
+/// entry on Linux) is the only record, so this always reads it.
+#[tauri::command]
+fn launch_at_login(app: tauri::AppHandle) -> Result<bool, Message> {
+    app.autolaunch().is_enabled().map_err(Message::raw)
+}
+#[tauri::command]
+fn set_launch_at_login(app: tauri::AppHandle, enabled: bool) -> Result<bool, Message> {
+    let launcher = app.autolaunch();
+    if enabled {
+        launcher.enable()
+    } else {
+        launcher.disable()
+    }
+    .map_err(Message::raw)?;
+    launcher.is_enabled().map_err(Message::raw)
 }
 #[tauri::command]
 fn update_status(updates: State<Updates>) -> UpdateStatus {
@@ -220,9 +242,18 @@ fn main() {
     let quitting = Arc::new(AtomicBool::new(false));
     let q = quitting.clone();
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            show_main(app.clone())
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            // A login item firing while Flint already runs changes nothing.
+            if !args.iter().any(|a| a == HIDDEN_ARG) {
+                show_main(app.clone())
+            }
         }))
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .app_name("Flint")
+                .args([HIDDEN_ARG])
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Updates::default())
@@ -261,7 +292,27 @@ fn main() {
                 eprintln!("Flint: the local socket is unavailable: {e}");
             }
             app.manage(lock);
+            // Services marked "start with Flint"; the engine reports any that
+            // cannot start on the service itself.
+            let autostart = engine.clone();
+            std::thread::spawn(move || {
+                autostart.start_auto_services();
+            });
             app.manage(engine);
+            // Logging out or shutting down sends SIGTERM (or SIGHUP) on macOS
+            // and Linux. Stop the services as a quit would, so none is left
+            // "interrupted" and blocked from starting with Flint next time.
+            let handle = app.handle().clone();
+            if let Err(e) = ctrlc::set_handler(move || quit_app(handle.clone())) {
+                eprintln!("Flint: cannot watch for termination signals: {e}");
+            }
+            // The main window is created hidden so a login launch never flashes it.
+            if std::env::args().any(|a| a == HIDDEN_ARG) {
+                #[cfg(target_os = "macos")]
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            } else {
+                show_main(app.handle().clone());
+            }
             let tray_window = tauri::WebviewWindowBuilder::new(
                 app,
                 "tray",
@@ -351,6 +402,8 @@ fn main() {
             quit_app,
             toggle_quick_controls,
             set_check_updates,
+            launch_at_login,
+            set_launch_at_login,
             update_status,
             check_for_updates,
             install_update,

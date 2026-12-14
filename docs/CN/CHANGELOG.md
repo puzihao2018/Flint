@@ -2,6 +2,12 @@
 
 [English](../EN/CHANGELOG.md)
 
+## 未发布
+
+Flint 可以在登录系统时于后台启动（「设置与存储」），支持 macOS、Windows 和 Linux，启动后只在菜单栏或托盘中运行，不打开窗口。
+
+服务可以随 Flint 一起启动：在服务页面勾选「随 Flint 启动」，或运行 `flint auto-start <id> on`。`flint serve` 同样会启动这些服务，加 `--no-auto-start` 可跳过。在 macOS 和 Linux 上，注销或关机时现在会像退出一样停止服务；异常退出留下的中断记录，在旧进程已结束且端口空闲时会自动清除。
+
 ## 0.1.15 — 2026-12-10
 
 新增 `flint` 命令行和本地 socket：脚本和编程 Agent 可以登记、启动、停止、查看和跟踪服务，输出 JSON 并使用稳定的退出码。`flint serve` 可在不打开应用的情况下运行 Flint。应用和命令行在每个数据目录共用一个 Engine，应用界面改为在状态变化时更新，不再轮询。见[命令行与 Agent 接入](CLI.md)。
