@@ -107,7 +107,7 @@ const zh = {
   issues: "问题反馈",
   changelog: "更新记录",
   mit: "MIT 许可证",
-/* catalog:start */
+/* catalog:start ref=v0.1.16 */
   "cat-mineru": "把 PDF、扫描件和图片解析为 Markdown 和结构化内容。独立环境，本地 HTTP API。",
   "cat-docling": "通过本地 HTTP API 把 PDF、Word、PowerPoint、HTML 和图片转换为 Markdown、JSON 或 HTML。使用 CPU 运行。",
   "cat-llama-cpp": "在本地运行 GGUF 大语言模型，提供 OpenAI 兼容的 HTTP API 和自带的聊天页面。模型可选本地文件或 Hugging Face 仓库。",

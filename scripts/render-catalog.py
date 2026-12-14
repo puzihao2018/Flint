@@ -5,18 +5,24 @@ Writes the tables between `<!-- catalog:start -->` and `<!-- catalog:end -->`
 in README.md and docs/CN/README.md, and the catalog cards (plus their Chinese
 strings) in website/index.html and website/site.js.
 
-  python3 scripts/render-catalog.py          # rewrite the files
-  python3 scripts/render-catalog.py --check  # fail if they are out of date (CI)
+  python3 scripts/render-catalog.py               # rewrite the files from registry/
+  python3 scripts/render-catalog.py --check       # fail if they are out of date (CI)
+  python3 scripts/render-catalog.py --ref v0.1.16 # use the registry as it was at a tag,
+                                                  # so the pages match a published release
 """
 import html
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-START, END = "<!-- catalog:start -->", "<!-- catalog:end -->"
-JS_START, JS_END = "/* catalog:start */", "/* catalog:end */"
+# The start marker records the git ref the catalog was rendered from, if any,
+# e.g. <!-- catalog:start ref=v0.1.16 -->, so --check re-renders from the same
+# release instead of from whatever registry/ holds on main.
+START, END = "<!-- catalog:start", "<!-- catalog:end -->"
+JS_START, JS_END = "/* catalog:start", "/* catalog:end */"
 
 # Registry text is English. Chinese copy for the README and website lives here;
 # --check fails when a package has no entry.
@@ -25,6 +31,10 @@ ZH = {
     "docling": "通过本地 HTTP API 把 PDF、Word、PowerPoint、HTML 和图片转换为 Markdown、JSON 或 HTML。使用 CPU 运行。",
     "llama-cpp": "在本地运行 GGUF 大语言模型，提供 OpenAI 兼容的 HTTP API 和自带的聊天页面。模型可选本地文件或 Hugging Face 仓库。",
     "playwright-mcp": "让 AI Agent 使用真实浏览器：通过 MCP 打开网页、点击、输入、读取页面和截图。以无界面模式运行 Chromium。",
+    "markitdown-mcp": "让 AI Agent 读取文档和网页：把 PDF、Word、PowerPoint、Excel、HTML 等文件或网址转换为 Markdown，以 Streamable HTTP 方式提供 MCP 服务。",
+    "chroma": "用 Chroma 向量数据库存储和检索向量，用于检索增强和 AI 记忆，通过本地 HTTP API 访问。数据保存在服务自己的目录中。",
+    "speaches": "语音转文字（Whisper）和文字转语音（Kokoro、Piper 音色），提供 OpenAI 兼容的本地 HTTP API。使用 CPU 运行。",
+    "searxng": "在浏览器中使用的私密元搜索引擎：同时搜索 Google、Bing、DuckDuckGo、Wikipedia 等，不追踪、不建立用户画像。",
 }
 PROTOCOL = {"http-api": ("HTTP API", "HTTP API"), "mcp-http": ("MCP (Streamable HTTP)", "MCP（Streamable HTTP）")}
 EXPOSES = {"web-ui": ("web UI", "网页界面")}
@@ -32,10 +42,21 @@ PLATFORMS = [("macos-arm64", "macOS"), ("windows-x64", "Windows"), ("linux-x64",
 GPU = {"metal": "Metal", "cuda12": "CUDA 12", "vulkan": "Vulkan", "rocm": "ROCm", "directml": "DirectML"}
 
 
+REF = None  # a git ref to read registry/ from, instead of the working tree
+
+
+def registry_files():
+    if REF is None:
+        return [p.read_text() for p in sorted((ROOT / "registry").glob("*.json"))]
+    names = subprocess.check_output(["git", "-C", str(ROOT), "ls-tree", "--name-only", REF, "registry/"], text=True).split()
+    return [subprocess.check_output(["git", "-C", str(ROOT), "show", f"{REF}:{n}"], text=True)
+            for n in sorted(names) if n.endswith(".json")]
+
+
 def packages():
     out = []
-    for path in sorted((ROOT / "registry").glob("*.json")):
-        data = json.loads(path.read_text())
+    for text in registry_files():
+        data = json.loads(text)
         if "releases" in data and "name" in data:
             out.append(data)
     # The most familiar tools first; the rest alphabetically.
@@ -123,15 +144,32 @@ def zh_strings():
     return "\n".join(lines)
 
 
+def opening(start):
+    close = " -->" if start.startswith("<!--") else " */"
+    return f"{start}{' ref=' + REF if REF else ''}{close}"
+
+
+def recorded_ref():
+    m = re.search(r"<!-- catalog:start(?: ref=(\S+))? -->", (ROOT / "README.md").read_text())
+    if not m:
+        sys.exit("README.md: missing <!-- catalog:start -->")
+    return m.group(1)
+
+
 def splice(text, start, end, body, path):
-    pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.S)
+    pattern = re.compile(re.escape(start) + r"[^\n]*?(?:-->|\*/).*?" + re.escape(end), re.S)
     if not pattern.search(text):
         sys.exit(f"{path}: missing {start} ... {end}")
-    return pattern.sub(lambda _: f"{start}\n{body}\n{end}", text)
+    return pattern.sub(lambda _: f"{opening(start)}\n{body}\n{end}", text)
 
 
 def main():
+    global REF
     check = "--check" in sys.argv
+    if "--ref" in sys.argv:
+        REF = sys.argv[sys.argv.index("--ref") + 1]
+    elif check:
+        REF = recorded_ref()
     missing = [p["id"] for p in packages() if p["id"] not in ZH]
     if missing:
         sys.exit(f"Add Chinese descriptions to scripts/render-catalog.py for: {', '.join(missing)}")

@@ -26,7 +26,7 @@ MinerU、Docling、llama.cpp 这类优秀的本地 AI 工具，往往只提供�
 
 ## 可以运行什么
 
-<!-- catalog:start -->
+<!-- catalog:start ref=v0.1.16 -->
 | 工具 | 用途 | 接口 | 版本 | 磁盘占用 | 许可证 |
 | --- | --- | --- | --- | --- | --- |
 | [MinerU](https://github.com/opendatalab/MinerU) | 把 PDF、扫描件和图片解析为 Markdown 和结构化内容。独立环境，本地 HTTP API。 | HTTP API | 4.0.12, 4.1.2 | 约 0.7 GB | MinerU Open Source License (Apache-2.0 with additional terms) |

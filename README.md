@@ -24,7 +24,7 @@ Great local AI tools such as MinerU, Docling or llama.cpp usually arrive as a te
 
 ## What you can run
 
-<!-- catalog:start -->
+<!-- catalog:start ref=v0.1.16 -->
 | Tool | What it does | Interface | Versions | Disk | License |
 | --- | --- | --- | --- | --- | --- |
 | [MinerU](https://github.com/opendatalab/MinerU) | Parse PDFs, scanned documents, and images into Markdown and structured content. Isolated environment, local HTTP API. | HTTP API | 4.0.12, 4.1.2 | ~0.7 GB | MinerU Open Source License (Apache-2.0 with additional terms) |

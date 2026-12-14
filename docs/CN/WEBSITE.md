@@ -15,7 +15,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory dist-site
 
 ## 应用市场、截图与分享卡片
 
-网站上的应用卡片和两份 README 中的「可以运行什么」表格都由 `registry/*.json` 生成。新增或修改条目后运行 `python3 scripts/render-catalog.py`（中文描述写在该脚本中，缺少时会拒绝运行），CI 会用 `--check` 检查。
+网站上的应用卡片和两份 README 中的「可以运行什么」表格都由 `registry/*.json` 生成。页面描述的是已发布的版本，因此应按其标签生成：`python3 scripts/render-catalog.py --ref v0.1.16`。标签会记录在生成的内容中，CI 的 `--check` 按该标签重新生成并比对；不加 `--ref` 时使用当前的 `registry/`。中文描述写在该脚本中，缺少时会拒绝运行。
 
 截图来自干净数据目录上的真实构建：`scripts/screenshots/capture.py` 通过 tauri-driver 驱动应用，真实安装 Docling Serve、Playwright MCP 和两个 MinerU 版本，输出中英文截图、`hero.gif`（小于 5 MB）和 `agent-session.txt`（Agent 部分展示的命令记录）。截图保存在 `docs/images/`，由两份 README 共用，网站构建时复制到 `screens/`。每次发布前，在 **Actions → Screenshots → Run workflow** 运行，把 `screenshots` 产物下载到 `docs/images/`（也可以运行 `python3 scripts/screenshots/fetch.py <run-id>`，从任务日志中读取同样的文件），把 `agent-session.txt` 更新到 README 和网站的 Agent 部分，再用 `NODE_PATH="$(npm root -g)" node scripts/screenshots/social-card.cjs` 重新生成分享卡片 `website/assets/social.png`。应用没有深色主题，因此应用截图均为浅色；网站本身跟随访问者的浅色或深色设置。
 

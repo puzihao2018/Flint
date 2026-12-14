@@ -23,7 +23,7 @@ Open `http://127.0.0.1:4173`. The build checks local assets, anchor targets, dup
 
 ## Catalog, screenshots and social card
 
-The catalog cards on the site and the "What you can run" tables in both READMEs are generated from `registry/*.json`. After adding or changing a package, run `python3 scripts/render-catalog.py` (Chinese descriptions live in that script; it refuses to run without one). CI runs it with `--check`.
+The catalog cards on the site and the "What you can run" tables in both READMEs are generated from `registry/*.json`. The pages describe a published release, so render them from its tag: `python3 scripts/render-catalog.py --ref v0.1.16`. The tag is recorded in the generated blocks, and CI's `--check` re-renders from it; without `--ref` the script uses `registry/` as it is. Chinese descriptions live in the script, and it refuses to run without one.
 
 Screenshots come from a real build on a clean data folder: `scripts/screenshots/capture.py` drives the app through tauri-driver, installs Docling Serve, Playwright MCP and two MinerU versions for real, and writes English and Chinese screenshots, `hero.gif` (under 5 MB) and `agent-session.txt`, the transcript shown in the agent sections. Before each release, run **Actions → Screenshots → Run workflow**, download the `screenshots` artifact into `docs/images/` (or run `python3 scripts/screenshots/fetch.py <run-id>`, which reads the same files from the job log), paste `agent-session.txt` into the agent sections of the READMEs and the site, then regenerate the social card with `NODE_PATH="$(npm root -g)" node scripts/screenshots/social-card.cjs`. The app has no dark theme, so app screenshots are light; the site itself follows the visitor's light or dark setting.
 
