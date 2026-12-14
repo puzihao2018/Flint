@@ -51,7 +51,21 @@
       "api": "4.0 Jobs API",
       "python": "3.12.12",
       "releaseUrl": "https://github.com/opendatalab/MinerU/releases/tag/mineru-4.0.12-released",
-      "notes": "Includes /v1/uploads and /v1/parse/jobs for llm-for-zotero 3.9.15."
+      "notes": "Includes /v1/uploads and /v1/parse/jobs for llm-for-zotero 3.9.15.",
+      "sizes": {
+        "linux-x64": {
+          "environment": 629879894,
+          "models": {
+            "flash": 0
+          }
+        },
+        "windows-x64": {
+          "environment": 580351045,
+          "models": {
+            "flash": 0
+          }
+        }
+      }
     },
     {
       "version": "4.1.2",
@@ -59,7 +73,21 @@
       "api": "4.1 Tasks API",
       "python": "3.12.12",
       "releaseUrl": "https://github.com/opendatalab/MinerU/releases/tag/mineru-4.1.2-released",
-      "notes": "Uses the new /v1/tasks protocol; the client must support MinerU 4.1."
+      "notes": "Uses the new /v1/tasks protocol; the client must support MinerU 4.1.",
+      "sizes": {
+        "linux-x64": {
+          "environment": 654932069,
+          "models": {
+            "flash": 0
+          }
+        },
+        "windows-x64": {
+          "environment": 608075768,
+          "models": {
+            "flash": 0
+          }
+        }
+      }
     }
   ]
 }

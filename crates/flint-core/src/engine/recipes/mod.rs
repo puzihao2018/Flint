@@ -91,6 +91,7 @@ pub(crate) fn availability(
         }
     };
     serde_json::json!({
+        "platform": platform,
         "available": reason.is_none(),
         "variant": reason.is_none().then_some(variant),
         "reason": reason,
@@ -161,6 +162,20 @@ mod tests {
             let releases = p["releases"].as_array().unwrap();
             assert!(!releases.is_empty(), "{id} has no release");
             for r in releases {
+                // Measured sizes: bytes per platform, models per tier.
+                for (platform, s) in r["sizes"].as_object().into_iter().flatten() {
+                    assert!(
+                        p["support"].get(platform).is_some(),
+                        "{id}: sizes for {platform}"
+                    );
+                    assert!(
+                        s["environment"].as_u64().is_some_and(|b| b > 0),
+                        "{id} {platform}"
+                    );
+                    for (_, bytes) in s["models"].as_object().into_iter().flatten() {
+                        assert!(bytes.is_u64(), "{id} {platform}");
+                    }
+                }
                 let version = r["version"].as_str().unwrap();
                 recipe.new_instance(version).unwrap();
             }

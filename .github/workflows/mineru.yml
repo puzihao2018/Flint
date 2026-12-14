@@ -89,6 +89,15 @@ jobs:
       - name: Migrate an environment from the old layout
         run: |
           flint --json runtime ls | tee "$RUNNER_TEMP/runtimes.json"
+          # Measured disk space, for `sizes` in registry/mineru.json.
+          python - "$FLINT_DATA_DIR" "$MINERU_ID" "$RUNNER_TEMP/runtimes.json" <<'PY'
+          import json, pathlib, sys
+          root, service, listing = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+          [runtime] = [r for r in json.load(open(listing)) if service in r["services"]]
+          models = root / "models" / ("mineru" if runtime["version"] == "4.1.2" else "mineru-" + runtime["version"])
+          model_bytes = sum(f.stat().st_size for f in models.rglob("*") if f.is_file()) if models.exists() else 0
+          print("MEASURED", json.dumps({"version": runtime["version"], "variant": runtime["variant"], "tier": "flash", "environment": runtime["sizeBytes"], "models": model_bytes}))
+          PY
           kill "$(cat "$RUNNER_TEMP/serve.pid")"
           for _ in $(seq 30); do flint --json call hello > /dev/null 2>&1 || break; sleep 1; done
           python - "$FLINT_DATA_DIR" "${{ matrix.version }}" <<'PY'

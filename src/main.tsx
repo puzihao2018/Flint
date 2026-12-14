@@ -132,6 +132,26 @@ type Release = {
   releaseUrl: string;
   /** Services registered for this release. */
   services: string[];
+  /**
+   * Disk space measured by CI, per platform: the environment, plus models
+   * per tier for recipes that have tiers. Absent where nothing was measured.
+   */
+  sizes?: Record<
+    string,
+    { environment: number; models?: Record<string, number> }
+  >;
+};
+/** "About 0.6 GB" lines for a release on this platform, measured only. */
+const measuredSizes = (r: Release | undefined, platform: string) => {
+  const s = r?.sizes?.[platform];
+  if (!s) return [];
+  const tiers = Object.entries(s.models ?? {});
+  return tiers.length === 0
+    ? [{ tier: null, bytes: s.environment }]
+    : tiers.map(([tier, models]) => ({
+        tier,
+        bytes: s.environment + models,
+      }));
 };
 /** A built-in package in the market. */
 type Package = {
@@ -146,8 +166,6 @@ type Package = {
   licenseUrl?: string;
   /** What the service offers: http-api, mcp, web-ui. */
   exposes?: string[];
-  /** Approximate download and install size in bytes. */
-  sizeHint?: number;
   /** A data:image URI; the first letter is shown when absent. */
   icon?: string;
   /** Whether it runs on this machine, and with which runtime variant. */
@@ -155,6 +173,8 @@ type Package = {
     available: boolean;
     variant: string | null;
     reason: EngineMessage | null;
+    /** This machine as a platform key, e.g. linux-x64. */
+    platform: string;
   };
 };
 const exposesLabel: Record<string, string> = {
@@ -755,6 +775,10 @@ function App() {
         )),
   );
   const openPackage = packages.find((p) => p.id === marketPackage);
+  const sizes = measuredSizes(
+    openPackage?.releases.find((r) => r.version === releaseVersion),
+    openPackage?.availability.platform ?? "",
+  );
   return (
     <div className="shell">
       <div
@@ -1019,10 +1043,21 @@ function App() {
                       </dd>
                     </>
                   )}
-                  {openPackage.sizeHint && (
+                  {sizes.length > 0 && (
                     <>
-                      <dt>{t("下载大小")}</dt>
-                      <dd>≈ {formatBytes(openPackage.sizeHint)}</dd>
+                      <dt>{t("占用空间")}</dt>
+                      <dd>
+                        {sizes
+                          .map(({ tier, bytes }) =>
+                            tier
+                              ? t("约 {size}（{tier} 模式）", {
+                                  size: formatBytes(bytes),
+                                  tier: t(`tier.${tier}`),
+                                })
+                              : t("约 {size}", { size: formatBytes(bytes) }),
+                          )
+                          .join(", ")}
+                      </dd>
                     </>
                   )}
                   {openPackage.license && (

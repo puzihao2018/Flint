@@ -220,6 +220,11 @@
   "本机": "This computer",
   "可以运行，使用 {variant} 运行时": "Runs here with the {variant} runtime",
   "提供": "Gives you",
-  "下载大小": "Download size",
-  "许可证": "License"
+  "许可证": "License",
+  "占用空间": "Disk space",
+  "约 {size}（{tier} 模式）": "About {size} ({tier} mode)",
+  "约 {size}": "About {size}",
+  "tier.flash": "Flash",
+  "tier.basic": "Basic",
+  "tier.standard": "Standard"
 }
