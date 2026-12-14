@@ -4,6 +4,14 @@
 
 ## 未发布
 
+应用目录新增三个应用，均可一键安装，并在 CI 中于 macOS、Windows 和 Linux 上验证：
+
+- **Docling Serve**：通过本地 HTTP API 把 PDF、Office、HTML 和图片转换为 Markdown 或 JSON（CPU）。
+- **llama.cpp server**：运行 GGUF 语言模型，提供兼容 OpenAI 的 API 和内置聊天页面。在服务中选择模型文件或 Hugging Face 仓库（或 `flint model <id> <路径或仓库>`）；选择前显示"需要选择模型"。GPU 版本（Metal、Vulkan、CUDA 12）标注为"尚未在真实硬件上验证"。
+- **Playwright MCP**：通过 MCP 让 AI Agent 使用真实浏览器。服务页显示 MCP 地址和可直接粘贴的客户端配置，并带复制按钮（`flint mcp-config <id>`）。
+
+新服务在应用默认端口空闲时使用默认端口，否则使用下一个空闲端口。若服务因端口被其他程序占用而无法启动，错误中会提供**改用端口 N**（JSON 错误中的 `suggestedPort`，或 `flint port <id> <端口>`）。
+
 内置应用现在可以完全用数据描述：`registry/` 中的 launcher.yaml 0.3 配方（受管 Python 环境）、目录条目和依赖锁文件，安装步骤和健康检查响应校验均为声明式。见[编写内置配方](RECIPES.md)。
 
 `flint doctor`（以及「设置与存储」中的「硬件」）显示系统、CPU 架构、glibc、内存、显卡与显存、Metal、CUDA、DirectML、Vulkan、ROCm 是否可用，以及本机可运行的运行时变体（cpu、metal、cuda12、directml、vulkan、rocm）。应用市场的卡片和 `flint catalog` 会说明该应用能否在本机运行、使用哪种运行时；应用包页面还会列出服务提供的能力和许可证。
