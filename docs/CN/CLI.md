@@ -31,6 +31,7 @@
 | `flint add-release <应用包> <版本>` | 登记内置版本，例如 `flint add-release mineru 4.1.2` |
 | `flint remove <id>` | 取消登记（运行中会先停止）。加 `--delete-data`、`--delete-environment` 或 `--delete-models` 同时删除文件 |
 | `flint acknowledge <id>` | 清除 Flint 在服务运行时退出留下的记录 |
+| `flint model <id> <路径或仓库>` | 选择内置服务加载的模型（llama.cpp）：`.gguf` 文件的绝对路径或 Hugging Face 仓库 ID；`--clear` 清除 |
 | `flint auto-start <id> on\|off` | 设置 Flint（应用或 `flint serve`）启动时是否自动启动它 |
 | `flint events` | 实时输出每一次变化 |
 | `flint call <方法> [json]` | 发送原始请求（见下文） |

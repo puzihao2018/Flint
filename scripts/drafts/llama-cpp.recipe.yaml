@@ -1,0 +1,43 @@
+# llama.cpp server: run GGUF language models behind an OpenAI-compatible
+# HTTP API. See docs/EN/RECIPES.md. Pins: scripts/pin-binary.py llama-cpp
+schemaVersion: "0.3"
+id: llama-cpp
+environment:
+  mode: managed
+  kind: binary
+  github: ggml-org/llama.cpp
+  tag: "b${version}"
+  assets:
+    macos-arm64:
+      metal: ["llama-${tag}-bin-macos-arm64.*"]
+    linux-x64:
+      cpu: ["llama-${tag}-bin-ubuntu-x64.*"]
+      vulkan: ["llama-${tag}-bin-ubuntu-vulkan-x64.*"]
+    windows-x64:
+      cpu: ["llama-${tag}-bin-win-cpu-x64.zip"]
+      vulkan: ["llama-${tag}-bin-win-vulkan-x64.zip"]
+      cuda12: ["llama-${tag}-bin-win-cuda-12*-x64.zip", "cudart-llama-bin-win-cuda-12*-x64.zip"]
+variants: [cuda12, metal, vulkan, cpu]
+parameters:
+  port:
+    default: 8080
+  model:
+    required: true
+    pathFlag: "-m"
+    huggingfaceFlag: "-hf"
+    extensions: [".gguf"]
+env:
+  # Where -hf downloads models.
+  LLAMA_CACHE: "${cacheDir}/models"
+service:
+  protocol: http-api
+  run:
+    binary: llama-server
+    args: [--host, "${host}", --port, "${port}", "${model}"]
+  # 503 while the model loads, then {"status": "ok"}.
+  healthPath: /health
+  # A Hugging Face model downloads on first start.
+  startupTimeout: 3600
+  check:
+    - path: status
+      equals: ok

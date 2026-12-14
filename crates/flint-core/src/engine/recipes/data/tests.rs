@@ -149,6 +149,14 @@ fn every_embedded_recipe_has_a_lock_for_each_supported_platform() {
         for release in catalog["releases"].as_array().unwrap() {
             let version = release["version"].as_str().unwrap();
             for platform in catalog["support"].as_object().unwrap().keys() {
+                if r.file.environment.kind == "binary" {
+                    assert!(
+                        release["artifacts"][platform].is_object(),
+                        "{} {version} has no archives for {platform}",
+                        r.id()
+                    );
+                    continue;
+                }
                 let base = format!("{}-{version}-{platform}", r.id());
                 assert!(
                     r.lock_names().any(|n| n == &format!("{base}.lock") || n.starts_with(&format!("{base}-"))),
@@ -267,4 +275,277 @@ fn a_data_recipe_installs_runs_and_passes_its_checks() {
     let _ = child.kill();
     let _ = child.wait();
     result.unwrap();
+}
+
+// ---- binary recipes ----
+
+const SHA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+fn binary_catalog(url: &str, sha: &str) -> String {
+    let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
+    json!({"id": "tool", "name": "Tool", "description": "A test binary.",
+        "upstream": "https://example.com", "protocol": "http-api", "categories": ["llm"],
+        "support": {"linux-x64": "ci", "windows-x64": "ci", "macos-arm64": "ci"},
+        "unverifiedVariants": ["cuda12"],
+        "releases": [{"version": "1", "label": "1", "notes": "", "releaseUrl": "",
+            "artifacts": {platform: {"cpu": [{"name": "tool.tar.gz", "url": url,
+                "sha256": sha, "size": 1}]}}}]})
+    .to_string()
+}
+
+fn binary_yaml() -> String {
+    let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
+    format!(
+        r#"schemaVersion: "0.3"
+id: tool
+environment:
+  mode: managed
+  kind: binary
+  github: owner/tool
+  tag: "v${{version}}"
+  assets: {{{platform}: {{cpu: ["tool-${{tag}}.tar.gz"], cuda12: ["x.zip"]}}}}
+variants: [cuda12, cpu]
+parameters:
+  port: {{default: 18556}}
+  model: {{required: true, pathFlag: "-m", huggingfaceFlag: "-hf", extensions: [".gguf"]}}
+service:
+  protocol: http-api
+  run:
+    binary: tool-server
+    args: [--port, "${{port}}", "${{model}}"]
+  healthPath: /health
+  startupTimeout: 600
+  check: [{{path: status, equals: ok}}]
+"#
+    )
+}
+
+#[test]
+fn binary_recipes_parse_pin_and_take_a_model() {
+    let r = DataRecipe::parse(
+        &binary_yaml(),
+        &binary_catalog("https://e.com/t.tar.gz", SHA),
+        &[],
+    )
+    .unwrap();
+    // Only cpu has an archive here, so cuda12 is never picked.
+    assert_eq!(r.variant(), Some("cpu"));
+    assert_eq!(r.startup_timeout(), 600);
+    assert_eq!(r.catalog()["model"]["required"], true);
+    let mut c = r.new_instance("1").unwrap();
+    assert!(!c.models_ready);
+    assert_eq!(r.ready_to_start(&c).unwrap_err().code(), "model_required");
+    assert_eq!(r.command_preview(&c), "tool-server --port 18556");
+
+    let gguf = if cfg!(windows) {
+        r"C:\models\m.gguf"
+    } else {
+        "/models/m.gguf"
+    };
+    for (model, ok) in [
+        (gguf, true),
+        ("ggml-org/gemma-3-1b-it-GGUF", true),
+        ("ggml-org/gemma-3-1b-it-GGUF:Q4_K_M", true),
+        ("relative/file.gguf", true), // a repo id that happens to end in .gguf
+        ("just-a-name", false),
+        ("a/b/c", false),
+        ("../x/y", false),
+        ("owner/name:", false),
+        ("", false),
+    ] {
+        c.model = Some(model.into());
+        assert_eq!(r.validate(&c).is_ok(), ok, "{model}");
+    }
+    let wrong = if cfg!(windows) { r"C:\m.bin" } else { "/m.bin" };
+    c.model = Some(wrong.into());
+    assert_eq!(r.validate(&c).unwrap_err().code(), "model_extension");
+
+    c.model = Some("owner/name".into());
+    r.refresh(&mut c);
+    assert!(c.models_ready);
+    assert_eq!(
+        r.command_preview(&c),
+        "tool-server --port 18556 -hf owner/name"
+    );
+    c.model = Some(gguf.into());
+    assert_eq!(
+        r.ready_to_start(&c).unwrap_err().code(),
+        "model_file_missing"
+    );
+    assert_eq!(
+        r.command_preview(&c),
+        format!("tool-server --port 18556 -m {gguf}")
+    );
+
+    let good = binary_yaml();
+    for (bad, why) in [
+        (good.replace("kind: binary", "kind: python-uv"), "python"),
+        (
+            good.replace("binary: tool-server", "script: tool-server"),
+            "kind python-uv",
+        ),
+        (good.replace("\"${model}\"]", "]"), "${model}"),
+        (
+            good.replace("startupTimeout: 600", "startupTimeout: 9000"),
+            "startupTimeout",
+        ),
+        (good.replace("github: owner/tool", "github: tool"), "github"),
+    ] {
+        let error = DataRecipe::parse(&bad, &binary_catalog("https://e.com/t.tar.gz", SHA), &[])
+            .err()
+            .unwrap_or_else(|| panic!("accepted: {why}"));
+        assert!(error.contains(why), "{why}: {error}");
+    }
+    for (catalog, why) in [
+        (binary_catalog("http://e.com/t.tar.gz", SHA), "https"),
+        (binary_catalog("https://e.com/t.tar.gz", "abc"), "sha256"),
+        (
+            binary_catalog("https://e.com/t.tar.gz", SHA).replace("\"cuda12\"]", "\"rocm\"]"),
+            "unverifiedVariants",
+        ),
+    ] {
+        let error = DataRecipe::parse(&good, &catalog, &[])
+            .err()
+            .unwrap_or_else(|| panic!("accepted: {why}"));
+        assert!(error.contains(why), "{why}: {error}");
+    }
+}
+
+/// Serve `body` once per connection on a local port; returns the URL base.
+fn serve_bytes(body: Vec<u8>) -> String {
+    use std::io::{Read as _, Write as _};
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut stream = stream;
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&body);
+        }
+    });
+    format!("http://127.0.0.1:{port}")
+}
+
+/// Download, verify, unpack and run a binary recipe end to end. The
+/// "binary" is a shell script starting a Python HTTP server, so this runs on
+/// Unix with FLINT_TEST_PYTHON set.
+#[cfg(unix)]
+#[test]
+fn a_binary_recipe_downloads_verifies_unpacks_and_runs() {
+    use sha2::{Digest, Sha256};
+    let Ok(python) = std::env::var("FLINT_TEST_PYTHON") else {
+        eprintln!("skipped: set FLINT_TEST_PYTHON");
+        return;
+    };
+    let server = format!(
+        "#!/bin/sh\nexec {python:?} -c 'import sys,json,http.server as h\n\
+class H(h.BaseHTTPRequestHandler):\n\
+ def do_GET(s):\n\
+  b=json.dumps({{\"status\":\"ok\",\"argv\":sys.argv[1:]}}).encode();s.send_response(200);s.end_headers();s.wfile.write(b)\n\
+ def log_message(s,*a):pass\n\
+h.HTTPServer((\"127.0.0.1\",int(sys.argv[2])),H).serve_forever()' \"$@\"\n"
+    );
+    let mut tgz = Vec::new();
+    {
+        let gz = flate2::write::GzEncoder::new(&mut tgz, flate2::Compression::fast());
+        let mut t = tar::Builder::new(gz);
+        let mut header = tar::Header::new_gnu();
+        header.set_size(server.len() as u64);
+        header.set_mode(0o755);
+        header.set_cksum();
+        t.append_data(&mut header, "tool-v1/bin/tool-server", server.as_bytes())
+            .unwrap();
+        t.into_inner().unwrap().finish().unwrap();
+    }
+    let sha = format!("{:x}", Sha256::digest(&tgz));
+    let url = serve_bytes(tgz) + "/tool.tar.gz";
+    // The validator wants https; the test swaps the URL in after parsing.
+    let mut r = DataRecipe::parse(
+        &binary_yaml(),
+        &binary_catalog("https://x/t.tar.gz", &sha),
+        &[],
+    )
+    .unwrap();
+    let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
+    r.catalog["releases"][0]["artifacts"][&platform]["cpu"][0]["url"] = json!(url);
+
+    let root = tempfile::tempdir().unwrap();
+    let engine = Engine::new(root.path().join("data"), root.path().join("no-uv")).unwrap();
+    let mut c = r.new_instance("1").unwrap();
+    c.port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    c.runtime = Some(runtimes::reference("tool", "1", "cpu"));
+    let model = root.path().join("m.gguf");
+    fs::write(&model, b"gguf").unwrap();
+    c.model = Some(model.display().to_string());
+    fs::create_dir_all(engine.runtime_dir(&c)).unwrap();
+    fs::create_dir_all(engine.instance_dir(&c.id)).unwrap();
+    let cancel = AtomicBool::new(false);
+    r.install(&engine, &c, &cancel)
+        .unwrap_or_else(|e| panic!("{e}\n{}", engine.logs(&c.id).unwrap_or_default()));
+    assert!(!engine
+        .runtime_dir(&c)
+        .join("downloads/tool.tar.gz")
+        .exists());
+    // A repair with nothing changed downloads nothing (the server is gone
+    // for this URL's sake: point it somewhere dead).
+    r.catalog["releases"][0]["artifacts"][&platform]["cpu"][0]["url"] =
+        json!("http://127.0.0.1:9/none");
+    r.install(&engine, &c, &cancel).unwrap();
+
+    r.ready_to_start(&c).unwrap();
+    r.before_start(&engine, &c, &cancel).unwrap();
+    let mut cmd = Recipe::command(&r, &engine, &c);
+    r.env(&engine, &c, &mut cmd);
+    let mut child = cmd.spawn().unwrap();
+    let http = reqwest::blocking::Client::new();
+    let start = Instant::now();
+    let body: Value = loop {
+        if let Ok(r) = http
+            .get(format!("http://127.0.0.1:{}/health", c.port))
+            .send()
+        {
+            break r.json().unwrap();
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "server did not start"
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    r.check_body(&c, &body).unwrap();
+    assert_eq!(
+        body["argv"],
+        json!([
+            "--port",
+            c.port.to_string(),
+            "-m",
+            model.display().to_string()
+        ])
+    );
+
+    // A corrupted pin is refused and nothing is kept.
+    let mut c2 = c.clone();
+    c2.id = "other".into();
+    c2.runtime = Some(runtimes::reference("tool", "1", "cpu"));
+    fs::remove_dir_all(engine.runtime_dir(&c2)).unwrap();
+    fs::create_dir_all(engine.runtime_dir(&c2)).unwrap();
+    fs::create_dir_all(engine.instance_dir(&c2.id)).unwrap();
+    r.catalog["releases"][0]["artifacts"][&platform]["cpu"][0]["url"] = json!(url);
+    r.catalog["releases"][0]["artifacts"][&platform]["cpu"][0]["sha256"] = json!(SHA);
+    assert_eq!(
+        r.install(&engine, &c2, &cancel).unwrap_err().code(),
+        "download_hash_mismatch"
+    );
 }

@@ -72,6 +72,16 @@ enum Command {
         #[arg(value_parser = ["on", "off"])]
         state: String,
     },
+    /// Choose the model a built-in service loads (e.g. llama.cpp): an
+    /// absolute path to a model file, or a Hugging Face repository id such
+    /// as `ggml-org/gemma-3-1b-it-GGUF`. `--clear` removes it.
+    Model {
+        id: String,
+        #[arg(required_unless_present = "clear")]
+        model: Option<String>,
+        #[arg(long, conflicts_with = "model")]
+        clear: bool,
+    },
     /// Print a service's recent log, or follow it with -f.
     Logs {
         id: String,
@@ -270,6 +280,20 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             "set_auto_start",
             json!({ "id": id, "enabled": state == "on" }),
         ),
+        Command::Model { id, model, .. } => {
+            let mut view = call(&mut client, "get", json!({ "id": id }))?;
+            let model = match model {
+                // A relative path means a file here, not a repository id.
+                Some(m) if std::path::Path::new(&m).exists() => {
+                    std::path::absolute(&m)?.display().to_string().into()
+                }
+                Some(m) => Value::String(m),
+                None => Value::Null,
+            };
+            view["config"]["model"] = model;
+            call(&mut client, "save", json!({ "config": view["config"] }))?;
+            call(&mut client, "get", json!({ "id": id }))
+        }
         Command::Logs { id, follow: false } => call(&mut client, "logs", json!({ "id": id })),
         Command::Logs { id, follow: true } => {
             let path = call(&mut client, "log_path", json!({ "id": id }))?;

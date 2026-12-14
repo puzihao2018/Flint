@@ -229,5 +229,13 @@
   "tier.standard": "标准",
   "Convert PDF, Word, PowerPoint, HTML and images to Markdown, JSON or HTML through a local HTTP API. Runs on the CPU.": "通过本地 HTTP API 将 PDF、Word、PowerPoint、HTML 和图片转换为 Markdown、JSON 或 HTML，使用 CPU 运行。",
   "Converts documents with Docling's standard pipeline: layout analysis, tables, and OCR for scanned pages.": "使用 Docling 标准流程转换文档：版面分析、表格识别，扫描页使用 OCR。",
-  "安装 {name}": "安装 {name}"
+  "安装 {name}": "安装 {name}",
+  "尚未在真实硬件上验证": "尚未在真实硬件上验证",
+  "此变体尚未在真实硬件上验证；如遇问题，可在设置中查看硬件信息并反馈。": "此变体尚未在真实硬件上验证；如遇问题，可在设置中查看硬件信息并反馈。",
+  "需要选择模型": "需要选择模型",
+  "选择模型": "选择模型",
+  "模型": "模型",
+  "选择模型文件": "选择模型文件",
+  "本地模型文件的完整路径，或 Hugging Face 仓库 ID（首次启动时下载）。": "本地模型文件的完整路径，或 Hugging Face 仓库 ID（首次启动时下载）。",
+  "本地模型文件的完整路径。": "本地模型文件的完整路径。"
 }

@@ -17,6 +17,8 @@ use std::{collections::BTreeMap, fs, path::PathBuf, process::Command, sync::atom
 
 include!(concat!(env!("OUT_DIR"), "/data_recipes.rs"));
 
+mod archive;
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct RecipeFile {
@@ -38,15 +40,30 @@ pub(crate) struct RecipeFile {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Environment {
     mode: String,
+    /// `python-uv` (a uv environment from per-platform locks) or `binary`
+    /// (per-platform archives, pinned by SHA-256 in the catalog release).
     kind: String,
-    /// The Python version uv installs, e.g. "3.12".
+    /// python-uv: the Python version uv installs, e.g. "3.12".
+    #[serde(default)]
     python: String,
-    /// What the locks are compiled from (scripts/lock-recipe.py), e.g.
-    /// `docling-serve==${version}`.
+    /// python-uv: what the locks are compiled from (scripts/lock-recipe.py),
+    /// e.g. `docling-serve==${version}`.
+    #[serde(default)]
     packages: Vec<String>,
-    /// Ignore packages published after this time when compiling locks, so
-    /// regenerating them is reproducible (RFC 3339).
+    /// python-uv: ignore packages published after this time when compiling
+    /// locks, so regenerating them is reproducible (RFC 3339).
+    #[serde(default)]
     locked_at: String,
+    /// binary: the GitHub repository whose releases carry the archives.
+    #[serde(default)]
+    github: String,
+    /// binary: release tag for a version, e.g. `b${version}`.
+    #[serde(default)]
+    tag: String,
+    /// binary: asset names per platform key and variant (`${tag}` allowed),
+    /// which scripts/pin-binary.py resolves to URL + SHA-256 in the catalog.
+    #[serde(default)]
+    assets: BTreeMap<String, BTreeMap<String, Vec<String>>>,
     /// Extra package indexes per platform key, used both to compile the
     /// locks and to install from them, e.g. PyTorch's CPU wheels on Linux.
     #[serde(default)]
@@ -56,6 +73,25 @@ struct Environment {
 #[serde(deny_unknown_fields)]
 struct Parameters {
     port: Port,
+    /// A model the user chooses; `${model}` in the run arguments expands to
+    /// the matching flag and the value, or to nothing when none is set.
+    #[serde(default)]
+    model: Option<ModelParameter>,
+}
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ModelParameter {
+    /// The service refuses to start without one ("needs a model").
+    #[serde(default)]
+    required: bool,
+    /// Flag for a local file path, e.g. `-m`.
+    path_flag: String,
+    /// Flag for a Hugging Face repository id, e.g. `-hf`.
+    #[serde(default)]
+    huggingface_flag: Option<String>,
+    /// File extensions a local model may have, e.g. [".gguf"].
+    #[serde(default)]
+    extensions: Vec<String>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -63,7 +99,8 @@ struct Port {
     default: u16,
 }
 /// One command: exactly one of `script` (a console-script entry point of
-/// the managed environment), `module` (`python -m`), or `program`.
+/// the managed environment), `module` (`python -m`), `binary` (an
+/// executable from the downloaded archives), or `program`.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Step {
@@ -71,6 +108,8 @@ struct Step {
     script: Option<String>,
     #[serde(default)]
     module: Option<String>,
+    #[serde(default)]
+    binary: Option<String>,
     #[serde(default)]
     program: Option<String>,
     #[serde(default)]
@@ -87,6 +126,10 @@ struct Service {
     protocol: String,
     run: Step,
     health_path: String,
+    /// Seconds to wait for the first healthy answer (default 300, at most
+    /// 7200), e.g. when the service downloads a model on first start.
+    #[serde(default)]
+    startup_timeout: Option<u64>,
     /// Checks on the JSON body of the health response, all of which must hold.
     #[serde(default)]
     check: Vec<Check>,
@@ -102,6 +145,50 @@ struct Check {
     exists: Option<bool>,
 }
 
+/// One pinned download of a binary release.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Artifact {
+    name: String,
+    url: String,
+    sha256: String,
+    #[serde(default)]
+    size: u64,
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum ModelKind {
+    Path,
+    HuggingFace,
+}
+
+/// A local file (absolute path) or a Hugging Face repository id
+/// (`owner/name`, optionally `:quant`); anything else is invalid.
+pub(crate) fn model_kind(model: &str) -> ModelKind {
+    if std::path::Path::new(model).is_absolute() {
+        ModelKind::Path
+    } else {
+        ModelKind::HuggingFace
+    }
+}
+
+fn valid_repo_id(model: &str) -> bool {
+    let repo = model.split_once(':').map_or(model, |(r, _)| r);
+    let parts: Vec<&str> = repo.split('/').collect();
+    parts.len() == 2
+        && parts.iter().all(|p| {
+            !p.is_empty()
+                && !p.starts_with(['.', '-'])
+                && p.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        })
+        && model.split_once(':').is_none_or(|(_, q)| {
+            !q.is_empty()
+                && q.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+        })
+}
+
 pub(crate) struct DataRecipe {
     file: RecipeFile,
     id: &'static str,
@@ -114,21 +201,29 @@ fn invalid(id: &str, why: impl std::fmt::Display) -> String {
 }
 
 impl Step {
-    fn validate(&self, id: &str) -> std::result::Result<(), String> {
-        let named = [&self.script, &self.module, &self.program]
+    fn validate(&self, id: &str, kind: &str) -> std::result::Result<(), String> {
+        let named = [&self.script, &self.module, &self.binary, &self.program]
             .iter()
             .filter(|v| v.is_some())
             .count();
         if named != 1 {
             return Err(invalid(
                 id,
-                "a command needs exactly one of script, module, program",
+                "a command needs exactly one of script, module, binary, program",
+            ));
+        }
+        let python = self.script.is_some() || self.module.is_some();
+        if python != (kind == "python-uv") && self.program.is_none() {
+            return Err(invalid(
+                id,
+                "script and module need kind python-uv; binary needs kind binary",
             ));
         }
         let name = self
             .script
             .as_deref()
             .or(self.module.as_deref())
+            .or(self.binary.as_deref())
             .or(self.program.as_deref())
             .unwrap();
         if name.trim().is_empty()
@@ -136,19 +231,25 @@ impl Step {
         {
             return Err(invalid(id, format!("bad command name {name:?}")));
         }
-        // Reuse the structured-command rules for program, args and env.
+        // Reuse the structured-command rules for program, args and env;
+        // `${model}` is only known to recipes.
         crate::engine::CommandSpec {
             program: name.into(),
-            args: self.args.clone(),
+            args: self
+                .args
+                .iter()
+                .map(|a| a.replace("${model}", "${port}"))
+                .collect(),
             env: self.env.clone(),
         }
         .validate()
         .map_err(|e| invalid(id, e))
     }
     fn preview(&self) -> String {
-        let head = match (&self.script, &self.module) {
-            (Some(s), _) => s.clone(),
-            (_, Some(m)) => format!("python -m {m}"),
+        let head = match (&self.script, &self.module, &self.binary) {
+            (Some(s), _, _) => s.clone(),
+            (_, Some(m), _) => format!("python -m {m}"),
+            (_, _, Some(b)) => b.clone(),
             _ => self.program.clone().unwrap_or_default(),
         };
         std::iter::once(head)
@@ -182,14 +283,39 @@ impl DataRecipe {
             return Err(invalid(id, "id must be lowercase letters, digits and '-'"));
         }
         let e = &file.environment;
-        if e.mode != "managed" || e.kind != "python-uv" || e.python.is_empty() {
-            return Err(invalid(
-                id,
-                "environment must be mode managed, kind python-uv, with python",
-            ));
-        }
-        if e.packages.is_empty() || e.locked_at.is_empty() {
-            return Err(invalid(id, "environment needs packages and lockedAt"));
+        match (e.mode.as_str(), e.kind.as_str()) {
+            ("managed", "python-uv") => {
+                if e.python.is_empty() || e.packages.is_empty() || e.locked_at.is_empty() {
+                    return Err(invalid(
+                        id,
+                        "environment kind python-uv needs python, packages and lockedAt",
+                    ));
+                }
+                if !(e.github.is_empty() && e.assets.is_empty()) {
+                    return Err(invalid(id, "github and assets need kind binary"));
+                }
+            }
+            ("managed", "binary") => {
+                if e.github.split('/').count() != 2 || e.tag.is_empty() || e.assets.is_empty() {
+                    return Err(invalid(
+                        id,
+                        "environment kind binary needs github (owner/repo), tag and assets",
+                    ));
+                }
+                if !(e.python.is_empty() && e.packages.is_empty() && e.indexes.is_empty()) {
+                    return Err(invalid(
+                        id,
+                        "python, packages and indexes need kind python-uv",
+                    ));
+                }
+                Self::validate_artifacts(id, &catalog, &e.assets)?;
+            }
+            _ => {
+                return Err(invalid(
+                    id,
+                    "environment must be mode managed, kind python-uv or binary",
+                ))
+            }
         }
         if e.indexes
             .values()
@@ -220,6 +346,13 @@ impl DataRecipe {
         if file.parameters.port.default < 1024 {
             return Err(invalid(id, "default port must be 1024 or higher"));
         }
+        if file
+            .service
+            .startup_timeout
+            .is_some_and(|t| !(10..=7200).contains(&t))
+        {
+            return Err(invalid(id, "startupTimeout must be 10 to 7200 seconds"));
+        }
         if !file.service.health_path.starts_with('/') {
             return Err(invalid(id, "healthPath must start with /"));
         }
@@ -231,9 +364,23 @@ impl DataRecipe {
                 ));
             }
         }
-        file.service.run.validate(id)?;
+        file.service.run.validate(id, &e.kind)?;
         for step in &file.install {
-            step.validate(id)?;
+            step.validate(id, &e.kind)?;
+        }
+        let uses_model = file.service.run.args.iter().any(|a| a == "${model}");
+        if uses_model != file.parameters.model.is_some()
+            || file
+                .service
+                .run
+                .args
+                .iter()
+                .any(|a| a != "${model}" && a.contains("${model}"))
+        {
+            return Err(invalid(
+                id,
+                "parameters.model and a run argument that is exactly ${model} go together",
+            ));
         }
         crate::engine::CommandSpec {
             program: "env".into(),
@@ -243,13 +390,36 @@ impl DataRecipe {
         .validate()
         .map_err(|e| invalid(id, e))?;
         // The catalog shows what installing will run, and which variants exist.
+        if catalog["unverifiedVariants"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|v| {
+                !v.as_str()
+                    .is_some_and(|v| file.variants.iter().any(|f| f == v))
+            })
+        {
+            return Err(invalid(id, "unverifiedVariants must be some of variants"));
+        }
         catalog["variants"] = json!(file.variants);
-        catalog["installSteps"] = json!(std::iter::once(format!(
-            "uv pip sync (pinned dependencies for Python {})",
-            e.python
-        ))
-        .chain(file.install.iter().map(Step::preview))
-        .collect::<Vec<_>>());
+        let first = if e.kind == "binary" {
+            format!(
+                "Download the {} release archive and check its SHA-256",
+                e.github
+            )
+        } else {
+            format!("uv pip sync (pinned dependencies for Python {})", e.python)
+        };
+        catalog["installSteps"] = json!(std::iter::once(first)
+            .chain(file.install.iter().map(Step::preview))
+            .collect::<Vec<_>>());
+        if let Some(model) = &file.parameters.model {
+            catalog["model"] = json!({
+                "required": model.required,
+                "huggingface": model.huggingface_flag.is_some(),
+                "extensions": model.extensions,
+            });
+        }
         if catalog["defaultPort"].is_null() {
             catalog["defaultPort"] = json!(file.parameters.port.default);
         }
@@ -260,6 +430,75 @@ impl DataRecipe {
             locks: locks.iter().map(|(n, t)| (n.to_string(), *t)).collect(),
             file,
         })
+    }
+
+    /// Binary recipes: every release's `artifacts` must be pinned (https URL,
+    /// SHA-256) and match the recipe's `assets` platforms and variants.
+    fn validate_artifacts(
+        id: &str,
+        catalog: &Value,
+        assets: &BTreeMap<String, BTreeMap<String, Vec<String>>>,
+    ) -> std::result::Result<(), String> {
+        for release in catalog["releases"].as_array().into_iter().flatten() {
+            let version = release["version"].as_str().unwrap_or("?");
+            let Some(platforms) = release["artifacts"].as_object() else {
+                return Err(invalid(id, format!("release {version} has no artifacts")));
+            };
+            for (platform, variants) in platforms {
+                for (variant, files) in variants.as_object().into_iter().flatten() {
+                    if !assets
+                        .get(platform)
+                        .is_some_and(|a| a.contains_key(variant))
+                    {
+                        return Err(invalid(
+                            id,
+                            format!("release {version}: {platform}/{variant} is not in assets"),
+                        ));
+                    }
+                    let files: Vec<Artifact> = serde_json::from_value(files.clone())
+                        .map_err(|e| invalid(id, format!("release {version}: {e}")))?;
+                    if files.is_empty()
+                        || files.iter().any(|f| {
+                            !f.url.starts_with("https://")
+                                || f.sha256.len() != 64
+                                || !f.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+                                || !(f.name.ends_with(".zip") || f.name.ends_with(".tar.gz"))
+                                || f.name.contains(['/', '\\'])
+                        })
+                    {
+                        return Err(invalid(
+                            id,
+                            format!(
+                                "release {version}: {platform}/{variant} artifacts need a \
+                                 .zip or .tar.gz name, an https url and a sha256"
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The pinned archives of a binary release for this platform and variant.
+    fn artifacts(&self, version: &str, variant: &str) -> Result<Vec<Artifact>> {
+        let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
+        let files = &self.release(version)?["artifacts"][&platform][variant];
+        serde_json::from_value(files.clone()).map_err(|_| msg!("release_lock_missing"))
+    }
+
+    /// Whether this build can run `variant` here at all: python-uv recipes
+    /// install any variant from the platform's lock; binary ones need an
+    /// archive for it in the newest release (catalogs list oldest first).
+    fn has_variant(&self, variant: &str) -> bool {
+        if self.file.environment.kind != "binary" {
+            return true;
+        }
+        let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
+        self.catalog["releases"]
+            .as_array()
+            .and_then(|r| r.last())
+            .is_some_and(|r| r["artifacts"][&platform][variant].is_array())
     }
 
     /// Every data recipe built into Flint.
@@ -316,19 +555,77 @@ impl DataRecipe {
         self.locks.keys()
     }
 
+    /// The arguments `${model}` stands for: the flag that fits the chosen
+    /// model and the model itself, or nothing.
+    fn model_args(&self, c: &Config) -> Vec<String> {
+        let (Some(p), Some(model)) = (&self.file.parameters.model, &c.model) else {
+            return Vec::new();
+        };
+        match (model_kind(model), &p.huggingface_flag) {
+            (ModelKind::HuggingFace, Some(flag)) => vec![flag.clone(), model.clone()],
+            _ => vec![p.path_flag.clone(), model.clone()],
+        }
+    }
+
+    /// Where binary archives are unpacked.
+    fn files_dir(engine: &Engine, c: &Config) -> PathBuf {
+        engine.runtime_dir(c).join("files")
+    }
+
+    /// The executable `name` (plus `.exe` on Windows) somewhere in the
+    /// unpacked archives; archives differ in how deep they nest it.
+    fn find_binary(dir: &std::path::Path, name: &str) -> Option<PathBuf> {
+        let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+        let mut queue = std::collections::VecDeque::from([(dir.to_path_buf(), 0)]);
+        while let Some((dir, depth)) = queue.pop_front() {
+            let mut entries: Vec<_> = fs::read_dir(&dir).ok()?.filter_map(|e| e.ok()).collect();
+            entries.sort_by_key(|e| e.file_name());
+            for entry in entries {
+                let path = entry.path();
+                if path.is_dir() && depth < 4 {
+                    queue.push_back((path, depth + 1));
+                } else if entry.file_name() == file.as_str() {
+                    return Some(path);
+                }
+            }
+        }
+        None
+    }
+
     fn command(&self, engine: &Engine, c: &Config, step: &Step) -> Result<Command> {
-        let expand = |v: &String| engine.expand(c, v);
-        let mut cmd = match (&step.script, &step.module, &step.program) {
-            (Some(script), _, _) => engine.script(c, script),
-            (_, Some(module), _) => {
+        let mut cmd = match (&step.script, &step.module, &step.binary, &step.program) {
+            (Some(script), ..) => engine.script(c, script),
+            (_, Some(module), ..) => {
                 let mut cmd = Command::new(engine.bin(c, "python"));
                 cmd.args(["-P", "-m", module]);
                 cmd
             }
-            (_, _, Some(program)) => flint_platform::shell::program(program),
+            (_, _, Some(binary), _) => {
+                let files = Self::files_dir(engine, c);
+                let path = Self::find_binary(&files, binary)
+                    .ok_or_else(|| msg!("binary_missing", name = binary))?;
+                let mut cmd = Command::new(&path);
+                // Shared libraries ship next to the executable.
+                if cfg!(target_os = "linux") {
+                    if let Some(dir) = path.parent() {
+                        cmd.env("LD_LIBRARY_PATH", dir);
+                    }
+                }
+                cmd
+            }
+            (.., Some(program)) => flint_platform::shell::program(program),
             _ => return Err(msg!("program_invalid")),
         };
-        cmd.args(step.args.iter().map(expand))
+        let mut args = Vec::new();
+        for arg in &step.args {
+            if arg == "${model}" {
+                args.extend(self.model_args(c));
+            } else {
+                args.push(engine.expand(c, arg));
+            }
+        }
+        let expand = |v: &String| engine.expand(c, v);
+        cmd.args(args)
             .envs(step.env.iter().map(|(k, v)| (k, expand(v))))
             .current_dir(engine.instance_dir(&c.id));
         Ok(cmd)
@@ -370,7 +667,7 @@ impl Recipe for DataRecipe {
         self.file
             .variants
             .iter()
-            .find(|v| supported.contains(v))
+            .find(|v| supported.contains(v) && self.has_variant(v))
             .and_then(|v| VARIANTS.iter().copied().find(|k| k == v))
     }
     fn catalog(&self) -> Value {
@@ -395,21 +692,56 @@ impl Recipe for DataRecipe {
             tier: String::new(),
             model_source: String::new(),
             installed: false,
-            models_ready: true,
+            models_ready: !self.needs_model(),
             auto_start: false,
             runtime: None,
+            model: None,
         })
     }
     fn validate(&self, c: &Config) -> Result<()> {
-        self.release(&c.version).map(|_| ())
+        self.release(&c.version)?;
+        let Some(model) = &c.model else {
+            return Ok(());
+        };
+        let Some(p) = &self.file.parameters.model else {
+            return Err(msg!("model_not_supported"));
+        };
+        if model.is_empty() || model.len() > 1024 || model.chars().any(char::is_control) {
+            return Err(msg!("model_invalid"));
+        }
+        match model_kind(model) {
+            ModelKind::Path => {
+                let lower = model.to_lowercase();
+                if !p.extensions.is_empty() && !p.extensions.iter().any(|e| lower.ends_with(e)) {
+                    return Err(msg!(
+                        "model_extension",
+                        extensions = p.extensions.join(", ")
+                    ));
+                }
+            }
+            ModelKind::HuggingFace => {
+                if p.huggingface_flag.is_none() || !valid_repo_id(model) {
+                    return Err(msg!("model_invalid"));
+                }
+            }
+        }
+        Ok(())
+    }
+    fn refresh(&self, c: &mut Config) {
+        if self.file.parameters.model.is_some() {
+            c.models_ready = !self.needs_model() || c.model.is_some();
+        }
     }
     fn command_preview(&self, c: &Config) -> String {
         self.file
             .service
             .run
             .preview()
+            .replace("${model}", &self.model_args(c).join(" "))
             .replace("${port}", &c.port.to_string())
             .replace("${host}", "127.0.0.1")
+            .trim_end()
+            .replace("  ", " ")
     }
     fn env(&self, engine: &Engine, c: &Config, cmd: &mut Command) {
         cmd.env("PYTHONUNBUFFERED", "1")
@@ -423,9 +755,6 @@ impl Recipe for DataRecipe {
         }
     }
     fn install(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()> {
-        if !engine.uv.is_file() {
-            return Err(msg!("uv_missing"));
-        }
         let (_, _, variant) = c
             .runtime
             .as_deref()
@@ -436,6 +765,93 @@ impl Recipe for DataRecipe {
                     runtime = c.runtime.clone().unwrap_or_default()
                 )
             })?;
+        if self.file.environment.kind == "binary" {
+            self.install_archives(engine, c, variant, cancel)?;
+        } else {
+            self.install_python(engine, c, variant, cancel)?;
+        }
+        let total = self.file.install.len();
+        for (i, step) in self.file.install.iter().enumerate() {
+            let label = match &step.label {
+                Some(label) => msg!(
+                    "stage_recipe_step",
+                    step = i + 1,
+                    total = total,
+                    label = label
+                ),
+                None => msg!("stage_install_step", step = i + 1, total = total),
+            };
+            engine.step(c, cancel, label, &mut self.command(engine, c, step)?)?;
+        }
+        engine.update(&c.id, |e| e.view.config.installed = true);
+        engine.save()?;
+        engine.log(&c.id, msg!("install_complete"));
+        Ok(())
+    }
+    fn ready_to_start(&self, c: &Config) -> Result<()> {
+        match &c.model {
+            None if self.needs_model() => Err(msg!("model_required")),
+            Some(model) if model_kind(model) == ModelKind::Path => {
+                if std::path::Path::new(model).is_file() {
+                    Ok(())
+                } else {
+                    Err(msg!("model_file_missing", path = model))
+                }
+            }
+            _ => Ok(()),
+        }
+    }
+    fn before_start(&self, engine: &Engine, c: &Config, _: &AtomicBool) -> Result<()> {
+        // Catches a runtime whose files were deleted, with a clear message.
+        self.command(engine, c, &self.file.service.run).map(|_| ())
+    }
+    fn startup_timeout(&self) -> u64 {
+        self.file.service.startup_timeout.unwrap_or(300)
+    }
+    fn command(&self, engine: &Engine, c: &Config) -> Command {
+        // before_start checked this; if files vanished since, spawning the
+        // bare name fails with "not found".
+        let run = &self.file.service.run;
+        self.command(engine, c, run)
+            .unwrap_or_else(|_| Command::new(run.binary.as_deref().unwrap_or("missing-command")))
+    }
+    fn verify_api(
+        &self,
+        c: &Config,
+        _http: &reqwest::blocking::Client,
+        _base: &str,
+        health: reqwest::blocking::Response,
+    ) -> Result<()> {
+        if self.file.service.check.is_empty() {
+            return Ok(());
+        }
+        let body: Value = health.json().map_err(|_| msg!("api_check_not_json"))?;
+        self.check_body(c, &body)
+    }
+    fn managed_paths(&self, engine: &Engine, c: &Config) -> Vec<(&'static str, PathBuf)> {
+        vec![("environment", engine.runtime_dir(c))]
+    }
+}
+
+impl DataRecipe {
+    fn needs_model(&self) -> bool {
+        self.file
+            .parameters
+            .model
+            .as_ref()
+            .is_some_and(|m| m.required)
+    }
+
+    fn install_python(
+        &self,
+        engine: &Engine,
+        c: &Config,
+        variant: &str,
+        cancel: &AtomicBool,
+    ) -> Result<()> {
+        if !engine.uv.is_file() {
+            return Err(msg!("uv_missing"));
+        }
         let lock_text = self.lock(&c.version, variant)?;
         let python = &self.file.environment.python;
         if !engine.bin(c, "python").exists() {
@@ -460,51 +876,46 @@ impl Recipe for DataRecipe {
                 .arg(engine.bin(c, "python"))
                 .args(self.index_args())
                 .arg(&lock),
-        )?;
-        let total = self.file.install.len();
-        for (i, step) in self.file.install.iter().enumerate() {
-            let label = match &step.label {
-                Some(label) => msg!(
-                    "stage_recipe_step",
-                    step = i + 1,
-                    total = total,
-                    label = label
-                ),
-                None => msg!("stage_install_step", step = i + 1, total = total),
-            };
-            engine.step(c, cancel, label, &mut self.command(engine, c, step)?)?;
-        }
-        engine.update(&c.id, |e| e.view.config.installed = true);
-        engine.save()?;
-        engine.log(&c.id, msg!("install_complete"));
-        Ok(())
+        )
     }
-    fn ready_to_start(&self, _c: &Config) -> Result<()> {
-        Ok(())
-    }
-    fn before_start(&self, _: &Engine, _: &Config, _: &AtomicBool) -> Result<()> {
-        Ok(())
-    }
-    fn command(&self, engine: &Engine, c: &Config) -> Command {
-        // Validated at parse time, so building it cannot fail.
-        self.command(engine, c, &self.file.service.run)
-            .expect("validated recipe command")
-    }
-    fn verify_api(
+
+    /// Download each pinned archive, check its SHA-256, and unpack it into
+    /// `files/`. A finished unpack is recorded, so a repair skips it.
+    fn install_archives(
         &self,
+        engine: &Engine,
         c: &Config,
-        _http: &reqwest::blocking::Client,
-        _base: &str,
-        health: reqwest::blocking::Response,
+        variant: &str,
+        cancel: &AtomicBool,
     ) -> Result<()> {
-        if self.file.service.check.is_empty() {
+        let runtime = engine.runtime_dir(c);
+        let files = Self::files_dir(engine, c);
+        let downloads = runtime.join("downloads");
+        fs::create_dir_all(&downloads).map_err(err)?;
+        let artifacts = self.artifacts(&c.version, variant)?;
+        let done = runtime.join("files.done");
+        let expected: String = artifacts
+            .iter()
+            .map(|a| format!("{}\n", a.sha256))
+            .collect();
+        if fs::read_to_string(&done).is_ok_and(|d| d == expected) {
             return Ok(());
         }
-        let body: Value = health.json().map_err(|_| msg!("api_check_not_json"))?;
-        self.check_body(c, &body)
-    }
-    fn managed_paths(&self, engine: &Engine, c: &Config) -> Vec<(&'static str, PathBuf)> {
-        vec![("environment", engine.runtime_dir(c))]
+        let _ = fs::remove_file(&done);
+        let _ = fs::remove_dir_all(&files);
+        fs::create_dir_all(&files).map_err(err)?;
+        for a in &artifacts {
+            let archive = downloads.join(&a.name);
+            archive::download(engine, c, cancel, a, &archive)?;
+            engine.log(&c.id, msg!("stage_unpack", name = &a.name));
+            engine.update(&c.id, |e| {
+                e.view.stage = Some(msg!("stage_unpack", name = &a.name))
+            });
+            archive::unpack(&archive, &files)
+                .map_err(|e| msg!("unpack_failed", name = &a.name, error = e.to_string()))?;
+            let _ = fs::remove_file(&archive);
+        }
+        fs::write(done, expected).map_err(err)
     }
 }
 

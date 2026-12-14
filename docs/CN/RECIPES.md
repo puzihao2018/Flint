@@ -75,6 +75,41 @@ service:
 
 每个进程的 `HF_HOME` 都指向 Flint 共享缓存，Hugging Face 下载可在应用间复用。
 
+## 二进制应用（kind: binary）
+
+直接发布可执行文件的应用（如 llama.cpp）使用 `kind: binary`。Flint 下载本平台、本变体的发布压缩包，SHA-256 与登记值不符即拒绝，然后解压到 `runtimes/<id>/<version>+<variant>/files/`。
+
+```yaml
+environment:
+  mode: managed
+  kind: binary
+  github: ggml-org/llama.cpp       # 发布压缩包所在的 GitHub 仓库
+  tag: "b${version}"               # 版本对应的发布标签
+  assets:                          # 各平台、各变体的资源文件名模式
+    linux-x64:
+      cpu: ["llama-${tag}-bin-ubuntu-x64.tar.gz"]
+      vulkan: ["llama-${tag}-bin-ubuntu-vulkan-x64.tar.gz"]
+    windows-x64:
+      cuda12: ["llama-${tag}-bin-win-cuda-12*-x64.zip", "cudart-llama-bin-win-cuda-12*-x64.zip"]
+parameters:
+  port: {default: 8080}
+  model:                           # 可选：由用户选择的模型
+    required: true                 # 未设置前显示"需要选择模型"
+    pathFlag: "-m"                 # 本地文件使用的参数
+    huggingfaceFlag: "-hf"         # Hugging Face 仓库 ID 使用的参数
+    extensions: [".gguf"]
+service:
+  run:
+    binary: llama-server           # 压缩包中的可执行文件
+    args: [--host, "${host}", --port, "${port}", "${model}"]
+  startupTimeout: 3600             # 秒，默认 300
+```
+
+- `binary` 指压缩包解压后的可执行文件（Windows 上自动加 `.exe`），无论嵌套多深 Flint 都能找到。`script` 和 `module` 仅用于 `python-uv`。
+- `${model}` 必须单独作为一个参数，会展开为对应参数和模型；未设置模型时展开为空。用户可在服务设置中选择模型，或使用 `flint model <id> <路径或仓库>`。
+- `scripts/pin-binary.py <id> --write` 为目录中的每个版本解析文件名模式，并在该版本下记录 `artifacts`（文件名、https 地址、大小、SHA-256）；`--latest` 添加上游最新版本；`--check` 校验登记值（CI 会运行）。
+- 尚未在真实硬件上运行过的变体，列在目录的 `unverifiedVariants` 中。应用页面和 `flint catalog --json`（`availability.verified`）会标注它们。
+
 ## 检查清单
 
 - `flint catalog --json` 能看到该应用包，`availability` 表明可在本机运行，`flint doctor` 显示将使用的变体。
