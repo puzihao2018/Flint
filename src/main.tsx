@@ -140,7 +140,13 @@ type Release = {
    */
   sizes?: Record<
     string,
-    { environment: number; models?: Record<string, number> }
+    {
+      environment: number;
+      /** Model bytes per tier, for packages with tiers (MinerU). */
+      models?: Record<string, number>;
+      /** Models or other files the install downloads, for packages without tiers. */
+      downloads?: number;
+    }
   >;
 };
 /** "About 0.6 GB" lines for a release on this platform, measured only. */
@@ -149,7 +155,7 @@ const measuredSizes = (r: Release | undefined, platform: string) => {
   if (!s) return [];
   const tiers = Object.entries(s.models ?? {});
   return tiers.length === 0
-    ? [{ tier: null, bytes: s.environment }]
+    ? [{ tier: null, bytes: s.environment + (s.downloads ?? 0) }]
     : tiers.map(([tier, models]) => ({
         tier,
         bytes: s.environment + models,

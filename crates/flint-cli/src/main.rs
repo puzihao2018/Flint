@@ -619,7 +619,8 @@ fn print_catalog(packages: &Value) {
                         .filter_map(|(tier, m)| Some(format!("{} {tier}", size(env + m.as_u64()?))))
                         .collect();
                     if tiers.is_empty() {
-                        format!("  about {}", size(env))
+                        let downloads = measured["downloads"].as_u64().unwrap_or(0);
+                        format!("  about {}", size(env + downloads))
                     } else {
                         format!("  about {}", tiers.join(", "))
                     }

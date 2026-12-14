@@ -3,9 +3,13 @@
   "id": "docling",
   "name": "Docling Serve",
   "category": "service",
-  "categories": ["documents"],
+  "categories": [
+    "documents"
+  ],
   "protocol": "http-api",
-  "exposes": ["http-api"],
+  "exposes": [
+    "http-api"
+  ],
   "upstream": "https://github.com/docling-project/docling-serve",
   "license": "MIT",
   "licenseUrl": "https://github.com/docling-project/docling-serve/blob/main/LICENSE",
@@ -27,7 +31,21 @@
       "label": "1.42.0",
       "api": "v1 convert API",
       "releaseUrl": "https://github.com/docling-project/docling-serve/releases/tag/v1.42.0",
-      "notes": "Converts documents with Docling's standard pipeline: layout analysis, tables, and OCR for scanned pages."
+      "notes": "Converts documents with Docling's standard pipeline: layout analysis, tables, and OCR for scanned pages.",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 2166224760,
+          "downloads": 1439172519
+        },
+        "linux-x64": {
+          "environment": 2505629607,
+          "downloads": 1439172549
+        },
+        "windows-x64": {
+          "environment": 1848900912,
+          "downloads": 1439172925
+        }
+      }
     }
   ]
 }
