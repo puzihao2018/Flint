@@ -58,6 +58,8 @@ pub fn catalog() -> Vec<Value> {
         .map(|r| {
             let mut p = r.catalog();
             p["availability"] = recipes::availability(&p, r.variant(), hardware());
+            let platform = recipes::platform_key(&hardware().os, &hardware().arch);
+            recipes::annotate_checks(&mut p, &platform, recipes::today());
             p
         })
         .collect()

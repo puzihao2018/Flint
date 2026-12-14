@@ -29,22 +29,36 @@
   "requires": {
     "glibc": "2.34"
   },
-  "validation": {
-    "date": "2026-10-29",
-    "os": "macOS 27.2",
-    "hardware": "Apple M5 Max / 128 GB",
-    "tier": "standard",
-    "modelSource": "huggingface",
-    "api": "4.1 Tasks API",
-    "fixtures": [
-      "one-page text PDF",
-      "one-page scanned PDF"
-    ],
-    "ports": [
-      8000,
-      3000
-    ]
-  },
+  "validations": [
+    {
+      "platform": "macos-arm64",
+      "release": "4.1.2",
+      "date": "2026-10-29",
+      "os": "macOS 27.2",
+      "hardware": "Apple M5 Max / 128 GB",
+      "tier": "standard",
+      "modelSource": "huggingface",
+      "fixtures": [
+        "one-page text PDF",
+        "one-page scanned PDF"
+      ],
+      "ports": [
+        8000,
+        3000
+      ]
+    },
+    {
+      "platform": "macos-arm64",
+      "release": "4.0.12",
+      "date": "2026-10-30",
+      "os": "macOS 27.2",
+      "hardware": "Apple M5 Max / 128 GB",
+      "api": "4.0 Jobs API",
+      "fixtures": [
+        "file upload and ZIP retrieval through the jobs API"
+      ]
+    }
+  ],
   "releases": [
     {
       "version": "4.0.12",

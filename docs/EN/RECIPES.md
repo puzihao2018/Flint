@@ -175,6 +175,16 @@ Flint fetches the index at launch and daily, verifies the signature with the pub
 
 Each catalog entry has a `tier`. `verified` means every platform under `support` is tested by CI each week (its note starts with `ci-`) or was checked on real hardware (`validated-`); `cargo test` rejects a verified entry that is not. Everything else is `community`, the default for new recipes.
 
+A `validated-` platform needs a dated record in `validations`, one per release checked:
+
+```json
+"validations": [
+  {"platform": "macos-arm64", "release": "4.1.2", "date": "2026-10-29", "hardware": "Apple M5 Max / 128 GB"}
+]
+```
+
+The package page and `flint catalog --json` (`checked`) say for each release, on the user's platform, how it was checked: "Tested weekly in CI", "Validated by hand on <date>, <hardware>", or "Not recently checked" when the validation is more than six months old or was for another release. A verified entry whose newest release lacks a recent validation on any listed platform shows as Community, with `tierNote` saying why, until someone validates it again.
+
 ## Checklist
 
 The short path is in [contributing](CONTRIBUTING.md): `flint recipe init`, `flint recipe lock`, `flint recipe test`.

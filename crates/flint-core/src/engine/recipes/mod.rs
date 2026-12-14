@@ -283,6 +283,104 @@ pub(crate) fn availability(
     })
 }
 
+/// A hand validation counts for this many days.
+pub(crate) const VALIDATION_DAYS: i64 = 183;
+
+/// Days since 1970-01-01 for a `YYYY-MM-DD` date.
+pub(crate) fn days_from_date(date: &str) -> Option<i64> {
+    let mut parts = date.splitn(3, '-').map(|p| p.parse::<i64>().ok());
+    let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || date.len() != 10 {
+        return None;
+    }
+    // Howard Hinnant's days_from_civil.
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146097 + doe - 719468)
+}
+
+/// Today, in days since 1970-01-01.
+pub(crate) fn today() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| (d.as_secs() / 86_400) as i64)
+        .unwrap_or(0)
+}
+
+/// How `release` was checked on `platform`: `{"how", "message", ...}`.
+/// `ci` when the platform's support note starts with `ci-` (the weekly
+/// recipe tests); `hand` for a `validated-` note backed by a `validations`
+/// entry for this platform and release from the last [`VALIDATION_DAYS`];
+/// `stale` for an older one or one for another release; `unsupported` when
+/// the package does not list the platform.
+pub(crate) fn check(package: &Value, platform: &str, release: &str, today: i64) -> Value {
+    let Some(note) = package["support"][platform].as_str() else {
+        return serde_json::json!({"how": "unsupported"});
+    };
+    if note.starts_with("ci-") {
+        return serde_json::json!({"how": "ci", "message": msg!("checked_ci")});
+    }
+    let newest = package["validations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|v| v["platform"] == platform && v["release"] == release)
+        .filter_map(|v| Some((days_from_date(v["date"].as_str()?)?, v)))
+        .max_by_key(|(day, _)| *day);
+    match newest {
+        Some((day, v)) if note.starts_with("validated-") && today - day <= VALIDATION_DAYS => {
+            let date = v["date"].as_str().unwrap_or_default();
+            let hardware = v["hardware"].as_str().unwrap_or_default();
+            serde_json::json!({
+                "how": "hand",
+                "date": date,
+                "hardware": hardware,
+                "message": msg!("checked_by_hand", date = date, hardware = hardware),
+            })
+        }
+        _ => serde_json::json!({"how": "stale", "message": msg!("checked_not_recently")}),
+    }
+}
+
+/// Adds `checked` (how each release was checked on this machine's
+/// platform) and keeps `tier` verified only while every listed platform is
+/// tested in CI or validated by hand recently for the newest release.
+pub(crate) fn annotate_checks(package: &mut Value, platform: &str, today: i64) {
+    let releases: Vec<String> = package["releases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r["version"].as_str().map(str::to_owned))
+        .collect();
+    let mut here = serde_json::Map::new();
+    for r in &releases {
+        here.insert(r.clone(), check(package, platform, r, today));
+    }
+    package["checked"] = serde_json::json!({"platform": platform, "releases": here});
+    if package["tier"] == "verified" {
+        let newest = releases.last().cloned().unwrap_or_default();
+        let platforms: Vec<String> = package["support"]
+            .as_object()
+            .map(|s| s.keys().cloned().collect())
+            .unwrap_or_default();
+        if let Some(lapsed) = platforms.iter().find(|p| {
+            !matches!(
+                check(package, p, &newest, today)["how"].as_str(),
+                Some("ci" | "hand")
+            )
+        }) {
+            package["tier"] = serde_json::json!("community");
+            package["tierNote"] =
+                serde_json::to_value(msg!("tier_validation_lapsed", platform = lapsed.as_str()))
+                    .unwrap_or_default();
+        }
+    }
+}
+
 /// Whether dotted version `a` is older than `b` ("2.31" < "2.34").
 fn older(a: &str, b: &str) -> bool {
     let parse = |v: &str| -> Vec<u32> { v.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
@@ -434,6 +532,65 @@ mod tests {
             availability(&p, Some("cpu"), &mac("15.1"))["verified"],
             true
         );
+    }
+
+    #[test]
+    fn checks_say_how_each_release_was_tested_and_validations_expire() {
+        assert_eq!(days_from_date("1970-01-01"), Some(0));
+        assert_eq!(days_from_date("2000-03-01"), Some(11017));
+        assert_eq!(days_from_date("2026-13-01"), None);
+        let day = days_from_date("2026-10-29").unwrap();
+        let p = serde_json::json!({
+            "tier": "verified",
+            "support": {"linux-x64": "ci-installs", "macos-arm64": "validated-on-m5"},
+            "validations": [{"platform": "macos-arm64", "release": "2", "date": "2026-10-29",
+                "hardware": "Apple M5 Max"}],
+            "releases": [{"version": "1"}, {"version": "2"}]
+        });
+        assert_eq!(check(&p, "linux-x64", "2", day)["how"], "ci");
+        assert_eq!(check(&p, "windows-x64", "2", day)["how"], "unsupported");
+        let hand = check(&p, "macos-arm64", "2", day + 30);
+        assert_eq!(
+            (hand["how"].as_str(), hand["hardware"].as_str()),
+            (Some("hand"), Some("Apple M5 Max"))
+        );
+        assert_eq!(
+            hand["message"]["message"],
+            "Validated by hand on 2026-10-29, Apple M5 Max"
+        );
+        // Another release, or more than six months later: not recently checked.
+        assert_eq!(check(&p, "macos-arm64", "1", day)["how"], "stale");
+        assert_eq!(check(&p, "macos-arm64", "2", day + 184)["how"], "stale");
+
+        let mut fresh = p.clone();
+        annotate_checks(&mut fresh, "macos-arm64", day + 30);
+        assert_eq!(fresh["tier"], "verified");
+        assert_eq!(fresh["checked"]["releases"]["2"]["how"], "hand");
+        assert_eq!(fresh["checked"]["releases"]["1"]["how"], "stale");
+        // A lapsed validation anywhere stops the package counting as verified,
+        // also on a platform that is tested in CI.
+        let mut lapsed = p.clone();
+        annotate_checks(&mut lapsed, "linux-x64", day + 200);
+        assert_eq!(lapsed["tier"], "community");
+        assert_eq!(lapsed["tierNote"]["code"], "tier_validation_lapsed");
+        assert_eq!(lapsed["checked"]["releases"]["2"]["how"], "ci");
+    }
+
+    #[test]
+    fn hand_validated_platforms_name_their_validations() {
+        for r in all() {
+            let p = r.catalog();
+            for (platform, note) in p["support"].as_object().into_iter().flatten() {
+                if note.as_str().is_some_and(|n| n.starts_with("validated-")) {
+                    let found = p["validations"].as_array().into_iter().flatten().any(|v| {
+                        v["platform"] == *platform
+                            && v["hardware"].is_string()
+                            && v["date"].as_str().and_then(days_from_date).is_some()
+                    });
+                    assert!(found, "{}: {platform} has no dated validation", p["id"]);
+                }
+            }
+        }
     }
 
     #[test]

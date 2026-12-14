@@ -174,6 +174,16 @@ Flint 在启动时和每天一次获取索引，用 `src-tauri/tauri.conf.json` 
 
 每个目录条目都有 `tier`。`verified` 表示 `support` 中的每个平台都由 CI 每周测试（说明以 `ci-` 开头）或已在真实硬件上验证（`validated-`）；不满足时 `cargo test` 会报错。其他为 `community`，也是新配方的默认值。
 
+`validated-` 平台需要在 `validations` 中有带日期的记录，每个已检查的版本一条：
+
+```json
+"validations": [
+  {"platform": "macos-arm64", "release": "4.1.2", "date": "2026-10-29", "hardware": "Apple M5 Max / 128 GB"}
+]
+```
+
+应用页面和 `flint catalog --json`（`checked`）会按用户所在平台说明每个版本的检查方式："每周在 CI 中测试"、"<日期> 在 <硬件> 上人工验证"，或在验证超过六个月、或针对其他版本时显示"近期未检查"。若已验证条目的最新版本在任一列出的平台上缺少近期验证，它会显示为社区，并用 `tierNote` 说明原因，直到重新验证。
+
 ## 检查清单
 
 简要流程见[贡献指南](CONTRIBUTING.md)：`flint recipe init`、`flint recipe lock`、`flint recipe test`。
