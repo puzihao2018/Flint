@@ -150,10 +150,13 @@ impl Engine {
             let Some(recipe) = recipes::find(&c.recipe) else {
                 continue;
             };
+            let Some(variant) = recipe.variant() else {
+                continue;
+            };
             if c.runtime.is_some() || interrupted.contains(&(c.recipe.clone(), c.version.clone())) {
                 continue;
             }
-            let reference = reference(&c.recipe, &c.version, recipe.variant());
+            let reference = reference(&c.recipe, &c.version, variant);
             let old = self.root.join("apps").join(&c.recipe).join(&c.version);
             let new = {
                 let mut target = c.clone();
@@ -179,7 +182,7 @@ impl Engine {
                 );
                 let mut record = RuntimeRecord {
                     version: c.version.clone(),
-                    variant: recipe.variant().into(),
+                    variant: variant.into(),
                     installed_at: c.installed.then(now),
                     migrated_from: Some(format!("apps/{}/{}", c.recipe, c.version)),
                     ..Default::default()

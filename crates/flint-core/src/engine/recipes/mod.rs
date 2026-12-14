@@ -3,20 +3,24 @@
 //!
 //! The engine never names a specific tool. Everything a built-in tool needs
 //! (versions, install steps, run command, extra health checks, files it owns)
-//! sits behind [`Recipe`]. Adding a tool means adding a file here and an entry
+//! sits behind [`Recipe`]. Most tools are data only: a launcher.yaml 0.3
+//! recipe, a catalog entry and locks in `registry/`, served by
+//! [`data::DataRecipe`]. A tool that needs code gets a file here and an entry
 //! in [`all`].
 use super::{Config, Engine, Result};
 use serde_json::Value;
 use std::{path::PathBuf, process::Command, sync::atomic::AtomicBool};
 
+pub mod data;
 pub mod mineru;
 
 pub(crate) trait Recipe: Sync {
     /// The package ID, as in the catalog and `Config::recipe`.
     fn id(&self) -> &'static str;
     /// The runtime variant this build installs on this machine, one of
-    /// [`super::VARIANTS`].
-    fn variant(&self) -> &'static str;
+    /// [`super::VARIANTS`]; `None` when the machine supports none of the
+    /// recipe's variants.
+    fn variant(&self) -> Option<&'static str>;
     /// The catalog shown in the app store: name, description, releases.
     fn catalog(&self) -> Value;
     /// A fresh configuration for `version`, before Flint assigns an ID and port.
@@ -52,7 +56,14 @@ pub(crate) trait Recipe: Sync {
 
 /// Every built-in recipe, in the order the catalog lists them.
 pub(crate) fn all() -> &'static [&'static dyn Recipe] {
-    &[&mineru::MinerU]
+    static ALL: std::sync::OnceLock<Vec<&'static dyn Recipe>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        let mut list: Vec<&'static dyn Recipe> = vec![&mineru::MinerU];
+        for recipe in data::DataRecipe::embedded() {
+            list.push(Box::leak(Box::new(recipe)));
+        }
+        list
+    })
 }
 
 /// The built-in recipe with this ID; `None` means a custom service.
@@ -76,7 +87,7 @@ pub(crate) fn platform_key(os: &str, arch: &str) -> String {
 /// `requires.glibc`.
 pub(crate) fn availability(
     package: &Value,
-    variant: &str,
+    variant: Option<&str>,
     hw: &flint_platform::hardware::Hardware,
 ) -> Value {
     let platform = platform_key(&hw.os, &hw.arch);
@@ -87,13 +98,39 @@ pub(crate) fn availability(
             (Some(required), Some(found)) if hw.os == "linux" && older(found, required) => Some(
                 msg!("package_glibc_too_old", required = required, found = found),
             ),
+            _ if hw.os == "macos"
+                && package["requires"]["macos"]
+                    .as_str()
+                    .is_some_and(|required| {
+                        hw.macos
+                            .as_deref()
+                            .is_some_and(|found| older(found, required))
+                    }) =>
+            {
+                Some(msg!(
+                    "package_macos_too_old",
+                    required = package["requires"]["macos"].as_str().unwrap_or_default(),
+                    found = hw.macos.as_deref().unwrap_or_default()
+                ))
+            }
+            _ if variant.is_none() => Some(msg!(
+                "package_no_variant",
+                variants = package["variants"]
+                    .as_array()
+                    .map(|v| v
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", "))
+                    .unwrap_or_default()
+            )),
             _ => None,
         }
     };
     serde_json::json!({
         "platform": platform,
         "available": reason.is_none(),
-        "variant": reason.is_none().then_some(variant),
+        "variant": if reason.is_none() { variant } else { None },
         "reason": reason,
     })
 }
@@ -195,22 +232,42 @@ mod tests {
             glibc: glibc.map(Into::into),
             ..Default::default()
         };
-        let a = availability(&p, "cpu", &hw("linux", "x86_64", Some("2.39")));
+        let a = availability(&p, Some("cpu"), &hw("linux", "x86_64", Some("2.39")));
         assert_eq!(
             (a["available"].clone(), a["variant"].clone()),
             (true.into(), "cpu".into())
         );
-        let a = availability(&p, "cpu", &hw("linux", "x86_64", Some("2.31")));
+        let a = availability(&p, Some("cpu"), &hw("linux", "x86_64", Some("2.31")));
         assert_eq!(a["reason"]["code"], "package_glibc_too_old");
         assert!(a["variant"].is_null());
-        let a = availability(&p, "directml", &hw("windows", "x86_64", None));
+        let a = availability(&p, Some("directml"), &hw("windows", "x86_64", None));
         assert_eq!(a["reason"]["code"], "package_platform_unsupported");
         assert_eq!(a["reason"]["params"]["platform"], "windows-x64");
         assert_eq!(
-            availability(&p, "metal", &hw("macos", "aarch64", None))["available"],
+            availability(&p, Some("metal"), &hw("macos", "aarch64", None))["available"],
             true
         );
         assert!(older("2.9", "2.34") && !older("2.34", "2.34") && !older("2.40", "2.34"));
+        let p =
+            serde_json::json!({"support": {"macos-arm64": "ok"}, "requires": {"macos": "14.0"}});
+        let mac = |v: &str| Hardware {
+            os: "macos".into(),
+            arch: "aarch64".into(),
+            macos: Some(v.into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            availability(&p, Some("cpu"), &mac("13.6"))["reason"]["code"],
+            "package_macos_too_old"
+        );
+        assert_eq!(
+            availability(&p, Some("cpu"), &mac("15.1"))["available"],
+            true
+        );
+        assert_eq!(
+            availability(&p, None, &mac("15.1"))["reason"]["code"],
+            "package_no_variant"
+        );
     }
 
     #[test]

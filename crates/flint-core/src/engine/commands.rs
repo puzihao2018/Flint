@@ -60,27 +60,32 @@ fn validate_template(value: &str) -> Result<()> {
     Ok(())
 }
 impl Engine {
+    /// Fill in `${port}`, `${host}`, `${dataDir}` and `${cacheDir}` in a
+    /// validated template. Single pass: replacement values are never
+    /// interpreted again.
+    pub(super) fn expand(&self, c: &Config, value: &str) -> String {
+        let mut output = String::new();
+        let mut rest = value;
+        while let Some((prefix, tail)) = rest.split_once("${") {
+            let Some((key, suffix)) = tail.split_once('}') else {
+                break;
+            };
+            output.push_str(prefix);
+            output.push_str(&match key {
+                "port" => c.port.to_string(),
+                "host" => "127.0.0.1".into(),
+                "dataDir" => self.instance_dir(&c.id).join("data").display().to_string(),
+                "cacheDir" => self.root.join("cache").join(&c.id).display().to_string(),
+                other => format!("${{{other}}}"),
+            });
+            rest = suffix;
+        }
+        output.push_str(rest);
+        output
+    }
     pub(super) fn structured_command(&self, c: &Config, spec: &CommandSpec) -> Result<Command> {
         spec.validate()?;
-        let expand = |value: &str| {
-            // Single pass: literal replacement values are never interpreted again.
-            let mut output = String::new();
-            let mut rest = value;
-            while let Some((prefix, tail)) = rest.split_once("${") {
-                let (key, suffix) = tail.split_once('}').unwrap();
-                output.push_str(prefix);
-                output.push_str(&match key {
-                    "port" => c.port.to_string(),
-                    "host" => "127.0.0.1".into(),
-                    "dataDir" => self.instance_dir(&c.id).join("data").display().to_string(),
-                    "cacheDir" => self.root.join("cache").join(&c.id).display().to_string(),
-                    _ => unreachable!(),
-                });
-                rest = suffix;
-            }
-            output.push_str(rest);
-            output
-        };
+        let expand = |value: &str| self.expand(c, value);
         let args: Vec<_> = spec.args.iter().map(|v| expand(v)).collect();
         // Resolve the program like the user's terminal would (login PATH on
         // Unix, PATHEXT on Windows); arguments stay data, never shell source.

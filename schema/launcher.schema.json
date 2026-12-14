@@ -1,13 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Flint launcher.yaml",
-  "description": "0.1 compatibility and 0.2 project contract. Runtime checker also verifies cwd and current platform.",
+  "description": "0.1 compatibility, 0.2 project contract, and 0.3 built-in recipes with a managed environment (registry/<id>.recipe.yaml). Runtime checker also verifies cwd, current platform, and recipe/catalog consistency.",
   "oneOf": [
     {
       "$ref": "#/$defs/v1"
     },
     {
       "$ref": "#/$defs/v2"
+    },
+    {
+      "$ref": "#/$defs/v3"
     }
   ],
   "$defs": {
@@ -276,6 +279,221 @@
         "version",
         "name",
         "environment",
+        "parameters",
+        "service"
+      ]
+    },
+    "recipeStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Exactly one of script (console-script entry point of the managed environment), module (python -m) or program.",
+      "properties": {
+        "script": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "module": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._]+$"
+        },
+        "program": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!\\s*$)(?!.*\\$\\{)[^\\u0000\\r\\n]+$"
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[^$\\u0000]|\\$(?!\\{)|\\$\\{(?:port|host|dataDir|cacheDir)\\})*$"
+          }
+        },
+        "env": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(?![Ll][Aa][Uu][Nn][Cc][Hh][Ee][Rr]_)[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^(?:[^$\\u0000]|\\$(?!\\{)|\\$\\{(?:port|host|dataDir|cacheDir)\\})*$"
+          }
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "script"
+          ]
+        },
+        {
+          "required": [
+            "module"
+          ]
+        },
+        {
+          "required": [
+            "program"
+          ]
+        }
+      ]
+    },
+    "v3": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "0.3"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$",
+          "description": "Package ID; registry/<id>.json has the catalog entry."
+        },
+        "environment": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "const": "managed"
+            },
+            "kind": {
+              "const": "python-uv"
+            },
+            "python": {
+              "type": "string",
+              "minLength": 1
+            },
+            "packages": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Requirements the locks are compiled from; ${version} is the release."
+            },
+            "lockedAt": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Packages published later are ignored when compiling locks."
+            },
+            "indexes": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^(macos|linux|windows)-(arm64|x64)$"
+              },
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^https://"
+                }
+              }
+            }
+          },
+          "required": [
+            "mode",
+            "kind",
+            "python",
+            "packages",
+            "lockedAt"
+          ]
+        },
+        "variants": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "cpu",
+              "metal",
+              "cuda12",
+              "directml",
+              "vulkan",
+              "rocm"
+            ]
+          },
+          "description": "In order of preference; Flint installs the first one this machine supports."
+        },
+        "parameters": {
+          "$ref": "#/$defs/v2/properties/parameters"
+        },
+        "env": {
+          "$ref": "#/$defs/recipeStep/properties/env"
+        },
+        "install": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/recipeStep"
+          }
+        },
+        "service": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "protocol": {
+              "enum": [
+                "http-api",
+                "mcp-http"
+              ]
+            },
+            "run": {
+              "$ref": "#/$defs/recipeStep"
+            },
+            "healthPath": {
+              "type": "string",
+              "pattern": "^/"
+            },
+            "check": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "equals": {},
+                  "exists": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "oneOf": [
+                  {
+                    "required": [
+                      "equals"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "exists"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "protocol",
+            "run",
+            "healthPath"
+          ]
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "environment",
+        "variants",
         "parameters",
         "service"
       ]
