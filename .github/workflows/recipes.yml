@@ -1,0 +1,111 @@
+name: Data recipes on macOS, Linux and Windows
+# Checks the locks of every data recipe in registry/, then installs each one
+# through the real `flint` CLI, starts it, passes its health checks and makes
+# one real request (scripts/smoke/<id>.py). Runs when a recipe changes,
+# weekly, and on demand.
+on:
+  pull_request:
+    paths:
+      - registry/*.recipe.yaml
+      - registry/*.json
+      - registry/*.lock
+      - crates/flint-core/src/engine/recipes/**
+      - crates/flint-core/build.rs
+      - scripts/lock-recipe.py
+      - scripts/smoke/**
+      - .github/workflows/recipes.yml
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: recipes-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  locks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Fetch the pinned uv
+        run: |
+          python scripts/prepare-runtime.py --uv-only
+          echo "$PWD/src-tauri/resources" >> "$GITHUB_PATH"
+      - name: Locks match their recipes
+        run: |
+          status=0
+          for recipe in registry/*.recipe.yaml; do
+            id=$(basename "$recipe" .recipe.yaml)
+            uv run -q --with pyyaml python scripts/lock-recipe.py "$id" --check || status=1
+          done
+          exit $status
+
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04, windows-2025]
+        recipe: [docling]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+      - name: Fetch the pinned uv and build flint
+        run: |
+          echo "FLINT_DATA_DIR=$RUNNER_TEMP/flint-data" >> "$GITHUB_ENV"
+          python scripts/prepare-runtime.py --uv-only
+          cargo build --locked --release -p flint-cli
+          native() { if command -v cygpath > /dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
+          echo "FLINT_UV=$(native "$(ls "$PWD"/src-tauri/resources/uv* | head -1)")" >> "$GITHUB_ENV"
+          echo "$(native "$PWD/target/release")" >> "$GITHUB_PATH"
+      - name: Host Flint headless
+        run: |
+          flint serve > "$RUNNER_TEMP/serve.log" 2>&1 &
+          for _ in $(seq 30); do flint --json call hello && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/serve.log"; exit 1
+      - name: Register the newest release
+        run: |
+          flint catalog
+          version=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["releases"][-1]["version"])' "registry/${{ matrix.recipe }}.json")
+          id=$(flint --json add-release "${{ matrix.recipe }}" "$version" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          echo "SERVICE_ID=$id" >> "$GITHUB_ENV"
+      - name: Install
+        run: flint install "$SERVICE_ID" --timeout 3600 || { flint logs "$SERVICE_ID" | tail -80; exit 1; }
+      - name: Start and pass its health checks
+        run: |
+          flint --json start "$SERVICE_ID" --timeout 900 > "$RUNNER_TEMP/started.json" || { flint logs "$SERVICE_ID" | tail -80; exit 1; }
+          python -c 'import json,sys; print("ENDPOINT=" + json.load(open(sys.argv[1]))["endpoint"])' "$RUNNER_TEMP/started.json" >> "$GITHUB_ENV"
+      - name: Make a real request
+        run: python "scripts/smoke/${{ matrix.recipe }}.py" --base "$ENDPOINT" tests/fixtures/hello.pdf || { flint logs "$SERVICE_ID" | tail -80; exit 1; }
+      - name: Measure disk space
+        run: |
+          flint --json runtime ls > "$RUNNER_TEMP/runtimes.json"
+          python - "$FLINT_DATA_DIR" "$SERVICE_ID" "$RUNNER_TEMP/runtimes.json" <<'PY'
+          import json, pathlib, sys
+          root, service, listing = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+          [runtime] = [r for r in json.load(open(listing)) if service in r["services"]]
+          cache = root / "cache" / service
+          downloads = sum(f.stat().st_size for f in cache.rglob("*") if f.is_file()) if cache.exists() else 0
+          print("MEASURED", json.dumps({"id": runtime["id"], "environment": runtime["sizeBytes"], "models": downloads}))
+          PY
+      - name: Stop
+        if: always()
+        run: |
+          flint stop "$SERVICE_ID" --timeout 60 || true
+          flint logs "$SERVICE_ID" | tail -40 || true

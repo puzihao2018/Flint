@@ -1,0 +1,33 @@
+{
+  "schemaVersion": "0.1",
+  "id": "docling",
+  "name": "Docling Serve",
+  "category": "service",
+  "categories": ["documents"],
+  "protocol": "http-api",
+  "exposes": ["http-api"],
+  "upstream": "https://github.com/docling-project/docling-serve",
+  "license": "MIT",
+  "licenseUrl": "https://github.com/docling-project/docling-serve/blob/main/LICENSE",
+  "description": "Convert PDF, Word, PowerPoint, HTML and images to Markdown, JSON or HTML through a local HTTP API. Runs on the CPU.",
+  "defaultPort": 5001,
+  "docsPath": "/docs",
+  "support": {
+    "macos-arm64": "ci-installs-and-converts",
+    "linux-x64": "ci-installs-and-converts",
+    "windows-x64": "ci-installs-and-converts"
+  },
+  "requires": {
+    "glibc": "2.28",
+    "macos": "14.0"
+  },
+  "releases": [
+    {
+      "version": "1.42.0",
+      "label": "1.42.0",
+      "api": "v1 convert API",
+      "releaseUrl": "https://github.com/docling-project/docling-serve/releases/tag/v1.42.0",
+      "notes": "Converts documents with Docling's standard pipeline: layout analysis, tables, and OCR for scanned pages."
+    }
+  ]
+}

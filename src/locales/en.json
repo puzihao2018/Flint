@@ -226,5 +226,8 @@
   "约 {size}": "About {size}",
   "tier.flash": "Flash",
   "tier.basic": "Basic",
-  "tier.standard": "Standard"
+  "tier.standard": "Standard",
+  "Convert PDF, Word, PowerPoint, HTML and images to Markdown, JSON or HTML through a local HTTP API. Runs on the CPU.": "Convert PDF, Word, PowerPoint, HTML and images to Markdown, JSON or HTML through a local HTTP API. Runs on the CPU.",
+  "Converts documents with Docling's standard pipeline: layout analysis, tables, and OCR for scanned pages.": "Converts documents with Docling's standard pipeline: layout analysis, tables, and OCR for scanned pages.",
+  "安装 {name}": "Install {name}"
 }
