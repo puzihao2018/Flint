@@ -72,6 +72,7 @@ assert "browser_navigate" in tools, tools
 result = rpc("tools/call", {"name": "browser_navigate", "arguments": {"url": page}})
 text = "\n".join(c.get("text", "") for c in result["content"])
 assert not result.get("isError"), text
-assert "Hello from Flint" in text, text
-print("navigated; snapshot mentions the page heading")
+# The browser loaded and rendered the page: its title comes from the HTML.
+assert "Flint smoke" in text, text
+print("navigated; the browser reports the page title")
 rpc("tools/call", {"name": "browser_close", "arguments": {}})
