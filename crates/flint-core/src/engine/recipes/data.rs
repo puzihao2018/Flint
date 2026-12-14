@@ -36,6 +36,11 @@ pub(crate) struct RecipeFile {
     /// Environment variables for every process of this recipe.
     #[serde(default)]
     env: BTreeMap<String, String>,
+    /// Files Flint writes into the service's data folder before the first
+    /// start (path relative to that folder -> text). Users may edit them;
+    /// Flint never overwrites one that exists.
+    #[serde(default)]
+    files: BTreeMap<String, String>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -575,6 +580,21 @@ impl DataRecipe {
                 ));
             }
         }
+        for name in file.files.keys() {
+            let path = std::path::Path::new(name);
+            let plain = !name.is_empty()
+                && path.is_relative()
+                && path
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)))
+                && !name.contains(['\\', ':', '\0']);
+            if !plain {
+                return Err(invalid(
+                    id,
+                    format!("files: {name:?} must be a plain path inside the data folder"),
+                ));
+            }
+        }
         catalog["source"] = json!("bundled");
         let id: &'static str = Box::leak(file.id.clone().into_boxed_str());
         Ok(Self {
@@ -1103,6 +1123,16 @@ impl Recipe for DataRecipe {
         }
     }
     fn before_start(&self, engine: &Engine, c: &Config, _: &AtomicBool) -> Result<()> {
+        let data = engine.instance_dir(&c.id).join("data");
+        for (name, text) in &self.file.files {
+            let path = data.join(name);
+            if !path.exists() {
+                if let Some(dir) = path.parent() {
+                    fs::create_dir_all(dir).map_err(err)?;
+                }
+                fs::write(&path, text).map_err(err)?;
+            }
+        }
         // Catches a runtime whose files were deleted, with a clear message.
         self.command(engine, c, &self.file.service.run).map(|_| ())
     }

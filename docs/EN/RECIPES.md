@@ -63,6 +63,8 @@ A command (`run` or an install step) names exactly one of:
 
 Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `${dataDir}` (the instance's data folder), `${cacheDir}` (its cache folder), and `${sourceDir}` for apps that run from their source tree. `${secret}` is a random secret Flint makes once per service and keeps (owner-only) in its instance folder, so it survives restarts and version switches; it may only appear in `env`, never in arguments, and is never shown in previews or logs. In `check`, `equals` may use `${version}`, the release being run.
 
+`files` (optional) maps a path inside the data folder to text that Flint writes there before the service first starts, such as a settings file the app reads through an `env` variable (`SEARXNG_SETTINGS_PATH: "${dataDir}/settings.yml"`). Flint never overwrites a file that already exists, so users can edit it; paths must stay inside the data folder.
+
 ## Locks
 
 `uv run --with pyyaml python scripts/lock-recipe.py <id>` writes `<id>-<version>-<platform>.lock` for every release and every platform in `support`, using `packages`, `python`, the platform's `indexes` and `lockedAt`. The Linux target follows `requires.glibc` in the catalog and macOS follows `requires.macos`. Add `--check` to verify committed locks; CI runs it.

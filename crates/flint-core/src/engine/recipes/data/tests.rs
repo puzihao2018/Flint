@@ -821,3 +821,26 @@ fn secrets_live_in_env_and_persist_per_service() {
         assert_eq!(mode & 0o077, 0);
     }
 }
+
+#[test]
+fn recipe_files_are_written_once_into_the_data_folder() {
+    let with = |files: &str| {
+        recipe_yaml("3.12").replace("install:\n", &format!("files:\n{files}install:\n"))
+    };
+    for bad in ["../x.yml", "/etc/x.yml", "a/../../x", ""] {
+        let error = parse(&with(&format!("  {bad:?}: hi\n"))).err().unwrap();
+        assert!(error.contains("inside the data folder"), "{bad}: {error}");
+    }
+    let r = parse(&with("  conf/settings.yml: |\n    a: 1\n")).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let engine = Engine::new(root.path().join("data"), root.path().join("no-uv")).unwrap();
+    let c = r.new_instance("1.0").unwrap();
+    let path = engine.instance_dir(&c.id).join("data/conf/settings.yml");
+    // The runtime is missing, so the start check fails, but the file is there.
+    let _ = r.before_start(&engine, &c, &AtomicBool::new(false));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "a: 1\n");
+    // A user's edit is kept.
+    fs::write(&path, "a: 2\n").unwrap();
+    let _ = r.before_start(&engine, &c, &AtomicBool::new(false));
+    assert_eq!(fs::read_to_string(&path).unwrap(), "a: 2\n");
+}

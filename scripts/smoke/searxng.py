@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Check a local SearXNG: it reports its engines and renders a search page.
-Engine results depend on the outside world, so only the page is checked.
+"""Check a local SearXNG: it reports its engines, renders a search page and
+answers in JSON (Flint's settings file turns that on). Engine results depend
+on the outside world, so only the shape of the answers is checked.
 
     python scripts/smoke/searxng.py --base http://127.0.0.1:8888
 """
@@ -22,3 +23,8 @@ with http.open(f"{args.base}/search?q=flintsmoketest", timeout=120) as response:
     page = response.read().decode("utf-8", "replace")
 assert response.status == 200 and "flintsmoketest" in page, page[:500]
 print("search page rendered")
+
+with http.open(f"{args.base}/search?q=flintsmoketest&format=json", timeout=120) as response:
+    answer = json.loads(response.read())
+assert answer.get("query") == "flintsmoketest" and isinstance(answer.get("results"), list), answer
+print(f"JSON search answered ({len(answer['results'])} results)")
