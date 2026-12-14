@@ -27,7 +27,13 @@
       "notes": "Transcribes and translates audio with faster-whisper models and speaks text with Kokoro and Piper voices. Models download on first use.",
       "version": "0.8.3",
       "api": "OpenAI audio API",
-      "releaseUrl": "https://github.com/speaches-ai/speaches/releases/tag/v0.8.3"
+      "releaseUrl": "https://github.com/speaches-ai/speaches/releases/tag/v0.8.3",
+      "source": {
+        "name": "speaches-0.8.3.tar.gz",
+        "url": "https://github.com/speaches-ai/speaches/archive/refs/tags/v0.8.3.tar.gz",
+        "sha256": "26b3ccfb6d80a519faf05ad06cccebe4d96174dc8b1f14ab2ff26694578e25b1",
+        "size": 508609
+      }
     }
   ],
   "translations": {
