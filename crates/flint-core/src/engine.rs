@@ -25,10 +25,12 @@ pub(crate) mod recipes;
 mod removal;
 mod runtimes;
 mod switch;
+mod updates;
 pub use ports::ensure_port_free;
 pub use removal::{RemovalOptions, RemovalPreview};
 pub use runtimes::{RuntimeInfo, RuntimeRecord, VARIANTS};
 pub use switch::{Switch, SwitchState, VersionChoice};
+pub use updates::{Change, ReleaseNote, UpdateInfo, UpdatePolicy};
 
 pub use crate::message::Message;
 pub type Result<T> = std::result::Result<T, Message>;
@@ -113,6 +115,9 @@ pub struct Config {
     /// the switch can be undone in one step.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_runtime: Option<String>,
+    /// What this service does about new releases (built-in services).
+    #[serde(default, skip_serializing_if = "UpdatePolicy::is_default")]
+    pub update_policy: UpdatePolicy,
     /// Start this service whenever its host (the desktop app or
     /// `flint serve`) starts.
     #[serde(default)]
@@ -198,6 +203,9 @@ pub struct View {
     /// The latest version switch: in progress, done, or undone and why.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub switch: Option<Switch>,
+    /// A newer release of this built-in service, under its update policy.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update: Option<UpdateInfo>,
 }
 /// Lifecycle state of a service, serialized in lowercase ("running").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -404,7 +412,6 @@ sys.exit(p[0].load()())";
             }
         );
         View {
-            config: c,
             status: Status::Stopped,
             stage: None,
             error: None,
@@ -413,6 +420,8 @@ sys.exit(p[0].load()())";
             endpoint,
             command_preview: preview,
             switch: None,
+            update: updates::update_for(&c),
+            config: c,
         }
     }
     fn save(&self) -> Result<()> {

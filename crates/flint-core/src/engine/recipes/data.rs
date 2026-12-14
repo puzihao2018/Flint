@@ -761,6 +761,7 @@ impl Recipe for DataRecipe {
             runtime: None,
             model: None,
             previous_runtime: None,
+            update_policy: Default::default(),
         })
     }
     fn validate(&self, c: &Config) -> Result<()> {

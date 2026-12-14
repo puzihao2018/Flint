@@ -80,6 +80,27 @@ enum Command {
         #[command(flatten)]
         wait: Wait,
     },
+    /// Update built-in services to their newest release (a version switch
+    /// that rolls back by itself on failure). With --check, only list
+    /// available updates. Without an id, every service whose policy is not
+    /// `off`. Updates that change the API need --allow-breaking.
+    Update {
+        id: Option<String>,
+        #[arg(long)]
+        check: bool,
+        #[arg(long)]
+        allow_breaking: bool,
+        #[command(flatten)]
+        wait: Wait,
+    },
+    /// What a built-in service does about new releases: `notify` (show
+    /// "Update available"), `auto-patch` (also apply patch-only updates when
+    /// Flint starts) or `off`.
+    UpdatePolicy {
+        id: String,
+        #[arg(value_parser = ["notify", "auto-patch", "off"])]
+        policy: String,
+    },
     /// Clear the record left when Flint quit while a service was running.
     Acknowledge { id: String },
     /// Start a service whenever Flint (the app or `flint serve`) starts, or stop doing so.
@@ -226,7 +247,8 @@ fn main() -> ExitCode {
         Command::Doctor => Some(print_doctor),
         Command::Runtime { .. } => Some(print_runtimes),
         Command::Versions { .. } => Some(print_versions),
-        Command::Switch { .. } => Some(print_service),
+        Command::Switch { .. } | Command::UpdatePolicy { .. } => Some(print_service),
+        Command::Update { .. } => Some(print_updates),
         Command::Get { .. } | Command::Start { .. } | Command::Stop { .. } => Some(print_service),
         Command::Install { .. } | Command::Acknowledge { .. } | Command::AutoStart { .. } => {
             Some(print_service)
@@ -320,7 +342,79 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
         Command::Stop { id, wait } => act(root, &mut client, "stop", &id, &wait),
         Command::Install { id, wait } => act(root, &mut client, "install", &id, &wait),
         Command::Versions { id } => call(&mut client, "versions", json!({ "id": id })),
-        Command::Switch { id, version, wait } => switch(root, &mut client, &id, &version, &wait),
+        Command::UpdatePolicy { id, policy } => call(
+            &mut client,
+            "set_update_policy",
+            json!({ "id": id, "policy": policy }),
+        ),
+        Command::Update {
+            id,
+            check,
+            allow_breaking,
+            wait,
+        } => {
+            let mut list: Vec<Value> = call(&mut client, "updates", Value::Null)?
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            if let Some(id) = &id {
+                list.retain(|s| s["config"]["id"] == id.as_str());
+            }
+            if check {
+                return Ok(json!(list
+                    .iter()
+                    .map(|s| json!({
+                        "id": s["config"]["id"],
+                        "version": s["config"]["version"],
+                        "update": s["update"],
+                    }))
+                    .collect::<Vec<_>>()));
+            }
+            // A service named explicitly updates even if its policy is off.
+            let ids: Vec<String> = match id {
+                Some(id) => vec![id],
+                None => list
+                    .iter()
+                    .filter_map(|s| s["config"]["id"].as_str().map(str::to_owned))
+                    .collect(),
+            };
+            let single = ids.len() == 1;
+            let mut results = Vec::new();
+            for sid in ids {
+                let params = json!({ "id": sid, "allowBreaking": allow_breaking });
+                match follow_switch(root, &mut client, &sid, "update", params, &wait) {
+                    Ok(view) => results.push(json!({
+                        "id": sid,
+                        "result": "updated",
+                        "version": view["config"]["version"],
+                        "service": view,
+                    })),
+                    Err(Failure::Remote(e)) if single => return Err(Failure::Remote(e)),
+                    Err(Failure::Remote(e)) if e.code == "update_breaking" => results.push(json!({
+                        "id": sid,
+                        "result": "skipped",
+                        "version": e.params["version"],
+                        "error": { "code": e.code, "message": e.message },
+                    })),
+                    Err(Failure::Remote(e)) => results.push(json!({
+                        "id": sid,
+                        "result": "rolled_back",
+                        "version": e.params["version"],
+                        "error": { "code": e.code, "message": e.message },
+                    })),
+                    Err(other) => return Err(other),
+                }
+            }
+            Ok(json!(results))
+        }
+        Command::Switch { id, version, wait } => follow_switch(
+            root,
+            &mut client,
+            &id,
+            "switch",
+            json!({ "id": id, "version": version }),
+            &wait,
+        ),
         Command::Acknowledge { id } => {
             call(&mut client, "acknowledge", json!({ "id": id }))?;
             call(&mut client, "get", json!({ "id": id }))
@@ -542,13 +636,15 @@ fn act(
         }))
     }
 }
-/// Request a version switch, then follow it until it has settled: switched
-/// (and back to the state it had), rolled back, or failed.
-fn switch(
+/// Request a version switch (`switch` or `update`), then follow it until it
+/// has settled: switched (and back to the state it had), rolled back, or
+/// failed.
+fn follow_switch(
     root: &std::path::Path,
     client: &mut Client,
     id: &str,
-    version: &str,
+    method: &str,
+    params: Value,
     wait: &Wait,
 ) -> Outcome {
     let mut events = if wait.no_wait {
@@ -559,7 +655,7 @@ fn switch(
     if let Some(events) = &mut events {
         events.subscribe()?;
     }
-    let mut service = call(client, "switch", json!({ "id": id, "version": version }))?;
+    let mut service = call(client, method, params)?;
     let Some(mut events) = events else {
         return Ok(service);
     };
@@ -605,7 +701,7 @@ fn switch(
         message: error["message"]
             .as_str()
             .map(str::to_owned)
-            .unwrap_or_else(|| format!("{id} did not switch to {version}")),
+            .unwrap_or_else(|| format!("{id} did not switch")),
     }))
 }
 fn busy(service: &Value) -> bool {
@@ -678,6 +774,13 @@ fn serve(root: PathBuf, json: bool, auto_start: bool) -> Outcome {
         );
     }
     io::stdout().flush()?;
+    for (id, result) in engine.apply_auto_updates() {
+        match result {
+            Ok(v) if !json => eprintln!("Updated {id} to {} automatically.", v.config.version),
+            Err(e) if !json => eprintln!("Could not update {id}: {}", e.render("en")),
+            _ => {}
+        }
+    }
     if auto_start {
         for (id, result) in engine.start_auto_services() {
             match result {
@@ -967,6 +1070,49 @@ fn print_runtimes(runtimes: &Value) {
         println!("{}", line.join("  ").trim_end());
     }
 }
+fn print_updates(list: &Value) {
+    let items = list.as_array().cloned().unwrap_or_default();
+    if items.is_empty() {
+        println!("Everything is up to date.");
+        return;
+    }
+    for item in items {
+        let id = text(&item["id"]);
+        if let Some(update) = item.get("update") {
+            let change = text(&update["change"]);
+            println!(
+                "{id}: {} -> {} ({change}{})",
+                text(&item["version"]),
+                text(&update["version"]),
+                if change == "breaking" {
+                    ", API changes: update with --allow-breaking"
+                } else {
+                    ""
+                }
+            );
+            for r in update["releases"].as_array().into_iter().flatten() {
+                let notes = text(&r["notes"]);
+                if !notes.is_empty() {
+                    println!("  {}: {notes}", text(&r["version"]));
+                }
+            }
+            continue;
+        }
+        match item["result"].as_str() {
+            Some("updated") => println!("{id}: updated to {}", text(&item["version"])),
+            Some("skipped") => println!(
+                "{id}: {} changes the API; skipped (add --allow-breaking)",
+                text(&item["version"])
+            ),
+            Some("rolled_back") => println!(
+                "{id}: could not update to {}: {}",
+                text(&item["version"]),
+                text(&item["error"]["message"])
+            ),
+            _ => println!("{id}: {}", text(&item["result"])),
+        }
+    }
+}
 fn print_versions(versions: &Value) {
     for v in versions.as_array().into_iter().flatten() {
         let mut notes = Vec::new();
@@ -1015,6 +1161,13 @@ fn print_service(s: &Value) {
         println!(
             "  version:  {}",
             runtime.split_once('/').map_or(runtime, |(_, v)| v)
+        );
+    }
+    if let Some(version) = s["update"]["version"].as_str() {
+        println!(
+            "  update:   {version} available ({}); `flint update {}`",
+            text(&s["update"]["change"]),
+            text(&s["config"]["id"])
         );
     }
     if let Some(state) = s["switch"]["state"].as_str() {

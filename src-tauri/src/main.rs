@@ -28,6 +28,34 @@ use updates::{UpdateStatus, Updates};
 struct NativeMenu {
     show: MenuItem<tauri::Wry>,
     quit: MenuItem<tauri::Wry>,
+    /// "Updates available (N)", in the menu only while N > 0.
+    updates: MenuItem<tauri::Wry>,
+    menu: Menu<tauri::Wry>,
+    updates_shown: std::sync::Mutex<usize>,
+}
+/// Show or hide the tray's "Updates available" entry for `count` services.
+fn update_tray_updates(app: &tauri::AppHandle, count: usize) {
+    let Some(menu) = app.try_state::<NativeMenu>() else {
+        return;
+    };
+    let locale = app
+        .try_state::<PreferenceStore>()
+        .map(|s| s.get().locale)
+        .unwrap_or_else(|| "en".into());
+    let mut shown = menu.updates_shown.lock().unwrap();
+    let text =
+        preferences::text(&locale, "有可用更新（{count}）").replace("{count}", &count.to_string());
+    let _ = menu.updates.set_text(text);
+    match (*shown > 0, count > 0) {
+        (false, true) => {
+            let _ = menu.menu.insert(&menu.updates, 0);
+        }
+        (true, false) => {
+            let _ = menu.menu.remove(&menu.updates);
+        }
+        _ => {}
+    }
+    *shown = count;
 }
 fn update_language(app: &tauri::AppHandle, prefs: &Preferences) -> Result<(), Message> {
     let menu = app.state::<NativeMenu>();
@@ -37,6 +65,13 @@ fn update_language(app: &tauri::AppHandle, prefs: &Preferences) -> Result<(), Me
     menu.quit
         .set_text(preferences::text(&prefs.locale, "停止服务并退出"))
         .map_err(Message::raw)?;
+    if let Some(engine) = app.try_state::<Engine>() {
+        let count = engine.updates().len();
+        // Re-render the entry in the new language.
+        let text = preferences::text(&prefs.locale, "有可用更新（{count}）")
+            .replace("{count}", &count.to_string());
+        menu.updates.set_text(text).map_err(Message::raw)?;
+    }
     if let Some(tray) = app.tray_by_id("flint") {
         tray.set_tooltip(Some(preferences::text(&prefs.locale, "Flint · 本地服务")))
             .map_err(Message::raw)?;
@@ -241,9 +276,16 @@ fn toggle_quick_controls(app: tauri::AppHandle) {
 /// when something happens instead of polling.
 fn forward_events(app: tauri::AppHandle, engine: &Engine) {
     let events = engine.subscribe();
+    let engine = engine.clone();
     std::thread::spawn(move || {
+        let mut updates = usize::MAX;
         for event in events {
             let _ = app.emit("core-event", &event);
+            let count = engine.updates().len();
+            if count != updates {
+                updates = count;
+                update_tray_updates(&app, count);
+            }
         }
     });
 }
@@ -306,6 +348,9 @@ fn main() {
             // cannot start on the service itself.
             let autostart = engine.clone();
             std::thread::spawn(move || {
+                // Patch updates the user allowed come first, so services
+                // start on the new version.
+                autostart.apply_auto_updates();
                 autostart.start_auto_services();
             });
             app.manage(engine);
@@ -356,8 +401,18 @@ fn main() {
                 true,
                 None::<&str>,
             )?;
+            let updates = MenuItem::with_id(app, "updates", "", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
-            app.manage(NativeMenu { show, quit });
+            app.manage(NativeMenu {
+                show,
+                quit,
+                updates,
+                menu: menu.clone(),
+                updates_shown: std::sync::Mutex::new(0),
+            });
+            if let Some(engine) = app.try_state::<Engine>() {
+                update_tray_updates(app.handle(), engine.updates().len());
+            }
             TrayIconBuilder::with_id("flint")
                 // macOS tints the monochrome template to match the menu bar;
                 // other systems show the icon as is, so use the colour one.
@@ -371,7 +426,7 @@ fn main() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "show" => show_main(app.clone()),
+                    "show" | "updates" => show_main(app.clone()),
                     "quit" => quit_app(app.clone()),
                     _ => {}
                 })

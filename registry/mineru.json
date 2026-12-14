@@ -73,6 +73,7 @@
       "label": "4.1.2 · Tasks API",
       "api": "4.1 Tasks API",
       "dataCompat": "4.1",
+      "change": "breaking",
       "python": "3.12.12",
       "releaseUrl": "https://github.com/opendatalab/MinerU/releases/tag/mineru-4.1.2-released",
       "notes": "Uses the new /v1/tasks protocol; the client must support MinerU 4.1.",
