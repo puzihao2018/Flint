@@ -412,6 +412,7 @@ fn binary_recipes_parse_pin_and_take_a_model() {
 }
 
 /// Serve `body` once per connection on a local port; returns the URL base.
+#[cfg(unix)]
 fn serve_bytes(body: Vec<u8>) -> String {
     use std::io::{Read as _, Write as _};
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
