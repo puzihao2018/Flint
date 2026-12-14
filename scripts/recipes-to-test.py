@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Print which data recipes CI should test, as `recipes=<JSON list>`.
+"""Print which data recipes CI should test, as `recipes=<JSON list>`, and the
+smoke-test matrix as `matrix=<JSON>`: one runner per recipe and platform it
+lists under `support` in its catalog entry.
 
 On a pull request, only the recipes it touches (registry/<id>.*,
 registry/<id>-*.lock, scripts/smoke/<id>.*), or every recipe when it changes
@@ -50,12 +52,25 @@ def touched(base: str, ids: list[str]) -> list[str]:
     return sorted(picked)
 
 
+RUNNERS = {"macos-arm64": "macos-15", "linux-x64": "ubuntu-24.04", "windows-x64": "windows-2025"}
+
+
+def matrix(ids: list[str]) -> dict:
+    include = []
+    for i in ids:
+        support = json.loads((ROOT / "registry" / f"{i}.json").read_text())["support"]
+        include += [{"os": RUNNERS[p], "recipe": i} for p in RUNNERS if p in support]
+    return {"include": include}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", help="the pull request's base commit; omit to test every recipe")
     args = ap.parse_args()
     ids = every()
-    print("recipes=" + json.dumps(touched(args.base, ids) if args.base else ids))
+    picked = touched(args.base, ids) if args.base else ids
+    print("recipes=" + json.dumps(picked))
+    print("matrix=" + json.dumps(matrix(picked)))
 
 
 if __name__ == "__main__":
