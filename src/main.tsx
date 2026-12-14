@@ -300,6 +300,22 @@ const exposesLabel: Record<string, string> = {
   mcp: "供 AI Agent 使用的 MCP 服务",
   "web-ui": "浏览器中使用的网页界面",
 };
+/** Letter-tile colours per category (text contrast at least 5.8:1). */
+const tileColours: Record<string, [string, string]> = {
+  documents: ["#e9d9a7", "#5e4d22"],
+  data: ["#d6e4f0", "#234a6b"],
+  llm: ["#e5dcf0", "#4b3270"],
+  developer: ["#dfe6d3", "#3d5230"],
+  browser: ["#f2dccf", "#7a3b1c"],
+  search: ["#d5ebe6", "#1f5a4f"],
+  speech: ["#f0d8e0", "#73304a"],
+};
+/** Background and letter colour for a package's tile, by its first category. */
+const tileStyle = (p?: Package) => {
+  const [background, color] =
+    tileColours[p?.categories[0] ?? ""] ?? tileColours.documents;
+  return { background, color };
+};
 /** The package's icon, or its first letter. */
 const PackageIcon = ({ p }: { p: Package }) =>
   p.icon?.startsWith("data:image/") ? (
@@ -905,7 +921,10 @@ function App() {
   const badge = (s: Service) => {
     const p = packageOf(s.config);
     return (
-      <div className={`app-icon ${builtin(s.config) ? "mineru" : ""}`}>
+      <div
+        className={`app-icon ${builtin(s.config) ? "mineru" : ""}`}
+        style={builtin(s.config) && p ? tileStyle(p) : undefined}
+      >
         {s.config.recipe === "mineru" ? (
           "M"
         ) : p ? (
@@ -1211,7 +1230,7 @@ function App() {
                         setReleaseVersion(latest?.version ?? "");
                       }}
                     >
-                      <span className="package-initial">
+                      <span className="package-initial" style={tileStyle(p)}>
                         <PackageIcon p={p} />
                       </span>
                       <span className="package-title">
@@ -1280,8 +1299,14 @@ function App() {
               {t("应用市场")}
             </button>
             <div className="market-card">
-              <div className="market-cover">
-                <span className="giant-m">
+              <div
+                className="market-cover"
+                style={{ background: tileStyle(openPackage).background }}
+              >
+                <span
+                  className="giant-m"
+                  style={{ color: tileStyle(openPackage).color }}
+                >
                   <PackageIcon p={openPackage} />
                 </span>
                 <span className="version-chip">v{releaseVersion}</span>
