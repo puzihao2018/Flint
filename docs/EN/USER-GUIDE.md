@@ -34,7 +34,11 @@ Both include the `flint` [command line](CLI.md).
 
 ### Running in the background
 
-Closing the main window hides the Dock icon and leaves Flint in the menu bar while services keep running. Click the menu bar icon for quick controls; reopening the main window restores the Dock icon. **Stop services and quit** stops services launched by Flint. Services do not start automatically the next time Flint opens.
+Closing the main window hides the Dock icon and leaves Flint in the menu bar while services keep running. Click the menu bar icon for quick controls; reopening the main window restores the Dock icon. **Stop services and quit** stops services launched by Flint. On macOS and Linux, logging out or shutting down stops them the same way.
+
+To have Flint ready after you log in, turn on **Open Flint in the background when you log in** under **Settings & storage**. Flint then starts in the menu bar or tray without opening a window. It registers a login item with your system: a LaunchAgent on macOS, a Run entry on Windows, and an XDG autostart entry (`~/.config/autostart/Flint.desktop`) on Linux. With the AppImage, keep the file where it was when you turned the setting on.
+
+To start a service whenever Flint starts, tick **Start with Flint** on the service's page, or run `flint auto-start <id> on`. Flint starts those services each time it opens, at login or not, and `flint serve` does too. If one cannot start, for example because its port is taken, it shows why and the others still start. When Flint did not get to stop a service last time, it clears that record and starts the service only if the old process has ended and the port is free; otherwise it waits for you to check.
 
 ### Updates
 

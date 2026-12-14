@@ -1027,3 +1027,12 @@ html[lang="en"] .sidebar {
 .settings-card p.update-error {
   color: #a25d45;
 }
+.auto-start-toggle {
+  margin: 4px 0 14px;
+  flex-wrap: wrap;
+}
+.auto-start-toggle small {
+  color: #a0a792;
+  flex-basis: 100%;
+  padding-left: 24px;
+}

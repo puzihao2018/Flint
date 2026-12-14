@@ -63,6 +63,10 @@ pub struct Config {
     pub installed: bool,
     #[serde(default)]
     pub models_ready: bool,
+    /// Start this service whenever its host (the desktop app or
+    /// `flint serve`) starts.
+    #[serde(default)]
+    pub auto_start: bool,
 }
 fn legacy_release() -> String {
     recipes::mineru::LEGACY_VERSION.into()
@@ -408,6 +412,79 @@ impl Engine {
             return Err(error);
         }
         Ok(())
+    }
+    /// Turn "start when Flint starts" on or off. Unlike other settings this
+    /// may change while the service runs.
+    pub fn set_auto_start(&self, id: &str, enabled: bool) -> Result<View> {
+        let mut inner = self.state();
+        let e = inner.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
+        if e.removing {
+            return Err(msg!("service_being_removed"));
+        }
+        if e.view.config.auto_start == enabled {
+            return Ok(e.view.clone());
+        }
+        e.view.config.auto_start = enabled;
+        if let Err(error) = self.save_entries(&inner) {
+            if let Some(e) = inner.get_mut(id) {
+                e.view.config.auto_start = !enabled;
+            }
+            return Err(error);
+        }
+        Ok(inner[id].view.clone())
+    }
+    /// Start every service marked to start with Flint. A host calls this once
+    /// after it takes the data folder. A service that cannot start (not
+    /// installed, port taken, left interrupted) keeps its state, shows why,
+    /// and is noted in its log; the others still start.
+    pub fn start_auto_services(&self) -> Vec<(String, Result<()>)> {
+        let ids: Vec<String> = self
+            .state()
+            .values()
+            .filter(|e| e.view.config.auto_start)
+            .map(|e| e.view.config.id.clone())
+            .collect();
+        ids.into_iter()
+            .map(|id| {
+                self.log(&id, msg!("auto_starting"));
+                let result = match self.view(&id) {
+                    Ok(v) if v.status == "interrupted" => {
+                        if self.stale_record(&id, v.config.port) {
+                            // Typically a shutdown or logout that did not let
+                            // Flint stop the service: its process is gone and
+                            // its port is free, so the record is safe to clear.
+                            self.log(&id, msg!("auto_start_cleared_record"));
+                            self.acknowledge(&id).and_then(|()| self.start(&id))
+                        } else {
+                            Err(msg!("auto_start_interrupted"))
+                        }
+                    }
+                    Ok(_) => self.start(&id),
+                    Err(e) => Err(e),
+                };
+                if let Err(ref error) = result {
+                    let error = msg!("auto_start_failed", error = error);
+                    self.log(&id, &error);
+                    self.update(&id, |e| e.view.error = Some(error));
+                }
+                (id, result)
+            })
+            .collect()
+    }
+    /// Whether an interrupted run's process has ended and its port is free.
+    /// An unreadable record, or a PID that is alive (maybe reused), is not stale.
+    fn stale_record(&self, id: &str, port: u16) -> bool {
+        let Ok(text) = fs::read(self.instance_dir(id).join("active.json")) else {
+            return false;
+        };
+        let Some(pid) = serde_json::from_slice::<Value>(&text)
+            .ok()
+            .and_then(|v| v["pid"].as_u64())
+            .and_then(|pid| u32::try_from(pid).ok())
+        else {
+            return false;
+        };
+        !flint_platform::process::is_running(pid) && ensure_port_free(port).is_ok()
     }
     pub fn acknowledge(&self, id: &str) -> Result<()> {
         let v = self.view(id)?;

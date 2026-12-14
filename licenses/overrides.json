@@ -44,6 +44,12 @@
   "cargo:objc2-quartz-core@0.3.2": {
     "file": "licenses/vendor/objc2-7b1abfd7.txt"
   },
+  "cargo:objc2-security@0.3.2": {
+    "file": "licenses/vendor/objc2-7b1abfd7.txt"
+  },
+  "cargo:objc2-service-management@0.3.2": {
+    "file": "licenses/vendor/objc2-7b1abfd7.txt"
+  },
   "cargo:objc2-web-kit@0.3.2": {
     "file": "licenses/vendor/objc2-7b1abfd7.txt"
   },

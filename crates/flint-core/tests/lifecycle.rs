@@ -677,3 +677,112 @@ fn bundled_webapp_examples_install_serve_change_port_and_stop() {
         e.shutdown();
     }
 }
+
+#[test]
+fn auto_start_persists_and_starts_only_marked_services_with_the_host() {
+    let (root, e) = engine();
+    let marked = add(&e, root.path(), "http");
+    let unmarked = add(&e, root.path(), "http");
+    let request =
+        |json: serde_json::Value| e.handle(serde_json::from_value::<Request>(json).unwrap());
+    let view = request(
+        serde_json::json!({"method":"set_auto_start","params":{"id":marked,"enabled":true}}),
+    )
+    .unwrap();
+    assert_eq!(view["config"]["autoStart"], true);
+    // Editing other settings keeps the flag; the default MinerU entry has it off.
+    let c = e.view(&marked).unwrap().config;
+    e.upsert(Config {
+        name: "Renamed".into(),
+        ..c
+    })
+    .unwrap();
+    assert!(e.view(&marked).unwrap().config.auto_start);
+    assert!(!e
+        .view("mineru")
+        .map(|v| v.config.auto_start)
+        .unwrap_or(false));
+    let loaded = Engine::new(root.path().to_path_buf(), PathBuf::from("/missing-uv")).unwrap();
+    assert!(loaded.view(&marked).unwrap().config.auto_start);
+    assert!(!loaded.view(&unmarked).unwrap().config.auto_start);
+    drop(e);
+    let results = loaded.start_auto_services();
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].0, marked);
+    assert!(results[0].1.is_ok());
+    wait(&loaded, &marked, "running");
+    assert_eq!(loaded.view(&unmarked).unwrap().status, "stopped");
+    // It may be switched off while running, and the service keeps running.
+    loaded.set_auto_start(&marked, false).unwrap();
+    assert_eq!(loaded.view(&marked).unwrap().status, "running");
+    loaded.shutdown();
+    assert!(loaded.start_auto_services().is_empty());
+}
+
+#[test]
+fn auto_start_failure_is_shown_and_does_not_block_others() {
+    let (root, e) = engine();
+    let blocked = add(&e, root.path(), "http");
+    let fine = add(&e, root.path(), "http");
+    e.set_auto_start(&blocked, true).unwrap();
+    e.set_auto_start(&fine, true).unwrap();
+    let port = e.view(&blocked).unwrap().config.port;
+    let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
+    let results = e.start_auto_services();
+    assert_eq!(results.len(), 2);
+    let failed = e.view(&blocked).unwrap();
+    assert_eq!(failed.error.unwrap().code(), "auto_start_failed");
+    assert!(e
+        .logs(&blocked)
+        .unwrap()
+        .contains("Could not start automatically"));
+    wait(&e, &fine, "running");
+    drop(listener);
+    e.shutdown();
+    // A service left interrupted is not started behind the user's back.
+    fs::write(
+        root.path()
+            .join("instances")
+            .join(&fine)
+            .join("active.json"),
+        "{}",
+    )
+    .unwrap();
+    let loaded = Engine::new(root.path().to_path_buf(), PathBuf::from("/missing-uv")).unwrap();
+    let results = loaded.start_auto_services();
+    let interrupted = results.iter().find(|(id, _)| id == &fine).unwrap();
+    assert_eq!(
+        interrupted.1.as_ref().unwrap_err().code(),
+        "auto_start_interrupted"
+    );
+    assert_eq!(loaded.view(&fine).unwrap().status, "interrupted");
+}
+
+#[test]
+fn auto_start_clears_a_stale_interrupted_record_after_an_unclean_exit() {
+    let (root, e) = engine();
+    let id = add(&e, root.path(), "http");
+    e.set_auto_start(&id, true).unwrap();
+    let port = e.view(&id).unwrap().config.port;
+    // A process that has already exited, as after a reboot.
+    let mut gone = std::process::Command::new(python())
+        .arg("-c")
+        .arg("pass")
+        .spawn()
+        .unwrap();
+    let pid = gone.id();
+    gone.wait().unwrap();
+    fs::create_dir_all(root.path().join("instances").join(&id)).unwrap();
+    fs::write(
+        root.path().join("instances").join(&id).join("active.json"),
+        format!("{{\"pid\":{pid},\"port\":{port}}}"),
+    )
+    .unwrap();
+    let loaded = Engine::new(root.path().to_path_buf(), PathBuf::from("/missing-uv")).unwrap();
+    assert_eq!(loaded.view(&id).unwrap().status, "interrupted");
+    let results = loaded.start_auto_services();
+    assert!(results[0].1.is_ok(), "{:?}", results[0].1);
+    wait(&loaded, &id, "running");
+    assert!(loaded.logs(&id).unwrap().contains("cleared the record"));
+    loaded.shutdown();
+}

@@ -66,6 +66,12 @@ enum Command {
     },
     /// Clear the record left when Flint quit while a service was running.
     Acknowledge { id: String },
+    /// Start a service whenever Flint (the app or `flint serve`) starts, or stop doing so.
+    AutoStart {
+        id: String,
+        #[arg(value_parser = ["on", "off"])]
+        state: String,
+    },
     /// Print a service's recent log, or follow it with -f.
     Logs {
         id: String,
@@ -98,7 +104,12 @@ enum Command {
         params: Option<String>,
     },
     /// Host the engine without the desktop app, until Ctrl-C or SIGTERM.
-    Serve,
+    /// Starts the services marked with `flint auto-start <id> on`.
+    Serve {
+        /// Do not start the services marked to start automatically.
+        #[arg(long)]
+        no_auto_start: bool,
+    },
 }
 
 #[derive(clap::Args)]
@@ -144,11 +155,13 @@ fn main() -> ExitCode {
     let printer: Option<fn(&Value)> = match &command {
         Command::Status => Some(print_status),
         Command::Get { .. } | Command::Start { .. } | Command::Stop { .. } => Some(print_service),
-        Command::Install { .. } | Command::Acknowledge { .. } => Some(print_service),
+        Command::Install { .. } | Command::Acknowledge { .. } | Command::AutoStart { .. } => {
+            Some(print_service)
+        }
         _ => None,
     };
     let result = match command {
-        Command::Serve => serve(root, json),
+        Command::Serve { no_auto_start } => serve(root, json, !no_auto_start),
         command => run(&root, command, json),
     };
     report(json, result, printer)
@@ -228,6 +241,11 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             call(&mut client, "acknowledge", json!({ "id": id }))?;
             call(&mut client, "get", json!({ "id": id }))
         }
+        Command::AutoStart { id, state } => call(
+            &mut client,
+            "set_auto_start",
+            json!({ "id": id, "enabled": state == "on" }),
+        ),
         Command::Logs { id, follow: false } => call(&mut client, "logs", json!({ "id": id })),
         Command::Logs { id, follow: true } => {
             let path = call(&mut client, "log_path", json!({ "id": id }))?;
@@ -280,7 +298,7 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             };
             call(&mut client, &method, params)
         }
-        Command::Serve => unreachable!(),
+        Command::Serve { .. } => unreachable!(),
     }
 }
 
@@ -407,7 +425,7 @@ fn follow(path: PathBuf) -> Outcome {
     }
 }
 
-fn serve(root: PathBuf, json: bool) -> Outcome {
+fn serve(root: PathBuf, json: bool, auto_start: bool) -> Outcome {
     let fail = |e: flint_core::message::Message| Failure::Other(e.render("en"));
     let lock = host::lock(&root).map_err(fail)?;
     let engine = Engine::new(root.clone(), uv()).map_err(fail)?;
@@ -429,6 +447,17 @@ fn serve(root: PathBuf, json: bool) -> Outcome {
         );
     }
     io::stdout().flush()?;
+    if auto_start {
+        for (id, result) in engine.start_auto_services() {
+            match result {
+                Ok(()) if !json => eprintln!("Starting {id} automatically."),
+                Err(e) if !json => {
+                    eprintln!("Could not start {id} automatically: {}", e.render("en"))
+                }
+                _ => {}
+            }
+        }
+    }
     let _ = rx.recv();
     eprintln!("Stopping services…");
     engine.shutdown();
@@ -516,6 +545,9 @@ fn print_service(s: &Value) {
         println!("  error:    {error}");
     }
     println!("  endpoint: {}", text(&s["endpoint"]));
+    if s["config"]["autoStart"] == true {
+        println!("  starts with Flint: yes");
+    }
     if let Some(pid) = s["pid"].as_u64() {
         println!("  pid:      {pid}");
     }

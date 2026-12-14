@@ -50,6 +50,11 @@ pub enum Request {
     Stop {
         id: String,
     },
+    /// Start (or stop starting) a service whenever Flint starts.
+    SetAutoStart {
+        id: String,
+        enabled: bool,
+    },
     /// Clear the "Flint quit while this ran" state after checking the port.
     Acknowledge {
         id: String,
@@ -112,6 +117,7 @@ impl Engine {
             Request::Install { id } => ok(self.install(&id)?),
             Request::Start { id } => ok(self.start(&id)?),
             Request::Stop { id } => ok(self.stop(&id)?),
+            Request::SetAutoStart { id, enabled } => ok(self.set_auto_start(&id, enabled)?),
             Request::Acknowledge { id } => ok(self.acknowledge(&id)?),
             Request::RemovalPreview { id } => ok(self.removal_preview(&id)?),
             Request::Remove { id, options } => ok(self.remove_with_options(&id, options)?),

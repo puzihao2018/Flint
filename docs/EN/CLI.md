@@ -28,9 +28,10 @@ The app ships `flint` next to itself:
 | `flint add-release mineru <version>` | Register a built-in release |
 | `flint remove <id>` | Unregister it, stopping it first. Add `--delete-data`, `--delete-environment` or `--delete-models` to delete files too. |
 | `flint acknowledge <id>` | Clear the record left when Flint quit while it ran |
+| `flint auto-start <id> on\|off` | Start it whenever Flint (the app or `flint serve`) starts, or stop doing so |
 | `flint events` | Print every change as it happens |
 | `flint call <method> [json]` | Send a raw request (see below) |
-| `flint serve` | Manage services without the app, until Ctrl-C or SIGTERM. Stops its services on exit. |
+| `flint serve` | Manage services without the app, until Ctrl-C or SIGTERM. Starts the services marked with `auto-start` (skip with `--no-auto-start`) and stops its services on exit. |
 
 `start`, `stop` and `install` wait by default. Pass `--no-wait` to return as soon as the request is accepted, or `--timeout <seconds>` to give up waiting.
 
@@ -68,6 +69,6 @@ Send one JSON object per line and read one reply per line:
 {"id": 1, "result": null}
 ```
 
-The methods are `hello`, `snapshot`, `get`, `save`, `add_release`, `read_manifest`, `install`, `start`, `stop`, `acknowledge`, `removal_preview`, `remove`, `logs`, `log_path` and `subscribe`. Errors come back as `{"id": 1, "error": {"code", "params", "message"}}`. After `subscribe`, the reply carries a snapshot, and from then on the connection only carries events: `{"event": "service_changed", "service": {...}}` or `{"event": "service_removed", "id": "..."}`. Blank lines are keep-alives.
+The methods are `hello`, `snapshot`, `get`, `save`, `add_release`, `read_manifest`, `install`, `start`, `stop`, `set_auto_start`, `acknowledge`, `removal_preview`, `remove`, `logs`, `log_path` and `subscribe`. Errors come back as `{"id": 1, "error": {"code", "params", "message"}}`. After `subscribe`, the reply carries a snapshot, and from then on the connection only carries events: `{"event": "service_changed", "service": {...}}` or `{"event": "service_removed", "id": "..."}`. Blank lines are keep-alives.
 
 The socket is unauthenticated within your user account, like the files in your data folder. Anything that runs as you can start the commands you have registered.

@@ -84,6 +84,8 @@ type Config = {
   modelSource: string;
   installed: boolean;
   modelsReady: boolean;
+  /** Start this service whenever Flint starts. */
+  autoStart?: boolean;
 };
 type Service = {
   config: Config;
@@ -173,6 +175,7 @@ const fresh = (): Config => ({
   modelSource: "huggingface",
   installed: true,
   modelsReady: true,
+  autoStart: false,
 });
 const tray = new URLSearchParams(location.search).has("tray");
 
@@ -305,6 +308,27 @@ function App() {
       return;
     try {
       await invoke("install_update");
+    } catch (e) {
+      setError(shown(e));
+    }
+  };
+  const [loginLaunch, setLoginLaunch] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (tray) return;
+    invoke<boolean>("launch_at_login")
+      .then(setLoginLaunch)
+      .catch(() => setLoginLaunch(null));
+  }, []);
+  const toggleLoginLaunch = async (enabled: boolean) => {
+    try {
+      setLoginLaunch(await invoke<boolean>("set_launch_at_login", { enabled }));
+    } catch (e) {
+      setError(shown(e));
+    }
+  };
+  const toggleAutoStart = async (s: Service, enabled: boolean) => {
+    try {
+      await core("set_auto_start", { id: s.config.id, enabled });
     } catch (e) {
       setError(shown(e));
     }
@@ -977,6 +1001,22 @@ function App() {
             </div>
             <div className="settings-card">
               <h3>{t("窗口与后台")}</h3>
+              <label className="update-toggle">
+                <input
+                  type="checkbox"
+                  checked={loginLaunch ?? false}
+                  disabled={loginLaunch === null}
+                  onChange={(event) =>
+                    void toggleLoginLaunch(event.target.checked)
+                  }
+                />
+                {t("登录系统时在后台启动 Flint")}
+              </label>
+              <p>
+                {t(
+                  "开机登录后 Flint 只在菜单栏或托盘中运行，不打开窗口，并启动设为“随 Flint 启动”的服务。",
+                )}
+              </p>
               <p>
                 {t(
                   "macOS 关闭主窗口后只保留菜单栏图标，服务继续运行。打开主窗口时恢复 Dock 图标。",
@@ -993,8 +1033,7 @@ function App() {
               </button>
             </div>
             <p className="footnote">
-              Flint {version}{" "}
-              {t("· macOS Apple Silicon alpha · 三端适配仍需分别验证")}
+              Flint {version} {t("· 预览版 · macOS、Windows、Linux")}
             </p>
           </section>
         )}
@@ -1198,6 +1237,20 @@ function App() {
                     </small>
                   </div>
                 </div>
+                <label className="update-toggle auto-start-toggle">
+                  <input
+                    type="checkbox"
+                    checked={current.config.autoStart ?? false}
+                    disabled={current.status === "removing"}
+                    onChange={(event) =>
+                      void toggleAutoStart(current, event.target.checked)
+                    }
+                  />
+                  {t("随 Flint 启动")}
+                  <small>
+                    {t("Flint 启动时（包括登录后在后台启动）自动启动此服务")}
+                  </small>
+                </label>
                 <div className="actions">
                   {(!current.config.installed ||
                     (current.config.recipe === "mineru" &&

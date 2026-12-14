@@ -28,9 +28,10 @@
 | `flint add-release mineru <版本>` | 登记内置版本 |
 | `flint remove <id>` | 取消登记（运行中会先停止）。加 `--delete-data`、`--delete-environment` 或 `--delete-models` 同时删除文件 |
 | `flint acknowledge <id>` | 清除 Flint 在服务运行时退出留下的记录 |
+| `flint auto-start <id> on\|off` | 设置 Flint（应用或 `flint serve`）启动时是否自动启动它 |
 | `flint events` | 实时输出每一次变化 |
 | `flint call <方法> [json]` | 发送原始请求（见下文） |
-| `flint serve` | 不打开应用直接管理服务，直到 Ctrl-C 或 SIGTERM；退出时停止其服务 |
+| `flint serve` | 不打开应用直接管理服务，直到 Ctrl-C 或 SIGTERM；启动时自动启动设为 `auto-start` 的服务（加 `--no-auto-start` 跳过），退出时停止其服务 |
 
 `start`、`stop`、`install` 默认会等待。传 `--no-wait` 在请求被接受后立即返回，或用 `--timeout <秒>` 限制等待时间。
 
@@ -68,6 +69,6 @@ flint stop "$id"
 {"id": 1, "result": null}
 ```
 
-方法有 `hello`、`snapshot`、`get`、`save`、`add_release`、`read_manifest`、`install`、`start`、`stop`、`acknowledge`、`removal_preview`、`remove`、`logs`、`log_path` 和 `subscribe`。错误以 `{"id": 1, "error": {"code", "params", "message"}}` 返回。`subscribe` 的回复携带一份快照，此后该连接只传输事件：`{"event": "service_changed", "service": {...}}` 或 `{"event": "service_removed", "id": "..."}`。空行用于保活。
+方法有 `hello`、`snapshot`、`get`、`save`、`add_release`、`read_manifest`、`install`、`start`、`stop`、`set_auto_start`、`acknowledge`、`removal_preview`、`remove`、`logs`、`log_path` 和 `subscribe`。错误以 `{"id": 1, "error": {"code", "params", "message"}}` 返回。`subscribe` 的回复携带一份快照，此后该连接只传输事件：`{"event": "service_changed", "service": {...}}` 或 `{"event": "service_removed", "id": "..."}`。空行用于保活。
 
 在你的用户账户内，这个 socket 不做额外认证，与数据目录中的文件一样：任何以你的身份运行的程序都能启动你登记过的命令。

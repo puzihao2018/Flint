@@ -2,6 +2,12 @@
 
 [简体中文](../CN/CHANGELOG.md)
 
+## Unreleased
+
+Flint can open in the background when you log in (Settings & storage), on macOS, Windows and Linux. It starts in the menu bar or tray without a window.
+
+Services can start whenever Flint starts: tick **Start with Flint** on a service, or run `flint auto-start <id> on`. `flint serve` starts them too, unless you pass `--no-auto-start`. On macOS and Linux, logging out or shutting down now stops services the way quitting does, and a record left by an unclean exit is cleared automatically when the old process is gone and its port is free.
+
 ## 0.1.15 — 2026-12-10
 
 Added the `flint` command line and a local socket, so scripts and coding agents can add, start, stop, inspect and follow services with JSON output and stable exit codes. `flint serve` runs Flint without the app. The app and the CLI share one engine per data folder, and the app now updates when something changes instead of polling. See [command line and agent access](CLI.md).
