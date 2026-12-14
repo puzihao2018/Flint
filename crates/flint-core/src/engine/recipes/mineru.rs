@@ -123,7 +123,6 @@ impl Recipe for MinerU {
         release(version)?;
         let mut c = default_config();
         c.version = version.into();
-        c.name = format!("MinerU {version}");
         Ok(c)
     }
     fn validate(&self, c: &Config) -> Result<()> {
@@ -132,11 +131,6 @@ impl Recipe for MinerU {
             return Err(msg!("deployment_unsupported"));
         }
         Ok(())
-    }
-    fn migrate(&self, c: &mut Config) {
-        if c.name == "MinerU" {
-            c.name = format!("MinerU {}", c.version);
-        }
     }
     fn command_preview(&self, c: &Config) -> String {
         format!(

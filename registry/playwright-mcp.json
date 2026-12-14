@@ -47,5 +47,10 @@
         }
       }
     }
-  ]
+  ],
+  "translations": {
+    "zh-CN": {
+      "MCP client config": "MCP 客户端配置"
+    }
+  }
 }

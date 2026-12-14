@@ -399,6 +399,102 @@ pub const CATEGORIES: [&str; 8] = [
     "developer",
 ];
 
+/// A catalog's `usage` must be {open: [{label, path "/..."}], examples:
+/// [{title, text}]}, all strings, paths on the service itself.
+pub(crate) fn check_usage(catalog: &Value) -> std::result::Result<(), String> {
+    let Some(usage) = catalog.get("usage") else {
+        return Ok(());
+    };
+    let list = |key: &str, fields: [&str; 2]| {
+        usage.get(key).is_none_or(|v| {
+            v.as_array().is_some_and(|items| {
+                items.iter().all(|i| {
+                    fields
+                        .iter()
+                        .all(|f| i[f].as_str().is_some_and(|s| !s.trim().is_empty()))
+                })
+            })
+        })
+    };
+    let paths_local = usage["open"].as_array().is_none_or(|items| {
+        items.iter().all(|i| {
+            i["path"]
+                .as_str()
+                .is_some_and(|p| p.starts_with('/') && !p.starts_with("//"))
+        })
+    });
+    let known = usage
+        .as_object()
+        .is_some_and(|o| o.keys().all(|k| k == "open" || k == "examples"));
+    if known
+        && list("open", ["label", "path"])
+        && list("examples", ["title", "text"])
+        && paths_local
+    {
+        Ok(())
+    } else {
+        Err("usage must be {open: [{label, path: \"/...\"}], examples: [{title, text}]}".into())
+    }
+}
+
+/// What a service shows under "Use it": its package's pages and examples
+/// with `${baseUrl}`, `${endpoint}` and `${port}` filled in, and for MCP
+/// services a paste-ready client entry.
+pub(crate) fn usage(c: &Config, endpoint: &str) -> Option<Value> {
+    let base = format!("http://127.0.0.1:{}", c.port);
+    let fill = |s: &str| {
+        s.replace("${baseUrl}", &base)
+            .replace("${endpoint}", endpoint)
+            .replace("${port}", &c.port.to_string())
+    };
+    let catalog = find(&c.recipe).map(|r| r.catalog()).unwrap_or_default();
+    let open: Vec<Value> = catalog["usage"]["open"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|o| {
+            serde_json::json!({
+                "label": o["label"],
+                "url": format!("{base}{}", o["path"].as_str().unwrap_or("/")),
+            })
+        })
+        .collect();
+    let mut examples: Vec<Value> = Vec::new();
+    if c.protocol == "mcp-http" {
+        let key = if c.recipe != "custom" {
+            &c.recipe
+        } else {
+            &c.name
+        };
+        let key: String = key
+            .to_lowercase()
+            .split(|ch: char| !ch.is_ascii_alphanumeric())
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join("-");
+        let key = if key.is_empty() { "flint".into() } else { key };
+        let entry = serde_json::json!({"mcpServers": {key: {"type": "http", "url": endpoint}}});
+        examples.push(serde_json::json!({
+            "title": "MCP client config",
+            "text": serde_json::to_string_pretty(&entry).unwrap_or_default(),
+        }));
+    }
+    examples.extend(
+        catalog["usage"]["examples"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|e| {
+                serde_json::json!({
+                    "title": e["title"],
+                    "text": fill(e["text"].as_str().unwrap_or_default()),
+                })
+            }),
+    );
+    (!open.is_empty() || !examples.is_empty())
+        .then(|| serde_json::json!({ "open": open, "examples": examples }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,6 +511,7 @@ mod tests {
             );
             let id = p["id"].as_str().unwrap();
             assert_eq!(id, recipe.id());
+            check_usage(&p).unwrap_or_else(|e| panic!("{id}: {e}"));
             assert!(ids.insert(id.to_owned()), "duplicate package {id}");
             assert!(std::ptr::eq(
                 find(id).unwrap() as *const dyn Recipe as *const u8,
@@ -600,10 +697,7 @@ mod tests {
         let mineru = find(mineru::ID).unwrap();
         assert!(mineru.catalog()["releases"].as_array().unwrap().len() >= 2);
         let c = mineru.new_instance("4.0.12").unwrap();
-        assert_eq!(
-            (c.recipe.as_str(), c.name.as_str()),
-            ("mineru", "MinerU 4.0.12")
-        );
+        assert_eq!((c.recipe.as_str(), c.name.as_str()), ("mineru", "MinerU"));
         mineru.validate(&c).unwrap();
         assert_eq!(
             mineru.new_instance("0.0.1").unwrap_err().code(),

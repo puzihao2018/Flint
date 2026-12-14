@@ -15,8 +15,21 @@
   "license": "MIT",
   "licenseUrl": "https://github.com/docling-project/docling-serve/blob/main/LICENSE",
   "description": "Convert PDF, Word, PowerPoint, HTML and images to Markdown, JSON or HTML through a local HTTP API. Runs on the CPU.",
+  "usage": {
+    "open": [
+      {
+        "label": "API docs",
+        "path": "/docs"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Convert a PDF to Markdown",
+        "text": "curl -F files=@document.pdf -F to_formats=md ${baseUrl}/v1/convert/file"
+      }
+    ]
+  },
   "defaultPort": 5001,
-  "docsPath": "/docs",
   "support": {
     "macos-arm64": "ci-installs-and-converts",
     "linux-x64": "ci-installs-and-converts",
@@ -48,5 +61,11 @@
         }
       }
     }
-  ]
+  ],
+  "translations": {
+    "zh-CN": {
+      "API docs": "API 文档",
+      "Convert a PDF to Markdown": "把 PDF 转成 Markdown"
+    }
+  }
 }

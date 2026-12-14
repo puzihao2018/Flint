@@ -7,7 +7,7 @@ A built-in app that installs into a Python environment Flint manages, or that sh
 | File | What it holds |
 |---|---|
 | `<id>.recipe.yaml` | How to install and run it: launcher.yaml schema 0.3 with `environment.mode: managed` |
-| `<id>.json` | Its catalog entry: name, English description, upstream, license, `exposes`, categories, `support` platforms, releases (see [releases](RELEASES.md)), each with an optional `dataCompat` group when a release cannot read an older release's data folder, and `change` (patch, minor or breaking) relative to the release before it. Optional `translations` (`{"zh-CN": {"<English description or notes>": "<translation>"}}`) translate the entry without a Flint update |
+| `<id>.json` | Its catalog entry: name, English description, upstream, license, `exposes`, categories, `support` platforms, releases (see [releases](RELEASES.md)), each with an optional `dataCompat` group when a release cannot read an older release's data folder, and `change` (patch, minor or breaking) relative to the release before it. Optional `translations` (`{"zh-CN": {"<English description or notes>": "<translation>"}}`) translate the entry without a Flint update. Optional `usage` says how to use a running service: `open` pages on the service (`[{"label": "API docs", "path": "/docs"}]`) and copyable `examples` (`[{"title": "…", "text": "curl ${baseUrl}/…"}]`, with `${baseUrl}`, `${endpoint}` and `${port}` filled in). MCP services get a client entry automatically |
 | `<id>-<version>-<platform>[-<variant>].lock` | Pinned dependencies for each release and platform (`macos-arm64`, `linux-x64`, `windows-x64`), optionally per runtime variant |
 
 ## recipe.yaml
