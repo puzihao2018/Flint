@@ -1,0 +1,22 @@
+{
+  "comment": "Node.js builds Flint manages for kind: node recipes. Update with scripts/pin-node.py <version>.",
+  "versions": {
+    "26.15.0": {
+      "macos-arm64": {
+        "name": "node-v26.15.0-darwin-arm64.tar.gz",
+        "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-arm64.tar.gz",
+        "sha256": "6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406"
+      },
+      "linux-x64": {
+        "name": "node-v26.15.0-linux-x64.tar.gz",
+        "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.gz",
+        "sha256": "a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0"
+      },
+      "windows-x64": {
+        "name": "node-v26.15.0-win-x64.zip",
+        "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-win-x64.zip",
+        "sha256": "879421a4c4fc4c77a55c8e12ac1e1dadb3c4d4a52292d89d86a853468ba97f53"
+      }
+    }
+  }
+}

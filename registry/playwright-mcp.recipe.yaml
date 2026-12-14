@@ -1,0 +1,37 @@
+# Playwright MCP: lets AI agents drive a real browser, served over
+# Streamable HTTP. See docs/EN/RECIPES.md. Lock: scripts/lock-recipe.py playwright-mcp
+schemaVersion: "0.3"
+id: playwright-mcp
+environment:
+  mode: managed
+  kind: node
+  node: "26.15.0"
+  packages: ["@playwright/mcp@${version}"]
+  lockedAt: "2026-12-14T00:00:00Z"
+variants: [cpu]
+parameters:
+  port:
+    default: 8931
+env:
+  # Browsers live in this service's cache, not in the user's home.
+  PLAYWRIGHT_BROWSERS_PATH: "${cacheDir}/browsers"
+install:
+  - script: playwright
+    args: [install, chromium]
+    label: Download Chromium
+service:
+  protocol: mcp-http
+  run:
+    script: playwright-mcp
+    args:
+      - --host
+      - "${host}"
+      - --port
+      - "${port}"
+      - --browser
+      - chromium
+      - --headless
+      - --output-dir
+      - "${dataDir}"
+  # Flint completes an MCP initialize handshake here.
+  healthPath: /mcp

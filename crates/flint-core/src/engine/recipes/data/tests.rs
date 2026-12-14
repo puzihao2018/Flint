@@ -158,8 +158,11 @@ fn every_embedded_recipe_has_a_lock_for_each_supported_platform() {
                     continue;
                 }
                 let base = format!("{}-{version}-{platform}", r.id());
+                let shared = format!("{}-{version}.lock", r.id());
                 assert!(
-                    r.lock_names().any(|n| n == &format!("{base}.lock") || n.starts_with(&format!("{base}-"))),
+                    r.lock_names().any(|n| n == &format!("{base}.lock")
+                        || n.starts_with(&format!("{base}-"))
+                        || r.file.environment.kind == "node" && n == &shared),
                     "{} {version} has no lock for {platform}",
                     r.id()
                 );
@@ -553,4 +556,44 @@ h.HTTPServer(("127.0.0.1", int(sys.argv[2])), H).serve_forever()
         r.install(&engine, &c2, &cancel).unwrap_err().code(),
         "download_hash_mismatch"
     );
+}
+
+#[test]
+fn node_recipes_need_a_pinned_node_and_npm_locks() {
+    let catalog = CATALOG;
+    let yaml = r#"schemaVersion: "0.3"
+id: fixture
+environment: {mode: managed, kind: node, node: "26.15.0", packages: ["@scope/fixture@${version}"], lockedAt: "2026-12-14T00:00:00Z"}
+variants: [cpu]
+parameters: {port: {default: 18557}}
+install:
+  - script: fixture-setup
+service:
+  protocol: http-api
+  run: {script: fixture-serve, args: [--port, "${port}"]}
+  healthPath: /health
+"#;
+    let r = DataRecipe::parse(yaml, catalog, &[("fixture-1.0.lock", "{}")]).unwrap();
+    assert!(r.catalog()["installSteps"][0]
+        .as_str()
+        .unwrap()
+        .contains("Node.js 26.15.0"));
+    // One npm lock serves every platform.
+    assert_eq!(r.lock("1.0", "cpu").unwrap(), "{}");
+    for (bad, why) in [
+        (yaml.replace("26.15.0", "1.2.3"), "not pinned"),
+        (
+            yaml.replace("script: fixture-setup", "module: fixture"),
+            "module",
+        ),
+        (
+            yaml.replace("lockedAt: \"2026-12-14T00:00:00Z\"", "python: \"3.12\""),
+            "lockedAt",
+        ),
+    ] {
+        let error = DataRecipe::parse(&bad, catalog, &[])
+            .err()
+            .unwrap_or_else(|| panic!("accepted: {why}"));
+        assert!(error.contains(why), "{why}: {error}");
+    }
 }

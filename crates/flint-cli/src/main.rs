@@ -82,6 +82,9 @@ enum Command {
         #[arg(long, conflicts_with = "model")]
         clear: bool,
     },
+    /// Print a paste-ready MCP client entry (`mcpServers`) for an MCP
+    /// service, e.g. Playwright MCP.
+    McpConfig { id: String },
     /// Print a service's recent log, or follow it with -f.
     Logs {
         id: String,
@@ -293,6 +296,27 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             view["config"]["model"] = model;
             call(&mut client, "save", json!({ "config": view["config"] }))?;
             call(&mut client, "get", json!({ "id": id }))
+        }
+        Command::McpConfig { id } => {
+            let view = call(&mut client, "get", json!({ "id": id }))?;
+            let config = &view["config"];
+            if config["protocol"] != "mcp-http" {
+                return Err(Failure::Other(format!("{id} is not an MCP service")));
+            }
+            let base = if config["recipe"] != "custom" {
+                &config["recipe"]
+            } else {
+                &config["name"]
+            };
+            let key: String = base
+                .as_str()
+                .unwrap_or("flint")
+                .to_lowercase()
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .filter(|p| !p.is_empty())
+                .collect::<Vec<_>>()
+                .join("-");
+            Ok(json!({ "mcpServers": { key: { "type": "http", "url": view["endpoint"] } } }))
         }
         Command::Logs { id, follow: false } => call(&mut client, "logs", json!({ "id": id })),
         Command::Logs { id, follow: true } => {

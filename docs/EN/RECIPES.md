@@ -2,7 +2,7 @@
 
 [简体中文](../CN/RECIPES.md)
 
-A built-in app that installs into a Python environment Flint manages, or that ships prebuilt binaries, needs no Rust. It is three kinds of files in `registry/`, picked up when Flint is built:
+A built-in app that installs into a Python environment Flint manages, or that ships prebuilt binaries, needs no Rust; neither does an npm package. It is three kinds of files in `registry/`, picked up when Flint is built:
 
 | File | What it holds |
 |---|---|
@@ -111,6 +111,33 @@ service:
 - `${model}` must be a whole argument. It becomes the matching flag and the model, or nothing when no model is set. Users set the model on the service's settings or with `flint model <id> <path-or-repo>`.
 - `scripts/pin-binary.py <id> --write` resolves the patterns against each release in the catalog and records `artifacts` (name, https URL, size, SHA-256) under it; `--latest` adds the newest upstream release; `--check` verifies the pins (CI runs it).
 - List variants nobody has run on real hardware under `unverifiedVariants` in the catalog. The package page and `flint catalog --json` (`availability.verified`) label them.
+
+## Node apps (kind: node)
+
+An app published on npm, such as Playwright MCP, uses `kind: node`:
+
+```yaml
+environment:
+  mode: managed
+  kind: node
+  node: "26.15.0"                          # pinned in registry/node.json
+  packages: ["@playwright/mcp@${version}"]
+  lockedAt: "2026-12-14T00:00:00Z"
+install:
+  - script: playwright                     # a package bin, also of a dependency
+    args: [install, chromium]
+service:
+  protocol: mcp-http
+  run:
+    script: playwright-mcp
+    args: [--host, "${host}", --port, "${port}"]
+  healthPath: /mcp
+```
+
+- Flint downloads that Node.js from nodejs.org, checks its SHA-256 against `registry/node.json` (update it with `scripts/pin-node.py <version>`), and keeps it in `runtimes/node/<version>/`, shared by every node app.
+- Install runs `npm ci --ignore-scripts` from `registry/<id>-<version>.lock` (a package-lock.json, the same on every platform). Package install scripts never run; anything an app needs is a visible install step.
+- `script` names a bin from the installed packages' package.json and runs it with the managed Node, which is also first on `PATH`.
+- `scripts/lock-recipe.py <id>` writes the lock with `npm install --package-lock-only --before lockedAt`; run it with the recipe's Node version first on `PATH` (CI does).
 
 ## Checklist
 
