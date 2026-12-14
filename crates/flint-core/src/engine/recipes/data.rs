@@ -269,12 +269,18 @@ impl Step {
                 .map(|a| {
                     a.replace("${model}", "${port}")
                         .replace("${sourceDir}", "${dataDir}")
+                        .replace("${secret}", "${port}")
                 })
                 .collect(),
             env: self
                 .env
                 .iter()
-                .map(|(k, v)| (k.clone(), v.replace("${sourceDir}", "${dataDir}")))
+                .map(|(k, v)| {
+                    let v = v
+                        .replace("${sourceDir}", "${dataDir}")
+                        .replace("${secret}", "${port}");
+                    (k.clone(), v)
+                })
                 .collect(),
         }
         .validate()
@@ -441,6 +447,16 @@ impl DataRecipe {
             .flat_map(|s| s.args.iter().chain(s.env.values()))
             .chain(file.env.values())
             .any(|v| v.contains("${sourceDir}"));
+        if std::iter::once(&file.service.run)
+            .chain(&file.install)
+            .flat_map(|s| &s.args)
+            .any(|a| a.contains("${secret}"))
+        {
+            return Err(invalid(
+                id,
+                "${secret} may only appear in env (arguments are visible to other programs)",
+            ));
+        }
         if uses_source_dir && e.source.is_none() {
             return Err(invalid(id, "${sourceDir} needs environment.source"));
         }
@@ -465,7 +481,16 @@ impl DataRecipe {
         crate::engine::CommandSpec {
             program: "env".into(),
             args: Vec::new(),
-            env: file.env.clone(),
+            env: file
+                .env
+                .iter()
+                .map(|(k, v)| {
+                    let v = v
+                        .replace("${sourceDir}", "${dataDir}")
+                        .replace("${secret}", "${port}");
+                    (k.clone(), v)
+                })
+                .collect(),
         }
         .validate()
         .map_err(|e| invalid(id, e))?;
@@ -623,8 +648,24 @@ impl DataRecipe {
         for release in catalog["releases"].as_array().into_iter().flatten() {
             let version = release["version"].as_str().unwrap_or("?");
             let pinned: Option<Artifact> = serde_json::from_value(release["source"].clone()).ok();
+            // Projects without release tags pin a full commit per release.
+            let reference = release["ref"].as_str().unwrap_or_default();
+            if spec.url.contains("${ref}")
+                && !(reference.len() == 40 && reference.bytes().all(|b| b.is_ascii_hexdigit()))
+            {
+                return Err(invalid(
+                    id,
+                    format!(
+                        "release {version} needs ref, the full commit its archive is made from"
+                    ),
+                ));
+            }
             let ok = pinned.is_some_and(|a| {
-                a.url == spec.url.replace("${version}", version)
+                a.url
+                    == spec
+                        .url
+                        .replace("${version}", version)
+                        .replace("${ref}", reference)
                     && a.sha256.len() == 64
                     && a.sha256.bytes().all(|b| b.is_ascii_hexdigit())
                     && (a.name.ends_with(".tar.gz") || a.name.ends_with(".zip"))

@@ -61,7 +61,7 @@ A command (`run` or an install step) names exactly one of:
 - `module`: runs `python -m <module>`.
 - `program`: another program, found like your terminal finds it.
 
-Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `${dataDir}` (the instance's data folder), `${cacheDir}` (its cache folder), and `${sourceDir}` for apps that run from their source tree. In `check`, `equals` may use `${version}`, the release being run.
+Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `${dataDir}` (the instance's data folder), `${cacheDir}` (its cache folder), and `${sourceDir}` for apps that run from their source tree. `${secret}` is a random secret Flint makes once per service and keeps (owner-only) in its instance folder, so it survives restarts and version switches; it may only appear in `env`, never in arguments, and is never shown in previews or logs. In `check`, `equals` may use `${version}`, the release being run.
 
 ## Locks
 
@@ -159,6 +159,8 @@ environment:
 - Dependencies still come from the per-platform locks. The lock line that names the archive URL installs from the checked tree instead of downloading again. No upstream install script runs.
 - The service and install steps run inside the tree; `${sourceDir}` names it in arguments and `env`. Treat the tree as read-only and point the app's writable files (data, caches, settings) at `${dataDir}` or `${cacheDir}` with its own options or environment variables.
 - For older releases, set `lockedAt` near the release date so dependencies resolve as upstream tested them.
+- Projects without release tags: use `${ref}` in the URL and give each catalog release a readable, sortable `version` (the commit date, e.g. `2026.12.12`), a label with the short commit, and `ref`, the full 40-character commit. The archive is pinned by that commit and its SHA-256.
+- A package line `-r <file>` reads a requirements file from the release's tree (for apps that are run from source rather than installed as a package; add `PYTHONPATH: "${sourceDir}"` to `env`).
 
 ## Online catalog and tiers
 
