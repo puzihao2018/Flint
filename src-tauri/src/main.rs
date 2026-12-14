@@ -347,6 +347,7 @@ fn main() {
             // Services marked "start with Flint"; the engine reports any that
             // cannot start on the service itself.
             let autostart = engine.clone();
+            engine.start_catalog_updates();
             std::thread::spawn(move || {
                 // Patch updates the user allowed come first, so services
                 // start on the new version.

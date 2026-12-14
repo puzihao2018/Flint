@@ -1215,10 +1215,12 @@ dependencies = [
 name = "flint-core"
 version = "0.1.16"
 dependencies = [
+ "base64 0.22.1",
  "flate2",
  "flint-platform",
  "interprocess",
  "libc",
+ "minisign-verify",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

@@ -44,6 +44,10 @@ To start a service whenever Flint starts, tick **Start with Flint** on the servi
 
 Flint checks its GitHub releases shortly after launch and twice a day. When a newer release is published, **Update to …** appears in the sidebar, the menu bar panel, and **Settings & storage → Updates**. One click downloads the update, verifies its signature, installs it, stops the services Flint started, and relaunches Flint; if services are running, Flint asks first. Turn off **Check for updates automatically** to only check by hand. Drafts are never offered. Builds released before in-app updates existed (0.1.13 and earlier) must be replaced by hand once.
 
+### App catalog
+
+New apps and new versions of apps reach Flint without a Flint update. Flint downloads the online catalog from the project website at launch and once a day, checks its signature with the same key that signs Flint's own updates, and only then uses it. When you are offline, or the download or the signature check fails, Flint keeps the catalog it has (the last verified online catalog, or the one built into Flint) and shows why under **Settings & storage → App catalog**, where **Check catalog now** checks by hand and **Check the online catalog daily** turns the checks off. Each app's page says whether it is **Verified** (tested automatically every week on every platform it lists) or **Community**, and which catalog it came from. Command line: `flint catalog --refresh`, `flint catalog-online on|off`.
+
 ### Interface language
 
 Under **Settings & storage → Language**, choose Follow system, 简体中文, or English. Changes apply immediately to the main window and menu bar and are saved in `preferences.json` in the data directory. Chinese system locales use Simplified Chinese; other locales fall back to English. Service names, commands, and raw logs remain unchanged. See [localization maintenance](LOCALIZATION.md) to add a language.

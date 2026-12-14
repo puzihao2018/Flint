@@ -17,9 +17,14 @@ interprocess = "2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1.1.11"
 tar = "0.4.46"
+minisign-verify = "0.3"
+base64 = "0.22"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[build-dependencies]
+serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"

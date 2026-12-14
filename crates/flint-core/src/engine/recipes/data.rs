@@ -469,6 +469,30 @@ impl DataRecipe {
         if catalog["defaultPort"].is_null() {
             catalog["defaultPort"] = json!(file.parameters.port.default);
         }
+        match catalog["tier"].as_str() {
+            None => catalog["tier"] = json!("community"),
+            Some("community") => {}
+            // Verified: every platform it lists is tested by CI each week
+            // (`ci-…`) or was checked on real hardware (`validated-…`).
+            Some("verified") => {
+                let tested = catalog["support"].as_object().is_some_and(|s| {
+                    !s.is_empty()
+                        && s.values().all(|v| {
+                            v.as_str().is_some_and(|v| {
+                                v.starts_with("ci-") || v.starts_with("validated-")
+                            })
+                        })
+                });
+                if !tested {
+                    return Err(invalid(
+                        id,
+                        "tier verified needs every support entry to start with ci- or validated-",
+                    ));
+                }
+            }
+            Some(_) => return Err(invalid(id, "tier must be verified or community")),
+        }
+        catalog["source"] = json!("bundled");
         let id: &'static str = Box::leak(file.id.clone().into_boxed_str());
         Ok(Self {
             id,
@@ -545,6 +569,20 @@ impl DataRecipe {
             .as_array()
             .and_then(|r| r.last())
             .is_some_and(|r| r["artifacts"][&platform][variant].is_array())
+    }
+
+    /// Whether any step runs a `program` from the system rather than from
+    /// the managed environment. Online recipes may not.
+    pub(crate) fn runs_system_programs(&self) -> bool {
+        std::iter::once(&self.file.service.run)
+            .chain(&self.file.install)
+            .any(|s| s.program.is_some())
+    }
+
+    /// Marks the catalog entry as coming from online index `serial`.
+    pub(crate) fn set_online(&mut self, serial: u64) {
+        self.catalog["source"] = json!("online");
+        self.catalog["indexSerial"] = json!(serial);
     }
 
     /// Every data recipe built into Flint.

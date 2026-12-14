@@ -586,5 +586,29 @@
   "auto_update_starting": {
     "zh-CN": "正在自动安装补丁更新",
     "en": "Applying a patch update automatically"
+  },
+  "catalog_signature_invalid": {
+    "zh-CN": "在线目录的签名无效，已忽略，继续使用当前目录",
+    "en": "The online catalog's signature is not valid, so it was ignored and the current catalog stays in use"
+  },
+  "catalog_invalid": {
+    "zh-CN": "在线目录无法读取：{error}",
+    "en": "The online catalog could not be read: {error}"
+  },
+  "catalog_format_unsupported": {
+    "zh-CN": "在线目录需要更新版本的 Flint，继续使用当前目录",
+    "en": "The online catalog needs a newer Flint, so the current catalog stays in use"
+  },
+  "catalog_needs_newer_flint": {
+    "zh-CN": "在线目录需要 Flint {version} 或更新版本，继续使用当前目录",
+    "en": "The online catalog needs Flint {version} or newer, so the current catalog stays in use"
+  },
+  "catalog_fetch_failed": {
+    "zh-CN": "无法下载在线目录（{error}），继续使用当前目录",
+    "en": "Could not download the online catalog ({error}), so the current catalog stays in use"
+  },
+  "catalog_older": {
+    "zh-CN": "下载的在线目录（{serial}）比正在使用的（{current}）旧，已忽略",
+    "en": "The downloaded online catalog ({serial}) is older than the one in use ({current}), so it was ignored"
   }
 }

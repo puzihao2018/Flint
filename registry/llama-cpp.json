@@ -3,6 +3,7 @@
   "id": "llama-cpp",
   "name": "llama.cpp server",
   "category": "service",
+  "tier": "verified",
   "categories": [
     "llm"
   ],
