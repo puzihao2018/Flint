@@ -25,7 +25,8 @@
 | `flint install <id>` | 执行安装步骤并等待完成 |
 | `flint logs <id> [-f]` | 输出最近的日志，或持续跟踪 |
 | `flint add <launcher.yaml>` | 从清单登记应用；启动前不会执行任何命令 |
-| `flint catalog` | 列出内置应用包、各版本及已登记的服务；Flint 未运行时也可用 |
+| `flint catalog [--refresh]` | 列出应用包、各版本及已登记的服务。每个包标明 `tier`（`verified`：每周在列出的每个平台上测试；`community`）和 `source`（`bundled` 内置，或 `online` 在线并带 `indexSerial`）。`--refresh` 先检查是否有更新的已签名在线目录，获取失败时以退出码 1 报告原因。Flint 未运行时也可用 |
+| `flint catalog-online [on\|off]` | 显示目录来源（正在使用的在线目录 `serial`、`checkedAt`、上次的 `error`、来自在线目录的包以及被 `skipped` 的包），或开启/关闭每日在线检查。关闭后仍保留正在使用的在线目录 |
 | `flint doctor` | 描述本机：系统、CPU 架构、glibc、内存、显卡及显存、可用的 GPU 接口（Metal、CUDA、DirectML、Vulkan、ROCm）、Flint 可安装的运行时变体，以及各内置应用包使用的变体；Flint 未运行时也可用 |
 | `flint runtime ls` | 列出已安装的运行时（每个应用包、版本和硬件变体一个），含大小、路径、使用它的服务、最近使用时间和 `upToDate`（本版 Flint 带有更新的依赖锁时为 false） |
 | `flint runtime get <应用包> <版本>[+<变体>]` | 提前安装运行时，例如在切换前。会等待完成；已安装且为最新的运行时保持不变 |
@@ -45,7 +46,10 @@
 | `flint auto-start <id> on\|off` | 设置 Flint（应用或 `flint serve`）启动时是否自动启动它 |
 | `flint events` | 实时输出每一次变化 |
 | `flint call <方法> [json]` | 发送原始请求（见下文） |
-| `flint serve` | 不打开应用直接管理服务，直到 Ctrl-C 或 SIGTERM；启动时自动启动设为 `auto-start` 的服务（加 `--no-auto-start` 跳过），退出时停止其服务 |
+| `flint recipe init <id> --version <v> [--kind python-uv\|node\|binary] [--github owner/repo] [--mcp] [--port N]` | 在 `registry/` 中生成一个新数据配方作为起点（见[贡献指南](CONTRIBUTING.md)） |
+| `flint recipe lock <id> [--check]` | 使用 Flint 仓库中的脚本，为配方的每个版本和平台生成（或检查）锁文件或压缩包锁定信息 |
+| `flint recipe test <id\|文件夹\|文件.recipe.yaml> [--version V] [--keep]` | CI 对每个配方运行的检查：启动一个带该配方的临时 Flint，登记版本，运行 `scripts/smoke/<id>.setup.sh`，安装、启动直到健康和接口检查通过，运行 `scripts/smoke/<id>.py` 发送一次真实请求，打印 `MEASURED` 磁盘占用，然后停止并删除。失败时打印服务日志并保留数据文件夹 |
+| `flint serve` | 不打开应用直接管理服务，直到 Ctrl-C 或 SIGTERM；启动时自动启动设为 `auto-start` 的服务（加 `--no-auto-start` 跳过），退出时停止其服务。`--recipe-dir <文件夹或 .recipe.yaml>` 额外提供本地数据配方（`source: local`），并关闭在线目录检查 |
 
 `start`、`stop`、`install`、`switch` 默认会等待。传 `--no-wait` 在请求被接受后立即返回，或用 `--timeout <秒>` 限制等待时间。
 

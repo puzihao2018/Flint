@@ -16,6 +16,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+mod catalog;
 mod commands;
 mod events;
 pub use commands::CommandSpec;
@@ -26,6 +27,10 @@ mod removal;
 mod runtimes;
 mod switch;
 mod updates;
+pub use catalog::{
+    catalog_status, refresh_catalog, set_online_catalog, use_cached_catalog, use_local_recipes,
+    CatalogStatus, Skipped, INDEX_URL,
+};
 pub use ports::ensure_port_free;
 pub use removal::{RemovalOptions, RemovalPreview};
 pub use runtimes::{RuntimeInfo, RuntimeRecord, VARIANTS};
@@ -267,6 +272,8 @@ pub struct Engine {
 impl Engine {
     pub fn new(root: PathBuf, uv: PathBuf) -> Result<Self> {
         fs::create_dir_all(&root).map_err(err)?;
+        // Before services load, so ones from online-only packages resolve.
+        catalog::use_cached_catalog(&root);
         let configs: Vec<Config> = if root.join("services.json").exists() {
             serde_json::from_slice(&fs::read(root.join("services.json")).map_err(err)?)
                 .map_err(|e| msg!("config_corrupt", error = e.to_string()))?

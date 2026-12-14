@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
     paths:
+      - "registry/**"
+      - "scripts/build-catalog-index.py"
       - "website/**"
       - "*.md"
       - "docs/**"
@@ -14,6 +16,8 @@ on:
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
+      - "registry/**"
+      - "scripts/build-catalog-index.py"
       - "website/**"
       - "*.md"
       - "docs/**"
@@ -45,6 +49,26 @@ jobs:
         run: python3 scripts/build-website.py
       - name: Check JavaScript syntax
         run: node --check website/site.js
+      # The online catalog: registry/ as one index, signed with the release
+      # key like app updates. Flint verifies it before use (engine/catalog.rs).
+      - name: Build the online catalog index
+        run: python3 scripts/build-catalog-index.py dist-site/catalog/v1/index.json
+      - name: Sign the online catalog index
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::warning::No release signing key, so the online catalog is not published"
+            rm -rf dist-site/catalog
+            exit 0
+          fi
+          npx --yes @tauri-apps/cli@2.12.4 signer sign dist-site/catalog/v1/index.json
+          test -s dist-site/catalog/v1/index.json.sig
+      - name: Leave unsigned indexes out of previews
+        if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
+        run: rm -rf dist-site/catalog
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist-site
@@ -64,3 +88,34 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
+  # Fetch the published index the way Flint does and check that it verifies.
+  verify-catalog:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+      - name: Build the CLI
+        run: cargo build --locked -p flint-cli
+      - name: Refresh the catalog from the published index
+        run: |
+          dir="$RUNNER_TEMP/flint"
+          # Pages can take a minute to serve the new files.
+          for attempt in 1 2 3 4 5 6; do
+            if target/debug/flint --data-dir "$dir" --json catalog --refresh > catalog.json; then
+              break
+            fi
+            sleep 30
+          done
+          target/debug/flint --data-dir "$dir" catalog-online
+          python3 - <<'PY'
+          import json
+          packages = json.load(open("catalog.json"))
+          online = [p["id"] for p in packages if p.get("source") == "online"]
+          print("online:", online)
+          assert online, "no package came from the online catalog"
+          PY

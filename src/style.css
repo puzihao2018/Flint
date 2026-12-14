@@ -1159,6 +1159,9 @@ html[lang="en"] .sidebar {
   color: #405437;
   word-break: break-word;
 }
+.hardware + .form-hint {
+  margin-top: 14px;
+}
 .package-initial img,
 .giant-m img {
   width: 100%;
@@ -1309,6 +1312,12 @@ html[lang="en"] .sidebar {
   border-radius: 6px;
   background: #fff;
 }
-.hardware + .form-hint {
-  margin-top: 14px;
+.tag.tier-verified {
+  border-color: #b9d29a;
+  color: #4f7a28;
+}
+.package-facts dd small {
+  display: block;
+  margin-top: 2px;
+  color: #8c9680;
 }

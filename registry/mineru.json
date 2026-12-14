@@ -3,6 +3,7 @@
   "id": "mineru",
   "name": "MinerU",
   "category": "service",
+  "tier": "verified",
   "categories": [
     "documents"
   ],

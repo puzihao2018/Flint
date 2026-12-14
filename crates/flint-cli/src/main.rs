@@ -9,6 +9,8 @@ use flint_core::{
     engine::Engine,
     host::{self, Client, RemoteError},
 };
+mod recipe;
+
 use serde_json::{json, Value};
 use std::{
     io::{self, BufRead, Read, Seek, SeekFrom, Write},
@@ -133,9 +135,21 @@ enum Command {
     },
     /// Register an app from a launcher.yaml. Nothing runs until you start it.
     Add { manifest: PathBuf },
-    /// List the built-in packages and their releases. Works without a
-    /// running Flint, but then cannot say which releases are registered.
-    Catalog,
+    /// List the packages and their releases, and where each comes from
+    /// (`source`: built into Flint, or the signed online catalog). Works
+    /// without a running Flint, but then cannot say which releases are
+    /// registered.
+    Catalog {
+        /// Check for a newer online catalog first.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Show where the catalog comes from, or turn the daily online catalog
+    /// check on or off. Off keeps the online catalog already in use.
+    CatalogOnline {
+        #[arg(value_parser = ["on", "off"])]
+        state: Option<String>,
+    },
     /// Describe this machine: OS, CPU architecture, GPUs, the GPU interfaces
     /// available and the runtime variants Flint can install. No Flint needed.
     Doctor,
@@ -175,6 +189,16 @@ enum Command {
         /// Do not start the services marked to start automatically.
         #[arg(long)]
         no_auto_start: bool,
+        /// Also offer the data recipes in this folder, or this one
+        /// `<id>.recipe.yaml` (for testing them; see `flint recipe test`).
+        /// Turns off online catalog checks.
+        #[arg(long, value_name = "PATH")]
+        recipe_dir: Option<PathBuf>,
+    },
+    /// Write, lock and test data recipes for the catalog (contributors).
+    Recipe {
+        #[command(subcommand)]
+        command: recipe::RecipeCommand,
     },
 }
 
@@ -223,6 +247,13 @@ impl From<io::Error> for Failure {
         Failure::Other(e.to_string())
     }
 }
+/// An engine error in this process, reported like one from the host.
+fn local(e: flint_core::message::Message) -> Failure {
+    match serde_json::from_value::<RemoteError>(json!(e)) {
+        Ok(e) => Failure::Remote(e),
+        Err(_) => Failure::Other(e.render("en")),
+    }
+}
 impl From<RemoteError> for Failure {
     fn from(e: RemoteError) -> Self {
         Failure::Remote(e)
@@ -233,6 +264,7 @@ type Outcome = Result<Value, Failure>;
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let json = cli.json;
+    let data_dir = cli.data_dir.clone();
     let Some(root) = cli.data_dir.or_else(flint_platform::dirs::data_dir) else {
         return report(
             json,
@@ -243,7 +275,9 @@ fn main() -> ExitCode {
     let command = cli.command.unwrap_or(Command::Status);
     let printer: Option<fn(&Value)> = match &command {
         Command::Status => Some(print_status),
-        Command::Catalog => Some(print_catalog),
+        Command::Catalog { .. } => Some(print_catalog),
+        Command::Recipe { .. } => Some(print_recipe),
+        Command::CatalogOnline { .. } => Some(print_catalog_status),
         Command::Doctor => Some(print_doctor),
         Command::Runtime { .. } => Some(print_runtimes),
         Command::Versions { .. } => Some(print_versions),
@@ -256,8 +290,13 @@ fn main() -> ExitCode {
         _ => None,
     };
     let result = match command {
-        Command::Serve { no_auto_start } => serve(root, json, !no_auto_start),
-        Command::Catalog => catalog(&root),
+        Command::Serve {
+            no_auto_start,
+            recipe_dir,
+        } => serve(root, json, !no_auto_start, recipe_dir),
+        Command::Recipe { command } => recipe::run(command, data_dir, json),
+        Command::Catalog { refresh } => catalog(&root, refresh),
+        Command::CatalogOnline { state } => catalog_online(&root, state),
         Command::Doctor => Ok(flint_core::engine::doctor()),
         command => run(&root, command, json),
     };
@@ -547,16 +586,58 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             };
             call(&mut client, &method, params)
         }
-        Command::Serve { .. } | Command::Catalog | Command::Doctor => unreachable!(),
+        Command::Serve { .. }
+        | Command::Recipe { .. }
+        | Command::Catalog { .. }
+        | Command::CatalogOnline { .. }
+        | Command::Doctor => unreachable!(),
     }
 }
 
 /// The catalog from the running Flint, which knows the registered services,
 /// or the one built into this binary when Flint is not running.
-fn catalog(root: &std::path::Path) -> Outcome {
+fn catalog(root: &std::path::Path, refresh: bool) -> Outcome {
     match connect(root) {
-        Ok(mut client) => call(&mut client, "catalog", Value::Null),
-        Err(Failure::NotRunning(_)) => Ok(json!(flint_core::engine::catalog())),
+        Ok(mut client) => {
+            if refresh {
+                call(&mut client, "refresh_catalog", Value::Null)?;
+            }
+            call(&mut client, "catalog", Value::Null)
+        }
+        Err(Failure::NotRunning(_)) => {
+            if refresh {
+                flint_core::engine::refresh_catalog(root).map_err(local)?;
+            } else {
+                flint_core::engine::use_cached_catalog(root);
+            }
+            Ok(json!(flint_core::engine::catalog()))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// The online catalog status, after turning daily checks on or off.
+fn catalog_online(root: &std::path::Path, state: Option<String>) -> Outcome {
+    let on = state.map(|s| s == "on");
+    match connect(root) {
+        Ok(mut client) => match on {
+            Some(enabled) => call(
+                &mut client,
+                "set_online_catalog",
+                json!({ "enabled": enabled }),
+            ),
+            None => call(&mut client, "catalog_status", Value::Null),
+        },
+        Err(Failure::NotRunning(_)) => {
+            flint_core::engine::use_cached_catalog(root);
+            let status = match on {
+                Some(enabled) => {
+                    flint_core::engine::set_online_catalog(root, enabled).map_err(local)?
+                }
+                None => flint_core::engine::catalog_status(root),
+            };
+            Ok(json!(status))
+        }
         Err(e) => Err(e),
     }
 }
@@ -752,9 +833,13 @@ fn follow(path: PathBuf) -> Outcome {
     }
 }
 
-fn serve(root: PathBuf, json: bool, auto_start: bool) -> Outcome {
+fn serve(root: PathBuf, json: bool, auto_start: bool, recipe_dir: Option<PathBuf>) -> Outcome {
     let fail = |e: flint_core::message::Message| Failure::Other(e.render("en"));
     let lock = host::lock(&root).map_err(fail)?;
+    if let Some(dir) = &recipe_dir {
+        let ids = flint_core::engine::use_local_recipes(dir).map_err(fail)?;
+        eprintln!("Offering local recipes: {}", ids.join(", "));
+    }
     let engine = Engine::new(root.clone(), uv()).map_err(fail)?;
     host::serve(engine.clone(), &root, &lock, "serve").map_err(fail)?;
     let (tx, rx) = mpsc::channel();
@@ -774,6 +859,9 @@ fn serve(root: PathBuf, json: bool, auto_start: bool) -> Outcome {
         );
     }
     io::stdout().flush()?;
+    if recipe_dir.is_none() {
+        engine.start_catalog_updates();
+    }
     for (id, result) in engine.apply_auto_updates() {
         match result {
             Ok(v) if !json => eprintln!("Updated {id} to {} automatically.", v.config.version),
@@ -865,6 +953,59 @@ fn print_status(snapshot: &Value) {
         println!("{}", line.join("  ").trim_end());
     }
 }
+fn print_recipe(r: &Value) {
+    for f in r["files"].as_array().into_iter().flatten() {
+        println!("Wrote {}", text(f));
+    }
+    let next: Vec<String> = r["next"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(text)
+        .collect();
+    if !next.is_empty() {
+        println!("Next:");
+        for (i, step) in next.iter().enumerate() {
+            println!("  {}. {step}", i + 1);
+        }
+    }
+}
+
+fn print_catalog_status(s: &Value) {
+    let source = match s["serial"].as_u64() {
+        Some(serial) => format!(
+            "online catalog {serial} ({})",
+            s["packages"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(text)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        None => "the catalog built into Flint".into(),
+    };
+    println!("Using {source}");
+    println!(
+        "Daily online check: {}  ({})",
+        if s["online"] == true { "on" } else { "off" },
+        text(&s["url"])
+    );
+    if let Some(t) = s["checkedAt"].as_u64() {
+        let ago = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs().saturating_sub(t))
+            .unwrap_or(0);
+        println!("Last checked {} min ago", ago / 60);
+    }
+    if let Some(e) = s["error"]["message"].as_str() {
+        println!("Last check failed: {e}");
+    }
+    for k in s["skipped"].as_array().into_iter().flatten() {
+        println!("Not used: {} ({})", text(&k["id"]), text(&k["reason"]));
+    }
+}
+
 fn print_catalog(packages: &Value) {
     for (i, p) in packages.as_array().into_iter().flatten().enumerate() {
         if i > 0 {
@@ -884,6 +1025,16 @@ fn print_catalog(packages: &Value) {
             categories.join(", ")
         );
         println!("  {}", text(&p["description"]));
+        let tier = if p["tier"] == "verified" {
+            "verified (tested on every platform it lists)"
+        } else {
+            "community"
+        };
+        let source = match p["indexSerial"].as_u64() {
+            Some(serial) => format!("online catalog {serial}"),
+            None => "the catalog built into Flint".into(),
+        };
+        println!("  {tier}; from {source}");
         let a = &p["availability"];
         if a["available"] == true {
             let unverified = if a["verified"] == false {

@@ -25,7 +25,8 @@ The app ships `flint` next to itself:
 | `flint install <id>` | Run its install steps and wait for them to finish |
 | `flint logs <id> [-f]` | Print its recent log, or follow it |
 | `flint add <launcher.yaml>` | Register an app from a manifest. Nothing runs until you start it. |
-| `flint catalog` | List the built-in packages, their releases and which are registered. Works without a running Flint. |
+| `flint catalog [--refresh]` | List the packages, their releases and which are registered. Each package says its `tier` (`verified`: tested every week on every platform it lists; `community`) and `source` (`bundled`, or `online` with `indexSerial`). `--refresh` first checks for a newer signed online catalog and fails (exit 1) with the reason if it cannot get one. Works without a running Flint. |
+| `flint catalog-online [on\|off]` | Show where the catalog comes from (`serial` of the online index in use, `checkedAt`, the last `error`, packages it carries and any it `skipped`), or turn the daily online check on or off. Off keeps the online catalog already in use. |
 | `flint doctor` | Describe this machine: OS, CPU architecture, glibc, memory, GPUs with VRAM, the GPU interfaces available (Metal, CUDA, DirectML, Vulkan, ROCm), the runtime variants Flint can install, and the variant each built-in package uses. Works without a running Flint. |
 | `flint runtime ls` | List installed runtimes (one per package, version and hardware variant) with size, path, the services using them, last use, and `upToDate` (false when this Flint ships a newer lock for it) |
 | `flint runtime get <package> <version>[+<variant>]` | Install a runtime ahead of time, e.g. before a switch. Waits; an installed, up-to-date runtime is left as it is |
@@ -45,7 +46,10 @@ The app ships `flint` next to itself:
 | `flint auto-start <id> on\|off` | Start it whenever Flint (the app or `flint serve`) starts, or stop doing so |
 | `flint events` | Print every change as it happens |
 | `flint call <method> [json]` | Send a raw request (see below) |
-| `flint serve` | Manage services without the app, until Ctrl-C or SIGTERM. Starts the services marked with `auto-start` (skip with `--no-auto-start`) and stops its services on exit. |
+| `flint serve` | Manage services without the app, until Ctrl-C or SIGTERM. Starts the services marked with `auto-start` (skip with `--no-auto-start`) and stops its services on exit. `--recipe-dir <folder or .recipe.yaml>` also offers local data recipes (`source: local`) and turns off online catalog checks. |
+| `flint recipe init <id> --version <v> [--kind python-uv\|node\|binary] [--github owner/repo] [--mcp] [--port N]` | Write a new data recipe to start from in `registry/` (see [contributing](CONTRIBUTING.md)) |
+| `flint recipe lock <id> [--check]` | Write (or check) a recipe's locks or archive pins for every release and platform, with the scripts of a Flint checkout |
+| `flint recipe test <id\|folder\|file.recipe.yaml> [--version V] [--keep]` | What CI runs for each recipe: host a throwaway Flint with the recipe, register the release, run `scripts/smoke/<id>.setup.sh`, install, start until the health and API checks pass, run `scripts/smoke/<id>.py` for one real request, print `MEASURED` disk use, stop and remove. On failure it prints the service log and keeps the data folder. |
 
 `start`, `stop`, `install` and `switch` wait by default. Pass `--no-wait` to return as soon as the request is accepted, or `--timeout <seconds>` to give up waiting.
 

@@ -27,6 +27,15 @@ pub enum Request {
     /// The built-in packages and their releases, with the services
     /// registered for each release.
     Catalog,
+    /// Where the catalog comes from: the online index in use, the last
+    /// check and whether daily checks are on.
+    CatalogStatus,
+    /// Check for a newer signed online catalog now. Returns the status.
+    RefreshCatalog,
+    /// Turn the daily online catalog check on or off.
+    SetOnlineCatalog {
+        enabled: bool,
+    },
     /// Installed runtimes (environments) and the services using each.
     Runtimes,
     /// Install a runtime, `<package>/<version>[+<variant>]`, and wait.
@@ -166,6 +175,9 @@ impl Engine {
         match request {
             Request::Snapshot => ok(self.snapshot()),
             Request::Catalog => ok(self.catalog()),
+            Request::CatalogStatus => ok(self.catalog_status()),
+            Request::RefreshCatalog => ok(self.refresh_catalog()?),
+            Request::SetOnlineCatalog { enabled } => ok(self.set_online_catalog(enabled)?),
             Request::Runtimes => ok(self.runtimes()?),
             Request::RuntimeGet { runtime } => ok(self.runtime_get(&runtime)?),
             Request::RuntimeUpdate { runtime } => ok(self.runtime_update(runtime.as_deref())?),

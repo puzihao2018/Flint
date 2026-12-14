@@ -175,7 +175,17 @@ const core = <T = unknown,>(method: string, params?: object) =>
   });
 type CoreEvent =
   | { event: "service_changed"; service: Service }
-  | { event: "service_removed"; id: string };
+  | { event: "service_removed"; id: string }
+  | { event: "catalog_changed"; serial: number | null };
+/** Where the catalog comes from (`flint catalog-online`). */
+type CatalogStatus = {
+  online: boolean;
+  url: string;
+  serial: number | null;
+  checkedAt: number | null;
+  error: EngineMessage | null;
+  packages: string[];
+};
 type Release = {
   version: string;
   label: string;
@@ -227,6 +237,11 @@ type Package = {
   protocol: string;
   categories: string[];
   releases: Release[];
+  /** verified: tested on every platform it lists; community: not. */
+  tier: "verified" | "community";
+  /** bundled: built into this Flint; online: from the signed online catalog. */
+  source: "bundled" | "online";
+  indexSerial?: number;
   license?: string;
   licenseUrl?: string;
   /** What the service offers: http-api, mcp, web-ui. */
@@ -563,7 +578,12 @@ function App() {
     // slow poll only covers events a sleeping webview might have missed.
     let unlisten: (() => void) | undefined;
     let alive = true;
-    void listen<CoreEvent>("core-event", ({ payload }) =>
+    void listen<CoreEvent>("core-event", ({ payload }) => {
+      if (payload.event === "catalog_changed") {
+        void refresh();
+        void loadCatalogStatus();
+        return;
+      }
       setData((prev) => {
         if (!prev) return prev;
         if (payload.event === "service_removed")
@@ -581,8 +601,8 @@ function App() {
               a.config.id.localeCompare(b.config.id),
             );
         return { ...prev, services };
-      }),
-    ).then((stop) => {
+      });
+    }).then((stop) => {
       if (alive) unlisten = stop;
       else stop();
       void refresh();
@@ -610,8 +630,34 @@ function App() {
     core<Runtime[]>("runtimes")
       .then(setRuntimes)
       .catch((e) => setError(shown(e)));
+  const [catalogStatus, setCatalogStatus] = useState<CatalogStatus | null>(
+    null,
+  );
+  const [catalogChecking, setCatalogChecking] = useState(false);
+  const loadCatalogStatus = () =>
+    core<CatalogStatus>("catalog_status")
+      .then(setCatalogStatus)
+      .catch(() => {});
+  const checkCatalog = async () => {
+    setCatalogChecking(true);
+    try {
+      setCatalogStatus(await core<CatalogStatus>("refresh_catalog"));
+    } catch {
+      // The status records why the check failed.
+      await loadCatalogStatus();
+    } finally {
+      setCatalogChecking(false);
+    }
+  };
+  const toggleOnlineCatalog = (enabled: boolean) =>
+    core<CatalogStatus>("set_online_catalog", { enabled })
+      .then(setCatalogStatus)
+      .catch((e) => setError(shown(e)));
   useEffect(() => {
-    if (page === "settings") void loadRuntimes();
+    if (page === "settings") {
+      void loadRuntimes();
+      void loadCatalogStatus();
+    }
   }, [page]);
   /** Run a runtime operation, then reload the list. */
   const runtimeAction = async (
@@ -1228,9 +1274,27 @@ function App() {
                       {t(`category.${c}`)}
                     </span>
                   ))}
+                  <span className={`tag tier-${openPackage.tier}`}>
+                    {openPackage.tier === "verified" ? t("已验证") : t("社区")}
+                  </span>
                 </div>
                 <p>{t(openPackage.description)}</p>
                 <dl className="package-facts">
+                  <dt>{t("来源")}</dt>
+                  <dd>
+                    {openPackage.tier === "verified"
+                      ? t("已验证：每周在它列出的每个平台上自动测试")
+                      : t("社区：由贡献者维护，未经每周测试")}
+                    <small>
+                      {openPackage.source === "online"
+                        ? t("来自在线目录（{date} 发布）", {
+                            date: new Date(
+                              (openPackage.indexSerial ?? 0) * 1000,
+                            ).toLocaleDateString(),
+                          })
+                        : t("来自 Flint 内置目录")}
+                    </small>
+                  </dd>
                   <dt>{t("本机")}</dt>
                   <dd
                     className={
@@ -1473,6 +1537,55 @@ function App() {
                 {t("自动检查更新")}
               </label>
               <p>{t("更新从 GitHub 发布页下载，安装前会校验签名。")}</p>
+            </div>
+            <div className="settings-card catalog-card">
+              <h3>{t("应用目录")}</h3>
+              <p>
+                {catalogStatus?.serial
+                  ? t("正在使用在线目录（{date} 发布）", {
+                      date: new Date(
+                        catalogStatus.serial * 1000,
+                      ).toLocaleDateString(),
+                    })
+                  : t("正在使用 Flint 内置目录")}
+                {catalogStatus?.checkedAt
+                  ? ` · ${t("上次检查：{time}", {
+                      time: new Date(
+                        catalogStatus.checkedAt * 1000,
+                      ).toLocaleString(),
+                    })}`
+                  : ""}
+              </p>
+              {catalogStatus?.error && (
+                <p className="update-error" role="alert">
+                  {d(catalogStatus.error)}
+                </p>
+              )}
+              <div className="update-actions">
+                <button
+                  className="button secondary small"
+                  disabled={catalogChecking}
+                  onClick={() => void checkCatalog()}
+                >
+                  <RefreshCw size={14} />
+                  {catalogChecking ? t("正在检查目录…") : t("立即检查目录")}
+                </button>
+              </div>
+              <label className="update-toggle">
+                <input
+                  type="checkbox"
+                  checked={catalogStatus?.online ?? true}
+                  onChange={(event) =>
+                    void toggleOnlineCatalog(event.target.checked)
+                  }
+                />
+                {t("每天检查在线目录")}
+              </label>
+              <p>
+                {t(
+                  "新的应用和版本无需更新 Flint 即可出现。目录从项目网站下载，使用前会校验签名；离线或校验失败时继续使用当前目录。命令行：flint catalog --refresh",
+                )}
+              </p>
             </div>
             {hardware && (
               <div className="settings-card">

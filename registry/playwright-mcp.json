@@ -3,6 +3,7 @@
   "id": "playwright-mcp",
   "name": "Playwright MCP",
   "category": "service",
+  "tier": "verified",
   "categories": [
     "browser"
   ],

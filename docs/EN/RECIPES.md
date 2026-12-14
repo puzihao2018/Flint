@@ -139,7 +139,23 @@ service:
 - `script` names a bin from the installed packages' package.json and runs it with the managed Node, which is also first on `PATH`.
 - `scripts/lock-recipe.py <id>` writes the lock with `npm install --package-lock-only --before lockedAt`; run it with the recipe's Node version first on `PATH` (CI does).
 
+## Online catalog and tiers
+
+Recipes also reach Flint without a Flint release. On every change to `registry/` on main, CI (`.github/workflows/pages.yml`) runs `scripts/build-catalog-index.py`, which packs every data recipe, its catalog entry and its locks into one JSON index, signs it with the release key (`tauri signer sign`), and publishes both on the project website at `catalog/v1/index.json`. A second job downloads it the way Flint does and checks that it verifies.
+
+Flint fetches the index at launch and daily, verifies the signature with the public key in `src-tauri/tauri.conf.json`, refuses an index older than the one in use (`serial` is the publication time), and merges each entry with the built-in recipe of the same ID: the index's recipe and entry win, built-in releases it no longer lists stay. If anything fails, the current catalog stays. Limits that keep an index to data:
+
+- It can add or update data recipes only. A recipe with code of its own (MinerU) is never replaced.
+- Online recipes may not use `program` steps: they run only what their kind declares (a pinned Python environment, SHA-256-pinned archives, or pinned npm packages on the pinned Node).
+- A Node version an online recipe names must already be pinned in this Flint's `registry/node.json`; otherwise the recipe is skipped.
+- `minFlint` in the index makes older Flint versions keep their catalog.
+
+Each catalog entry has a `tier`. `verified` means every platform under `support` is tested by CI each week (its note starts with `ci-`) or was checked on real hardware (`validated-`); `cargo test` rejects a verified entry that is not. Everything else is `community`, the default for new recipes.
+
 ## Checklist
+
+The short path is in [contributing](CONTRIBUTING.md): `flint recipe init`, `flint recipe lock`, `flint recipe test`.
+
 
 - `flint catalog --json` shows the package, `availability` says it runs here, and `flint doctor` shows the variant it would use.
 - `cargo test -p flint-core` passes: it parses every recipe, checks it against its catalog, and requires a lock for each release on each `support` platform.

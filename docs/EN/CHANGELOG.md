@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+Adding an app to the catalog no longer needs Rust or a Flint release: `flint recipe init` writes a data recipe to start from, `flint recipe lock` pins its dependencies, and `flint recipe test` installs, starts, checks and removes it in a throwaway Flint exactly as CI does. CI now tests the recipes a pull request touches on macOS, Linux and Windows. See the new section in the contributing guide.
+
+The catalog now updates online: new apps and new versions appear without a Flint update. Flint downloads a signed catalog from the project website at launch and daily, verifies it with the release key, and keeps its current catalog when offline or when a check fails (**Settings & storage → App catalog**, `flint catalog --refresh`, `flint catalog-online on|off`). Apps are marked **Verified** (tested every week on each platform they list) or **Community**.
+
 Services now say when a newer release is available: **Update available** on the service, in the sidebar and in the tray menu. The update dialog shows the release notes and warns when the API changes (MinerU 4.0 to 4.1). An update is a version switch, so a failed one rolls back by itself. Each service can **Notify me** (default), **Install patch updates automatically** or **Don't notify**. Command line: `flint update [--check] [<id>]` and `flint update-policy <id>`.
 
 ## 0.1.16 — 2026-12-14

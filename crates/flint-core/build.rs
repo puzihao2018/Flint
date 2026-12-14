@@ -1,6 +1,9 @@
 //! Embeds the data-only recipes in `registry/`: every `<id>.recipe.yaml`, with
 //! its catalog `<id>.json` and its dependency locks `<id>-*.lock`. Adding a
 //! recipe needs no Rust: drop the files in and rebuild.
+//!
+//! Also embeds the release signing public key from src-tauri/tauri.conf.json,
+//! which verifies the online catalog as it verifies app updates.
 use std::{env, fs, path::PathBuf};
 
 fn main() {
@@ -54,6 +57,23 @@ fn main() {
     fs::write(
         PathBuf::from(env::var("OUT_DIR").unwrap()).join("data_recipes.rs"),
         out,
+    )
+    .unwrap();
+
+    let conf = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap())
+        .join("../../src-tauri/tauri.conf.json");
+    println!("cargo:rerun-if-changed={}", conf.display());
+    let conf: serde_json::Value =
+        serde_json::from_slice(&fs::read(&conf).expect("src-tauri/tauri.conf.json")).unwrap();
+    let key = conf["plugins"]["updater"]["pubkey"]
+        .as_str()
+        .expect("plugins.updater.pubkey in tauri.conf.json");
+    fs::write(
+        PathBuf::from(env::var("OUT_DIR").unwrap()).join("catalog_key.rs"),
+        format!(
+            "/// The release signing public key (base64 minisign key file).\n\
+             pub(crate) const PUBLIC_KEY: &str = {key:?};\n"
+        ),
     )
     .unwrap();
 }
