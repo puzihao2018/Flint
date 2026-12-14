@@ -41,11 +41,38 @@ fn now() -> u64 {
 }
 
 /// The built-in packages Flint can install, as shipped in this build, with
-/// no service state. [`Engine::catalog`] adds which releases are registered.
+/// whether each runs on this machine (`availability`) but no service state.
+/// [`Engine::catalog`] adds which releases are registered.
 pub fn catalog() -> Vec<Value> {
-    recipes::all().iter().map(|r| r.catalog()).collect()
+    recipes::all()
+        .iter()
+        .map(|r| {
+            let mut p = r.catalog();
+            p["availability"] = recipes::availability(&p, r.variant(), hardware());
+            p
+        })
+        .collect()
 }
 pub use recipes::CATEGORIES;
+
+static HARDWARE: std::sync::OnceLock<flint_platform::hardware::Hardware> =
+    std::sync::OnceLock::new();
+
+/// This machine's hardware, probed once per process (a few seconds at most).
+pub fn hardware() -> &'static flint_platform::hardware::Hardware {
+    HARDWARE.get_or_init(flint_platform::hardware::probe)
+}
+
+/// What `flint doctor` reports: the hardware probe, plus the runtime variant
+/// each built-in package installs on this machine.
+pub fn doctor() -> Value {
+    let mut report = serde_json::to_value(hardware()).unwrap_or_default();
+    report["packages"] = recipes::all()
+        .iter()
+        .map(|r| json!({ "id": r.id(), "variant": r.variant() }))
+        .collect();
+    report
+}
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -249,6 +276,12 @@ impl Engine {
                     removing: false,
                 },
             );
+        }
+        if HARDWARE.get().is_none() {
+            // Probe in the background so `doctor` answers at once later.
+            thread::spawn(|| {
+                hardware();
+            });
         }
         engine.migrate_runtimes();
         engine.save()?;

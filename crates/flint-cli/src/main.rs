@@ -83,6 +83,9 @@ enum Command {
     /// List the built-in packages and their releases. Works without a
     /// running Flint, but then cannot say which releases are registered.
     Catalog,
+    /// Describe this machine: OS, CPU architecture, GPUs, the GPU interfaces
+    /// available and the runtime variants Flint can install. No Flint needed.
+    Doctor,
     /// Inspect the runtime store: installed environments per package,
     /// version and hardware variant.
     Runtime {
@@ -171,6 +174,7 @@ fn main() -> ExitCode {
     let printer: Option<fn(&Value)> = match &command {
         Command::Status => Some(print_status),
         Command::Catalog => Some(print_catalog),
+        Command::Doctor => Some(print_doctor),
         Command::Runtime { .. } => Some(print_runtimes),
         Command::Get { .. } | Command::Start { .. } | Command::Stop { .. } => Some(print_service),
         Command::Install { .. } | Command::Acknowledge { .. } | Command::AutoStart { .. } => {
@@ -181,6 +185,7 @@ fn main() -> ExitCode {
     let result = match command {
         Command::Serve { no_auto_start } => serve(root, json, !no_auto_start),
         Command::Catalog => catalog(&root),
+        Command::Doctor => Ok(flint_core::engine::doctor()),
         command => run(&root, command, json),
     };
     report(json, result, printer)
@@ -320,7 +325,7 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             };
             call(&mut client, &method, params)
         }
-        Command::Serve { .. } | Command::Catalog => unreachable!(),
+        Command::Serve { .. } | Command::Catalog | Command::Doctor => unreachable!(),
     }
 }
 
@@ -582,6 +587,15 @@ fn print_catalog(packages: &Value) {
             categories.join(", ")
         );
         println!("  {}", text(&p["description"]));
+        let a = &p["availability"];
+        if a["available"] == true {
+            println!("  runs here with the {} runtime", text(&a["variant"]));
+        } else if let Some(reason) = a["reason"]["message"].as_str() {
+            println!("  not available here: {reason}");
+        }
+        if let Some(license) = p["license"].as_str() {
+            println!("  license: {license}");
+        }
         for r in p["releases"].as_array().into_iter().flatten() {
             let services: Vec<String> = r["services"]
                 .as_array()
@@ -603,6 +617,57 @@ fn print_catalog(packages: &Value) {
     }
     println!();
     println!("Register a release with `flint add-release <package> <version>`.");
+}
+
+fn print_doctor(d: &Value) {
+    let mut system = format!("{} {}", text(&d["os"]), text(&d["arch"]));
+    if let Some(glibc) = d["glibc"].as_str() {
+        system += &format!(", glibc {glibc}");
+    }
+    println!("system:      {system}");
+    if let Some(memory) = d["memoryBytes"].as_u64() {
+        println!("memory:      {}", size(memory));
+    }
+    let gpus = d["gpus"].as_array().cloned().unwrap_or_default();
+    if gpus.is_empty() {
+        println!("gpu:         none found");
+    }
+    for g in &gpus {
+        let vram = g["vramBytes"]
+            .as_u64()
+            .map(|b| format!(" ({})", size(b)))
+            .unwrap_or_default();
+        println!("gpu:         {}{vram}", text(&g["name"]));
+    }
+    if let Some(driver) = d["nvidiaDriver"].as_str() {
+        println!("nvidia:      driver {driver}");
+    }
+    let available: Vec<&str> = ["metal", "cuda", "directml", "vulkan", "rocm"]
+        .into_iter()
+        .filter(|k| d["accelerators"][*k] == true)
+        .collect();
+    println!(
+        "accelerate:  {}",
+        if available.is_empty() {
+            "none (CPU only)".into()
+        } else {
+            available.join(", ")
+        }
+    );
+    let variants: Vec<String> = d["variants"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(text)
+        .collect();
+    println!("variants:    {}", variants.join(", "));
+    for p in d["packages"].as_array().into_iter().flatten() {
+        println!(
+            "package:     {} installs {}",
+            text(&p["id"]),
+            text(&p["variant"])
+        );
+    }
 }
 
 fn print_runtimes(runtimes: &Value) {

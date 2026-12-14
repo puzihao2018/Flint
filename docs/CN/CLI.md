@@ -26,6 +26,7 @@
 | `flint logs <id> [-f]` | 输出最近的日志，或持续跟踪 |
 | `flint add <launcher.yaml>` | 从清单登记应用；启动前不会执行任何命令 |
 | `flint catalog` | 列出内置应用包、各版本及已登记的服务；Flint 未运行时也可用 |
+| `flint doctor` | 描述本机：系统、CPU 架构、glibc、内存、显卡及显存、可用的 GPU 接口（Metal、CUDA、DirectML、Vulkan、ROCm）、Flint 可安装的运行时变体，以及各内置应用包使用的变体；Flint 未运行时也可用 |
 | `flint runtime ls` | 列出已安装的运行时（每个应用包、版本和硬件变体一个），含大小、路径及使用它的服务 |
 | `flint add-release <应用包> <版本>` | 登记内置版本，例如 `flint add-release mineru 4.1.2` |
 | `flint remove <id>` | 取消登记（运行中会先停止）。加 `--delete-data`、`--delete-environment` 或 `--delete-models` 同时删除文件 |
@@ -71,6 +72,6 @@ flint stop "$id"
 {"id": 1, "result": null}
 ```
 
-方法有 `hello`、`snapshot`、`catalog`、`runtimes`、`get`、`save`、`add_release`、`read_manifest`、`install`、`start`、`stop`、`set_auto_start`、`acknowledge`、`removal_preview`、`remove`、`logs`、`log_path` 和 `subscribe`。错误以 `{"id": 1, "error": {"code", "params", "message"}}` 返回。`subscribe` 的回复携带一份快照，此后该连接只传输事件：`{"event": "service_changed", "service": {...}}` 或 `{"event": "service_removed", "id": "..."}`。空行用于保活。
+方法有 `hello`、`snapshot`、`catalog`、`runtimes`、`doctor`、`get`、`save`、`add_release`、`read_manifest`、`install`、`start`、`stop`、`set_auto_start`、`acknowledge`、`removal_preview`、`remove`、`logs`、`log_path` 和 `subscribe`。错误以 `{"id": 1, "error": {"code", "params", "message"}}` 返回。`subscribe` 的回复携带一份快照，此后该连接只传输事件：`{"event": "service_changed", "service": {...}}` 或 `{"event": "service_removed", "id": "..."}`。空行用于保活。
 
 在你的用户账户内，这个 socket 不做额外认证，与数据目录中的文件一样：任何以你的身份运行的程序都能启动你登记过的命令。

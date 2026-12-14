@@ -7,7 +7,12 @@
     "documents"
   ],
   "protocol": "http-api",
+  "exposes": [
+    "http-api"
+  ],
   "upstream": "https://github.com/opendatalab/MinerU",
+  "license": "MinerU Open Source License (Apache-2.0 with additional terms)",
+  "licenseUrl": "https://github.com/opendatalab/MinerU/blob/master/LICENSE.md",
   "version": "4.1.2",
   "python": "3.12.12",
   "recipeVersion": "0.1.0",
@@ -19,6 +24,9 @@
     "macos-arm64": "validated-on-m5-max",
     "windows-x64": "ci-installs-and-parses-flash-tier",
     "linux-x64": "ci-installs-and-parses-flash-tier"
+  },
+  "requires": {
+    "glibc": "2.34"
   },
   "validation": {
     "date": "2026-10-29",

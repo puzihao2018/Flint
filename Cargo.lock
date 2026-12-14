@@ -1212,6 +1212,8 @@ name = "flint-platform"
 version = "0.1.15"
 dependencies = [
  "libc",
+ "serde",
+ "serde_json",
  "windows-sys 0.61.2",
 ]
 
