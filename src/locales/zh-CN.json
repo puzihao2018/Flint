@@ -238,5 +238,7 @@
   "选择模型文件": "选择模型文件",
   "本地模型文件的完整路径，或 Hugging Face 仓库 ID（首次启动时下载）。": "本地模型文件的完整路径，或 Hugging Face 仓库 ID（首次启动时下载）。",
   "本地模型文件的完整路径。": "本地模型文件的完整路径。",
-  "默认端口 {port} 已被占用，已改用 {actual}": "默认端口 {port} 已被占用，已改用 {actual}"
+  "默认端口 {port} 已被占用，已改用 {actual}": "默认端口 {port} 已被占用，已改用 {actual}",
+  "Run GGUF language models locally behind an OpenAI-compatible HTTP API, with a built-in chat page. Choose a model file or a Hugging Face repository.": "在本机运行 GGUF 语言模型，提供兼容 OpenAI 的 HTTP API 和内置聊天页面。可选择模型文件或 Hugging Face 仓库。",
+  "Stable llama.cpp 1.1.1 (build b12977). Load a GGUF model from a file or a Hugging Face repository.": "llama.cpp 稳定版 1.1.1（构建 b12977）。可从文件或 Hugging Face 仓库加载 GGUF 模型。"
 }

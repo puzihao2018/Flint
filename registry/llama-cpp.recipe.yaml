@@ -12,10 +12,10 @@ environment:
   assetsTagFile: nightly-tag.txt
   assets:
     macos-arm64:
-      metal: ["llama-${tag}-bin-macos-arm64.*"]
+      metal: ["llama-${tag}-bin-macos-arm64.tar.gz"]
     linux-x64:
-      cpu: ["llama-${tag}-bin-ubuntu-x64.*"]
-      vulkan: ["llama-${tag}-bin-ubuntu-vulkan-x64.*"]
+      cpu: ["llama-${tag}-bin-ubuntu-x64.tar.gz"]
+      vulkan: ["llama-${tag}-bin-ubuntu-vulkan-x64.tar.gz"]
     windows-x64:
       cpu: ["llama-${tag}-bin-win-cpu-x64.zip"]
       vulkan: ["llama-${tag}-bin-win-vulkan-x64.zip"]

@@ -622,7 +622,15 @@ fn print_catalog(packages: &Value) {
         println!("  {}", text(&p["description"]));
         let a = &p["availability"];
         if a["available"] == true {
-            println!("  runs here with the {} runtime", text(&a["variant"]));
+            let unverified = if a["verified"] == false {
+                " (not yet verified on real hardware)"
+            } else {
+                ""
+            };
+            println!(
+                "  runs here with the {} runtime{unverified}",
+                text(&a["variant"])
+            );
         } else if let Some(reason) = a["reason"]["message"].as_str() {
             println!("  not available here: {reason}");
         }
