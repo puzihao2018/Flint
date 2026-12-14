@@ -4,6 +4,8 @@
 
 ## 未发布
 
+配方现在可以打包只能从自身源码树运行的应用（`environment.source`）：Flint 下载按 SHA-256 登记的发布压缩包，解压到运行时中，照常从锁文件安装依赖，并在源码树中运行服务。不使用 git clone，也不运行上游安装脚本。
+
 新应用：**Chroma**，开源向量数据库，用于存储向量嵌入、检索和 AI 记忆，通过本地 HTTP API 访问，数据保存在该服务的文件夹中（macOS、Windows、Linux）。
 
 新应用：**MarkItDown MCP**，微软的 MCP 服务，可把文件和网页（PDF、Word、Excel、PowerPoint、HTML 等）转换为 Markdown 供 AI 智能体使用（macOS、Windows、Linux）。目录条目现在可以自带翻译，在线目录中的应用无需更新 Flint 即可显示译文。

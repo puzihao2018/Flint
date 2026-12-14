@@ -60,7 +60,8 @@ fn validate_template(value: &str) -> Result<()> {
     Ok(())
 }
 impl Engine {
-    /// Fill in `${port}`, `${host}`, `${dataDir}` and `${cacheDir}` in a
+    /// Fill in `${port}`, `${host}`, `${dataDir}`, `${cacheDir}` and
+    /// `${sourceDir}` (a source recipe's unpacked tree) in a
     /// validated template. Single pass: replacement values are never
     /// interpreted again.
     pub(super) fn expand(&self, c: &Config, value: &str) -> String {
@@ -76,6 +77,7 @@ impl Engine {
                 "host" => "127.0.0.1".into(),
                 "dataDir" => self.instance_dir(&c.id).join("data").display().to_string(),
                 "cacheDir" => self.cache_dir(&c.id).display().to_string(),
+                "sourceDir" => self.runtime_dir(c).join("source").display().to_string(),
                 other => format!("${{{other}}}"),
             });
             rest = suffix;
