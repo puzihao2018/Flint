@@ -19,6 +19,12 @@ environment:
   mode: managed
   kind: python-uv
   python: "3.12"
+  # 生成锁文件所依据的依赖，以及保证可复现的截止时间。
+  packages: ["example-server==${version}"]
+  lockedAt: "2026-12-14T00:00:00Z"
+  # 各平台额外的软件包索引，生成锁文件和安装时都会使用。
+  indexes:
+    linux-x64: ["https://download.pytorch.org/whl/cpu"]
 # 按优先顺序列出运行时变体；Flint 安装本机支持的第一个（见 `flint doctor`），通常以 cpu 结尾。
 variants: [cuda12, cpu]
 parameters:
@@ -56,10 +62,14 @@ service:
 
 参数是数据，不会作为 shell 代码执行。可用占位符：`${port}`、`${host}`、`${dataDir}`（实例数据目录）、`${cacheDir}`（实例缓存目录）。`check` 中的 `equals` 还可使用 `${version}`，即正在运行的版本。
 
+## 锁文件
+
+`uv run --with pyyaml python scripts/lock-recipe.py <id>` 会为每个版本和 `support` 中的每个平台生成 `<id>-<版本>-<平台>.lock`，依据 `packages`、`python`、该平台的 `indexes` 和 `lockedAt`。Linux 目标遵循目录中的 `requires.glibc`，macOS 遵循 `requires.macos`。加 `--check` 校验已提交的锁文件，CI 会执行。
+
 ## Flint 如何使用它
 
 1. 选择运行时变体并创建 `runtimes/<id>/<版本>+<变体>/`（见[架构](ARCHITECTURE.md)）。
-2. 用 uv 和指定 Python 创建环境，再按锁文件 `uv pip sync`：优先使用 `<id>-<版本>-<平台>-<变体>.lock`，否则使用 `<id>-<版本>-<平台>.lock`。
+2. 用 uv 和指定 Python 创建环境，再按锁文件 `uv pip sync`（附带该平台的额外 `indexes`）：优先使用 `<id>-<版本>-<平台>-<变体>.lock`，否则使用 `<id>-<版本>-<平台>.lock`。
 3. 按顺序执行安装步骤，每步以其 label 显示为一个阶段。
 4. 启动 `service.run`，等待 `healthPath` 返回 2xx（MCP 服务需完成 initialize 握手），再执行所有 `check`。
 

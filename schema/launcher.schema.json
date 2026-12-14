@@ -366,12 +366,41 @@
             "python": {
               "type": "string",
               "minLength": 1
+            },
+            "packages": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Requirements the locks are compiled from; ${version} is the release."
+            },
+            "lockedAt": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Packages published later are ignored when compiling locks."
+            },
+            "indexes": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^(macos|linux|windows)-(arm64|x64)$"
+              },
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^https://"
+                }
+              }
             }
           },
           "required": [
             "mode",
             "kind",
-            "python"
+            "python",
+            "packages",
+            "lockedAt"
           ]
         },
         "variants": {

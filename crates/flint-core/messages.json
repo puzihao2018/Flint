@@ -458,5 +458,9 @@
   "manifest_v03_builtin_only": {
     "zh-CN": "schemaVersion 0.3（受管环境）目前只用于 Flint 内置配方；自定义应用请使用 0.2",
     "en": "schemaVersion 0.3 (managed environments) is for Flint's built-in recipes for now; use 0.2 for your own apps"
+  },
+  "package_macos_too_old": {
+    "zh-CN": "需要 macOS {required} 或更新版本，本机为 {found}",
+    "en": "Needs macOS {required} or newer; this Mac has {found}"
   }
 }

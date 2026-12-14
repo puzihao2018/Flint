@@ -35,12 +35,22 @@ pub(crate) struct RecipeFile {
     env: BTreeMap<String, String>,
 }
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Environment {
     mode: String,
     kind: String,
     /// The Python version uv installs, e.g. "3.12".
     python: String,
+    /// What the locks are compiled from (scripts/lock-recipe.py), e.g.
+    /// `docling-serve==${version}`.
+    packages: Vec<String>,
+    /// Ignore packages published after this time when compiling locks, so
+    /// regenerating them is reproducible (RFC 3339).
+    locked_at: String,
+    /// Extra package indexes per platform key, used both to compile the
+    /// locks and to install from them, e.g. PyTorch's CPU wheels on Linux.
+    #[serde(default)]
+    indexes: BTreeMap<String, Vec<String>>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -178,6 +188,16 @@ impl DataRecipe {
                 "environment must be mode managed, kind python-uv, with python",
             ));
         }
+        if e.packages.is_empty() || e.locked_at.is_empty() {
+            return Err(invalid(id, "environment needs packages and lockedAt"));
+        }
+        if e.indexes
+            .values()
+            .flatten()
+            .any(|url| !url.starts_with("https://"))
+        {
+            return Err(invalid(id, "indexes must be https URLs"));
+        }
         if file.variants.is_empty()
             || file
                 .variants
@@ -271,6 +291,23 @@ impl DataRecipe {
             .or_else(|| self.locks.get(&format!("{base}.lock")))
             .copied()
             .ok_or_else(|| msg!("release_lock_missing"))
+    }
+
+    /// `--extra-index-url` arguments for this platform's extra indexes. The
+    /// locks pin exact versions, so taking the best match across indexes is
+    /// safe and lets e.g. `torch==2.x+cpu` come from PyTorch's index.
+    fn index_args(&self) -> Vec<String> {
+        let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
+        let urls = self.file.environment.indexes.get(&platform);
+        let mut args: Vec<String> = urls
+            .into_iter()
+            .flatten()
+            .flat_map(|u| ["--extra-index-url".to_owned(), u.clone()])
+            .collect();
+        if !args.is_empty() {
+            args.extend(["--index-strategy".into(), "unsafe-best-match".into()]);
+        }
+        args
     }
 
     /// Lock file names, for checks.
@@ -421,6 +458,7 @@ impl Recipe for DataRecipe {
             Command::new(&engine.uv)
                 .args(["pip", "sync", "--python"])
                 .arg(engine.bin(c, "python"))
+                .args(self.index_args())
                 .arg(&lock),
         )?;
         let total = self.file.install.len();

@@ -44,6 +44,8 @@ pub struct Hardware {
     pub arch: String,
     /// The GNU C library version on Linux, e.g. "2.39".
     pub glibc: Option<String>,
+    /// The macOS version, e.g. "15.2".
+    pub macos: Option<String>,
     pub memory_bytes: Option<u64>,
     pub gpus: Vec<Gpu>,
     pub accelerators: Accelerators,
@@ -196,6 +198,9 @@ mod imp {
     pub fn probe(h: &mut Hardware) {
         h.memory_bytes = query("sysctl", &["-n", "hw.memsize"], Duration::from_secs(3))
             .and_then(|s| s.trim().parse().ok());
+        h.macos = query("sw_vers", &["-productVersion"], Duration::from_secs(3))
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty());
         // Every Mac that runs a supported macOS has a Metal GPU.
         h.accelerators.metal = true;
         if let Some(out) = query(
@@ -432,6 +437,7 @@ mod tests {
         assert_eq!(h.variants.last().map(String::as_str), Some("cpu"));
         if cfg!(target_os = "macos") {
             assert!(h.accelerators.metal);
+            assert!(h.macos.is_some());
         }
         if cfg!(all(target_os = "linux", target_env = "gnu")) {
             assert!(h.glibc.is_some());

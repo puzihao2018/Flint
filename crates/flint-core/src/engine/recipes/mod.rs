@@ -98,6 +98,21 @@ pub(crate) fn availability(
             (Some(required), Some(found)) if hw.os == "linux" && older(found, required) => Some(
                 msg!("package_glibc_too_old", required = required, found = found),
             ),
+            _ if hw.os == "macos"
+                && package["requires"]["macos"]
+                    .as_str()
+                    .is_some_and(|required| {
+                        hw.macos
+                            .as_deref()
+                            .is_some_and(|found| older(found, required))
+                    }) =>
+            {
+                Some(msg!(
+                    "package_macos_too_old",
+                    required = package["requires"]["macos"].as_str().unwrap_or_default(),
+                    found = hw.macos.as_deref().unwrap_or_default()
+                ))
+            }
             _ if variant.is_none() => Some(msg!(
                 "package_no_variant",
                 variants = package["variants"]
@@ -233,6 +248,26 @@ mod tests {
             true
         );
         assert!(older("2.9", "2.34") && !older("2.34", "2.34") && !older("2.40", "2.34"));
+        let p =
+            serde_json::json!({"support": {"macos-arm64": "ok"}, "requires": {"macos": "14.0"}});
+        let mac = |v: &str| Hardware {
+            os: "macos".into(),
+            arch: "aarch64".into(),
+            macos: Some(v.into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            availability(&p, Some("cpu"), &mac("13.6"))["reason"]["code"],
+            "package_macos_too_old"
+        );
+        assert_eq!(
+            availability(&p, Some("cpu"), &mac("15.1"))["available"],
+            true
+        );
+        assert_eq!(
+            availability(&p, None, &mac("15.1"))["reason"]["code"],
+            "package_no_variant"
+        );
     }
 
     #[test]

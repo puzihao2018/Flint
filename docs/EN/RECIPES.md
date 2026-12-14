@@ -19,6 +19,12 @@ environment:
   mode: managed
   kind: python-uv
   python: "3.12"
+  # What the locks are compiled from, and the cut-off that makes it reproducible.
+  packages: ["example-server==${version}"]
+  lockedAt: "2026-12-14T00:00:00Z"
+  # Extra indexes per platform, used for locking and installing.
+  indexes:
+    linux-x64: ["https://download.pytorch.org/whl/cpu"]
 # Runtime variants in order of preference. Flint installs the first one this
 # machine supports (see `flint doctor`). Lists normally end with cpu.
 variants: [cuda12, cpu]
@@ -57,10 +63,14 @@ A command (`run` or an install step) names exactly one of:
 
 Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `${dataDir}` (the instance's data folder), `${cacheDir}` (its cache folder). In `check`, `equals` may use `${version}`, the release being run.
 
+## Locks
+
+`uv run --with pyyaml python scripts/lock-recipe.py <id>` writes `<id>-<version>-<platform>.lock` for every release and every platform in `support`, using `packages`, `python`, the platform's `indexes` and `lockedAt`. The Linux target follows `requires.glibc` in the catalog and macOS follows `requires.macos`. Add `--check` to verify committed locks; CI runs it.
+
 ## What Flint does with it
 
 1. Picks the runtime variant and creates `runtimes/<id>/<version>+<variant>/` (see [architecture](ARCHITECTURE.md)).
-2. Creates the environment with uv and the requested Python, then `uv pip sync` from the lock: `<id>-<version>-<platform>-<variant>.lock` if present, otherwise `<id>-<version>-<platform>.lock`.
+2. Creates the environment with uv and the requested Python, then `uv pip sync` from the lock (with the platform's extra `indexes`): `<id>-<version>-<platform>-<variant>.lock` if present, otherwise `<id>-<version>-<platform>.lock`.
 3. Runs the install steps in order, each shown as a stage with its label.
 4. Starts `service.run`, waits for `healthPath` to answer with a 2xx status (MCP servers must complete an initialize handshake), and then applies every `check`.
 

@@ -15,7 +15,7 @@ fn recipe_yaml(python: &str) -> String {
     format!(
         r#"schemaVersion: "0.3"
 id: fixture
-environment: {{mode: managed, kind: python-uv, python: {python:?}}}
+environment: {{mode: managed, kind: python-uv, python: {python:?}, packages: [flintfixture], lockedAt: "2026-12-14T00:00:00Z"}}
 variants: [cuda12, cpu]
 parameters: {{port: {{default: 18555}}}}
 env: {{FIXTURE_DATA: "${{dataDir}}"}}
