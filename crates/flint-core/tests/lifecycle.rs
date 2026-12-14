@@ -365,8 +365,9 @@ fn uninstall_is_per_version_and_preserves_shared_downloads() {
     let id = e.add_release("mineru", "4.0.12").unwrap();
     let env = fixture_file(root.path(), &runtime("4.0.12", "env/test"));
     let model = fixture_file(root.path(), "models/mineru-4.0.12/test");
-    let data = fixture_file(root.path(), "instances/mineru-4-0-12/data/test");
-    let cache = fixture_file(root.path(), "cache/mineru-4-0-12/test");
+    assert_eq!(id, "mineru-2");
+    let data = fixture_file(root.path(), &format!("instances/{id}/data/test"));
+    let cache = fixture_file(root.path(), &format!("cache/{id}/test"));
     let other = runtime("4.1.2", "env/test");
     let kept: Vec<_> = [
         other.as_str(),
@@ -1035,4 +1036,36 @@ fn a_new_service_gets_its_default_port_or_the_next_free_one() {
     ];
     assert!(ports[0] != ports[1] && ports[1] != ports[2] && ports[0] != ports[2]);
     assert!(ports[0] >= default("mineru") && ports[1] >= default("mineru"));
+}
+
+#[test]
+fn new_services_leave_the_version_out_and_say_how_to_use_them() {
+    let (_root, e) = engine();
+    let id = e.add_release("docling", "1.42.0").unwrap();
+    let v = e.view(&id).unwrap();
+    assert_eq!(
+        (id.as_str(), v.config.name.as_str()),
+        ("docling", "Docling Serve")
+    );
+    let usage = v.usage.unwrap();
+    let port = v.config.port;
+    assert_eq!(
+        usage["open"][0]["url"],
+        format!("http://127.0.0.1:{port}/docs")
+    );
+    let example = usage["examples"][0]["text"].as_str().unwrap();
+    assert!(
+        example.contains(&format!("http://127.0.0.1:{port}/v1/convert/file")),
+        "{example}"
+    );
+    // MCP services get a paste-ready client entry pointing at their endpoint.
+    let mcp = e
+        .view(&e.add_release("playwright-mcp", "0.0.87").unwrap())
+        .unwrap();
+    let entry: serde_json::Value =
+        serde_json::from_str(mcp.usage.unwrap()["examples"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        entry["mcpServers"]["playwright-mcp"]["url"],
+        mcp.endpoint.as_str()
+    );
 }

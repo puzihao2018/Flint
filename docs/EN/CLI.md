@@ -19,7 +19,7 @@ The app ships `flint` next to itself:
 | Command | What it does |
 |---|---|
 | `flint` or `flint status` | List services with their status, port and address |
-| `flint get <id>` | Show one service in full |
+| `flint get <id>` | Show one service in full, including how to use it: pages to open and copyable examples (`usage` in `--json`) |
 | `flint start <id>` | Start it and wait until its health check passes |
 | `flint stop <id>` | Stop it and wait until it has exited |
 | `flint install <id>` | Run its install steps and wait for them to finish |

@@ -571,7 +571,7 @@ pre {
   max-width: 670px;
 }
 .market-cover {
-  height: 170px;
+  height: 92px;
   background: #e9d9a7;
   display: flex;
   align-items: center;
@@ -582,10 +582,10 @@ pre {
 }
 .giant-m {
   font:
-    110px FlintSerif,
+    54px FlintSerif,
     serif;
   color: #746033;
-  letter-spacing: -10px;
+  letter-spacing: -4px;
 }
 .version-chip {
   position: absolute;
@@ -1169,8 +1169,8 @@ html[lang="en"] .sidebar {
   object-fit: contain;
 }
 .giant-m img {
-  width: 110px;
-  height: 110px;
+  width: 56px;
+  height: 56px;
 }
 .package-fit {
   font-size: 10px;
@@ -1320,4 +1320,88 @@ html[lang="en"] .sidebar {
   display: block;
   margin-top: 2px;
   color: #8c9680;
+}
+.service-title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.version-chip.inline {
+  position: static;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.open-links {
+  display: flex;
+  gap: 14px;
+}
+.use-it {
+  margin-top: 18px;
+  border: 1px solid #e2e5d8;
+  border-radius: 10px;
+  padding: 16px 20px;
+  background: #fffef9;
+}
+.use-it > p {
+  font-size: 11px;
+  color: #8b947c;
+  margin: 8px 0 0;
+}
+.use-it .example {
+  margin-top: 12px;
+}
+.use-it .example-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #405437;
+}
+.use-it pre {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  background: #f5f6ed;
+  border-radius: 7px;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: #46533a;
+}
+.use-it small {
+  display: block;
+  margin-top: 6px;
+  font-size: 10px;
+  color: #8b947c;
+}
+.install-steps {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0 4px;
+  display: grid;
+  gap: 6px;
+  font-size: 11px;
+  color: #8b947c;
+}
+.install-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.install-steps li.done {
+  color: #5f7a4c;
+}
+.install-steps li.current {
+  color: #967e3e;
+}
+.install-steps code {
+  font-size: 10px;
+}
+.install-steps .pending-dot {
+  width: 7px;
+  height: 7px;
+  margin: 0 3px;
+  border-radius: 50%;
+  border: 1px solid #c3c9b4;
 }

@@ -16,8 +16,8 @@ Flint 把命令行服务的安装、启动、端口配置和日志放到一个�
 Flint 面向希望通过图形界面托管服务的用户。对于提供清单的项目，可以直接导入、按需安装依赖并启动，无需编写代码。macOS 版通过 DMG 安装，Windows 版提供安装程序，Linux 版提供 .deb 和 AppImage。
 
 1. 从 [0.1.16 发布页](https://github.com/puzihao2018/Flint/releases/tag/v0.1.16)下载 Flint，SHA-256 校验文件也在其中。macOS 上打开 [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-macOS-arm64.dmg)，将 Flint 拖入「应用程序」。Windows 和 Linux 见[下文](#windows-与-linux)。
-2. 打开 Flint，在「应用市场 → MinerU」选择版本并部署。首次部署需要网络下载 Python、依赖和模型，耗时和磁盘占用取决于配置。
-3. 打开启动开关，等待检查通过，复制服务地址给需要它的客户端。
+2. 打开 Flint，在「应用市场 → MinerU」点击 **安装**（应用有多个版本时默认选择最新版本，可在 **选择 Release** 中更换）。Flint 会添加服务并立即开始安装，服务页显示进度和剩余步骤。首次部署需要网络下载 Python、依赖和模型，耗时和磁盘占用取决于配置。
+3. 点击 **启动服务**，等待检查通过后即可使用：服务页的 **如何使用** 提供可复制的示例（`curl` 命令、兼容 OpenAI 的 Base URL 或 MCP 客户端配置），**打开…** 可打开它的网页或 API 文档。
 4. 改端口时先停止服务，修改并保存，再启动。
 
 首发安装包使用 **ad-hoc 签名，尚未经过 Apple Developer ID 公证**，macOS 可能阻止首次打开。这不是 App Store 安装包；请核对来源和 Release 提供的 SHA-256。Apple 公证的发布步骤见[macOS 发布指南](MACOS-RELEASE.md)。

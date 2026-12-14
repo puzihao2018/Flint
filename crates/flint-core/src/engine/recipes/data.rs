@@ -564,6 +564,7 @@ impl DataRecipe {
             }
             Some(_) => return Err(invalid(id, "tier must be verified or community")),
         }
+        super::check_usage(&catalog).map_err(|e| invalid(id, e))?;
         // Its own translations: {"zh-CN": {"<English text>": "<text>"}}.
         if let Some(t) = catalog.get("translations") {
             let ok = t.as_object().is_some_and(|locales| {
@@ -962,7 +963,8 @@ impl Recipe for DataRecipe {
         Ok(Config {
             version: version.into(),
             id: self.id.into(),
-            name: format!("{name} {version}"),
+            // The version is shown beside the name; it changes on a switch.
+            name: name.into(),
             recipe: self.id.into(),
             port: self.file.parameters.port.default,
             command: String::new(),

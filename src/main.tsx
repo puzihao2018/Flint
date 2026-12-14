@@ -32,7 +32,6 @@ import {
   ChevronRight,
   LoaderCircle,
   RefreshCw,
-  BookOpen,
   Power,
   AlertCircle,
   Download,
@@ -149,6 +148,11 @@ type Service = {
   commandPreview: string;
   switch?: SwitchInfo | null;
   update?: UpdateInfo | null;
+  /** Pages to open and copyable examples, once it runs. */
+  usage?: {
+    open: { label: string; url: string }[];
+    examples: { title: string; text: string }[];
+  } | null;
 };
 /** An error to show: an engine message, or plain text such as a UI key. */
 type Shown = string | EngineMessage;
@@ -162,12 +166,25 @@ type RemovalPreview = {
   shared: boolean;
   items: { key: keyof RemovalOptions; path: string; bytes: number }[];
 };
+/** Sizes as people read them on disks and downloads: GB, MB, KB (1000s). */
 const formatBytes = (bytes: number) =>
-  bytes >= 1024 ** 3
-    ? `${(bytes / 1024 ** 3).toFixed(2)} GiB`
-    : bytes >= 1024 ** 2
-      ? `${(bytes / 1024 ** 2).toFixed(1)} MiB`
-      : `${Math.ceil(bytes / 1024)} KiB`;
+  bytes >= 1e9
+    ? `${(bytes / 1e9).toFixed(1)} GB`
+    : bytes >= 1e6
+      ? `${Math.round(bytes / 1e6)} MB`
+      : `${Math.max(1, Math.ceil(bytes / 1e3))} KB`;
+/** Runtime variants in plain words. */
+const variantNames: Record<string, string> = {
+  cpu: "CPU",
+  metal: "Apple GPU",
+  cuda12: "NVIDIA GPU",
+  cuda: "NVIDIA GPU",
+  directml: "DirectML",
+  vulkan: "Vulkan",
+  rocm: "AMD GPU",
+};
+const variantName = (v: string | null | undefined) =>
+  v ? (variantNames[v] ?? v.toUpperCase()) : "";
 
 /** Every service operation goes through the core's single entry point. */
 const core = <T = unknown,>(method: string, params?: object) =>
@@ -257,6 +274,8 @@ type Package = {
   indexSerial?: number;
   license?: string;
   licenseUrl?: string;
+  /** What installing does, in order (data recipes). */
+  installSteps?: string[];
   /** What the service offers: http-api, mcp, web-ui. */
   exposes?: string[];
   /** A data:image URI; the first letter is shown when absent. */
@@ -281,6 +300,22 @@ const exposesLabel: Record<string, string> = {
   mcp: "供 AI Agent 使用的 MCP 服务",
   "web-ui": "浏览器中使用的网页界面",
 };
+/** Letter-tile colours per category (text contrast at least 5.8:1). */
+const tileColours: Record<string, [string, string]> = {
+  documents: ["#e9d9a7", "#5e4d22"],
+  data: ["#d6e4f0", "#234a6b"],
+  llm: ["#e5dcf0", "#4b3270"],
+  developer: ["#dfe6d3", "#3d5230"],
+  browser: ["#f2dccf", "#7a3b1c"],
+  search: ["#d5ebe6", "#1f5a4f"],
+  speech: ["#f0d8e0", "#73304a"],
+};
+/** Background and letter colour for a package's tile, by its first category. */
+const tileStyle = (p?: Package) => {
+  const [background, color] =
+    tileColours[p?.categories[0] ?? ""] ?? tileColours.documents;
+  return { background, color };
+};
 /** The package's icon, or its first letter. */
 const PackageIcon = ({ p }: { p: Package }) =>
   p.icon?.startsWith("data:image/") ? (
@@ -288,22 +323,6 @@ const PackageIcon = ({ p }: { p: Package }) =>
   ) : (
     <>{p.name.slice(0, 1)}</>
   );
-/** A paste-ready MCP client entry for a service over Streamable HTTP. */
-const mcpClientConfig = (s: {
-  config: { recipe: string; name: string };
-  endpoint: string;
-}) => {
-  const key =
-    (s.config.recipe !== "custom" ? s.config.recipe : s.config.name)
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "") || "flint";
-  return JSON.stringify(
-    { mcpServers: { [key]: { type: "http", url: s.endpoint } } },
-    null,
-    2,
-  );
-};
 /** Built-in apps come from the catalog; "custom" is the user's own command. */
 const builtin = (c: { recipe: string }) => c.recipe !== "custom";
 /** "cpu" from "docling/1.42.0+cpu". */
@@ -902,7 +921,10 @@ function App() {
   const badge = (s: Service) => {
     const p = packageOf(s.config);
     return (
-      <div className={`app-icon ${builtin(s.config) ? "mineru" : ""}`}>
+      <div
+        className={`app-icon ${builtin(s.config) ? "mineru" : ""}`}
+        style={builtin(s.config) && p ? tileStyle(p) : undefined}
+      >
         {s.config.recipe === "mineru" ? (
           "M"
         ) : p ? (
@@ -927,16 +949,17 @@ function App() {
           (!active(s) && !s.config.installed) ||
           (!active(s) && builtin(s.config) && !s.config.modelsReady)
         }
-        role="switch"
-        aria-checked={active(s)}
+        role={small ? "switch" : undefined}
+        aria-checked={small ? active(s) : undefined}
         aria-label={`${s.config.name} ${active(s) ? t("停止") : t("启动")}`}
         onClick={() => launch(s)}
         title={active(s) ? t("停止") : t("启动")}
       >
-        <span className={`switch-track ${active(s) ? "on" : ""}`}>
-          <span />
-        </span>
-        {working ? (
+        {small ? (
+          <span className={`switch-track ${active(s) ? "on" : ""}`}>
+            <span />
+          </span>
+        ) : working ? (
           <LoaderCircle className="spin" size={16} />
         ) : active(s) ? (
           <Square size={15} />
@@ -1141,7 +1164,7 @@ function App() {
               ? t("应用市场")
               : page === "settings"
                 ? t("设置")
-                : (current?.config.name ?? t("我的服务"))}
+                : t("我的服务")}
           </span>
           <div className="top-actions">
             <button className="button quiet small" onClick={importManifest}>
@@ -1207,7 +1230,7 @@ function App() {
                         setReleaseVersion(latest?.version ?? "");
                       }}
                     >
-                      <span className="package-initial">
+                      <span className="package-initial" style={tileStyle(p)}>
                         <PackageIcon p={p} />
                       </span>
                       <span className="package-title">
@@ -1227,12 +1250,24 @@ function App() {
                         }
                       >
                         {p.availability.available
-                          ? t("可在本机运行 · {variant}", {
-                              variant: p.availability.variant ?? "",
+                          ? t("可在这台电脑上运行 · {variant}", {
+                              variant: variantName(p.availability.variant),
                             })
                           : d(p.availability.reason)}
                         {p.availability.verified === false &&
                           ` · ${t("尚未在真实硬件上验证")}`}
+                        {(() => {
+                          const least = measuredSizes(
+                            latest,
+                            p.availability.platform,
+                            p.availability.variant,
+                          ).map((x) => x.bytes);
+                          return p.availability.available && least.length
+                            ? ` · ${t("约 {size}", {
+                                size: formatBytes(Math.min(...least)),
+                              })}`
+                            : "";
+                        })()}
                       </span>
                       <span className="package-meta">
                         <span className="tag">{protocolLabel(p.protocol)}</span>
@@ -1252,14 +1287,6 @@ function App() {
                 })}
               </div>
             )}
-            <div className="quiet-note">
-              <BookOpen size={17} />
-              <span>
-                {t(
-                  "市场配方随此版本提供，源项目公开在 GitHub。自定义服务可以直接添加，无需上架。",
-                )}
-              </span>
-            </div>
           </section>
         )}
         {data && page === "market" && openPackage && (
@@ -1272,8 +1299,14 @@ function App() {
               {t("应用市场")}
             </button>
             <div className="market-card">
-              <div className="market-cover">
-                <span className="giant-m">
+              <div
+                className="market-cover"
+                style={{ background: tileStyle(openPackage).background }}
+              >
+                <span
+                  className="giant-m"
+                  style={{ color: tileStyle(openPackage).color }}
+                >
                   <PackageIcon p={openPackage} />
                 </span>
                 <span className="version-chip">v{releaseVersion}</span>
@@ -1298,7 +1331,9 @@ function App() {
                   <dt>{t("来源")}</dt>
                   <dd>
                     {openPackage.tier === "verified"
-                      ? t("已验证：在它列出的每个平台上每周自动测试或近期人工验证")
+                      ? t(
+                          "已验证：在它列出的每个平台上每周自动测试或近期人工验证",
+                        )
                       : t("社区：由贡献者维护")}
                     <small>
                       {openPackage.source === "online"
@@ -1331,15 +1366,17 @@ function App() {
                       </>
                     ) : null;
                   })()}
-                  <dt>{t("本机")}</dt>
+                  <dt>{t("这台电脑")}</dt>
                   <dd
                     className={
                       openPackage.availability.available ? "" : "unavailable"
                     }
                   >
                     {openPackage.availability.available
-                      ? t("可以运行，使用 {variant} 运行时", {
-                          variant: openPackage.availability.variant ?? "",
+                      ? t("可以运行 · {variant}", {
+                          variant: variantName(
+                            openPackage.availability.variant,
+                          ),
                         })
                       : d(openPackage.availability.reason)}
                     {openPackage.availability.verified === false && (
@@ -1384,28 +1421,30 @@ function App() {
                     </>
                   )}
                 </dl>
-                <label>
-                  {t("选择 Release")}
-                  <select
-                    value={releaseVersion}
-                    onChange={(e) => setReleaseVersion(e.target.value)}
-                  >
-                    {openPackage.releases.map((r) => (
-                      <option key={r.version} value={r.version}>
-                        {t(r.label)}
-                        {data.services.some(
-                          (s) =>
-                            s.config.recipe === openPackage.id &&
-                            s.config.version === r.version &&
-                            s.config.modelsReady &&
-                            s.config.installed,
-                        )
-                          ? t(" · 已部署")
-                          : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {openPackage.releases.length > 1 && (
+                  <label>
+                    {t("选择 Release")}
+                    <select
+                      value={releaseVersion}
+                      onChange={(e) => setReleaseVersion(e.target.value)}
+                    >
+                      {openPackage.releases.map((r) => (
+                        <option key={r.version} value={r.version}>
+                          {t(r.label)}
+                          {data.services.some(
+                            (s) =>
+                              s.config.recipe === openPackage.id &&
+                              s.config.version === r.version &&
+                              s.config.modelsReady &&
+                              s.config.installed,
+                          )
+                            ? t(" · 已部署")
+                            : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <p className="form-hint">
                   {t(
                     openPackage.releases.find(
@@ -1446,7 +1485,16 @@ function App() {
                           "add_release",
                           { recipe: openPackage.id, version: releaseVersion },
                         );
-                        const added = await core<Service>("get", { id });
+                        let added = await core<Service>("get", { id });
+                        // One click: a new service starts installing at once;
+                        // its page shows the progress and the steps left.
+                        const isNew = !data.services.some(
+                          (s) => s.config.id === id,
+                        );
+                        if (isNew && !added.config.installed) {
+                          await core("install", { id });
+                          added = await core<Service>("get", { id });
+                        }
                         await refresh();
                         setSelected(id);
                         setPage("services");
@@ -1477,9 +1525,17 @@ function App() {
                       : data.services.some(
                             (s) => s.config.recipe === openPackage.id,
                           )
-                        ? t("作为新服务并行运行")
-                        : t("查看与部署")}
-                    <ChevronRight size={15} />
+                        ? t("安装为另一个服务")
+                        : t("安装")}
+                    {data.services.some(
+                      (s) =>
+                        s.config.recipe === openPackage.id &&
+                        s.config.version === releaseVersion,
+                    ) ? (
+                      <ChevronRight size={15} />
+                    ) : (
+                      <Download size={15} />
+                    )}
                   </button>
                 </div>
               </div>
@@ -1933,8 +1989,13 @@ function App() {
           <section className="page-body service-detail">
             <div className="service-heading">
               {badge(current)}
-              <div>
+              <div className="service-title">
                 <h1>{current.config.name}</h1>
+                {builtin(current.config) && (
+                  <span className="version-chip inline">
+                    {current.config.version}
+                  </span>
+                )}
               </div>
               <div className="heading-status">{status(current)}</div>
             </div>
@@ -1951,11 +2012,6 @@ function App() {
               >
                 {t("运行日志")}
               </button>
-              <span>
-                {builtin(current.config)
-                  ? `${packageName(current.config)} ${current.config.version}`
-                  : current.config.protocol.toUpperCase()}
-              </span>
             </div>
             {tab === "logs" ? (
               <div className="logs-panel">
@@ -2012,46 +2068,57 @@ function App() {
                           ? t("启动后即可使用此地址")
                           : t("完成部署后，服务会在这里启动")}
                     </span>
-                    {current.config.recipe === "mineru" && (
-                      <button
-                        className="text-button"
-                        disabled={current.status !== "running"}
-                        onClick={() => link(current, "docs")}
-                      >
-                        {t("API 文档")}
-                        <ArrowUpRight size={14} />
-                      </button>
-                    )}
+                    <span className="open-links">
+                      {current.status === "running" &&
+                        current.usage?.open.map((o, i) => (
+                          <button
+                            key={o.url}
+                            className="text-button"
+                            title={o.url}
+                            onClick={() => link(current, `open:${i}`)}
+                          >
+                            {t("打开{label}", { label: t(o.label) })}
+                            <ArrowUpRight size={14} />
+                          </button>
+                        ))}
+                    </span>
                   </div>
                 </div>
-                {current.config.protocol === "mcp-http" && (
-                  <details className="command-details mcp-config">
-                    <summary>
-                      <Server size={14} />
-                      {t("MCP 客户端配置")}
-                      <ChevronRight size={14} />
-                    </summary>
-                    <p>
-                      {t(
-                        "粘贴到支持 Streamable HTTP 的 MCP 客户端配置中（如 Claude、Cursor、VS Code）。",
+                {!!current.usage?.examples.length &&
+                  current.config.installed && (
+                    <div className="use-it">
+                      <span className="section-label">{t("如何使用")}</span>
+                      {current.status !== "running" && (
+                        <p>{t("启动服务后，可以这样使用它：")}</p>
                       )}
-                    </p>
-                    <div className="endpoint-row">
-                      <pre>{mcpClientConfig(current)}</pre>
-                      <button
-                        className="icon-button"
-                        title={t("复制配置")}
-                        onClick={() => copy(mcpClientConfig(current))}
-                      >
-                        {copied === mcpClientConfig(current) ? (
-                          <Check size={19} />
-                        ) : (
-                          <Copy size={19} />
-                        )}
-                      </button>
+                      {current.usage.examples.map((x) => (
+                        <div className="example" key={x.title}>
+                          <div className="example-head">
+                            <span>{t(x.title)}</span>
+                            <button
+                              className="icon-button"
+                              title={t("复制")}
+                              onClick={() => copy(x.text)}
+                            >
+                              {copied === x.text ? (
+                                <Check size={16} />
+                              ) : (
+                                <Copy size={16} />
+                              )}
+                            </button>
+                          </div>
+                          <pre>{x.text}</pre>
+                          {x.title === "MCP client config" && (
+                            <small>
+                              {t(
+                                "粘贴到支持 Streamable HTTP 的 MCP 客户端配置中（如 Claude、Cursor、VS Code）。",
+                              )}
+                            </small>
+                          )}
+                        </div>
+                      ))}
                     </div>
-                  </details>
-                )}
+                  )}
                 {current.stage && (
                   <div className="progress">
                     <LoaderCircle className="spin" size={17} />
@@ -2065,6 +2132,36 @@ function App() {
                     </button>
                   </div>
                 )}
+                {current.status === "installing" &&
+                  (packageOf(current.config)?.installSteps?.length ?? 0) > 1 &&
+                  (() => {
+                    // Step 0 installs the runtime; recipe steps report
+                    // "step N of M" after it.
+                    const n = Number(current.stage?.params?.step ?? 0) || 0;
+                    return (
+                      <ol className="install-steps">
+                        {packageOf(current.config)?.installSteps?.map(
+                          (step, i) => (
+                            <li
+                              key={i}
+                              className={
+                                i < n ? "done" : i === n ? "current" : ""
+                              }
+                            >
+                              {i < n ? (
+                                <Check size={13} />
+                              ) : i === n ? (
+                                <LoaderCircle className="spin" size={13} />
+                              ) : (
+                                <span className="pending-dot" />
+                              )}
+                              <code>{step}</code>
+                            </li>
+                          ),
+                        )}
+                      </ol>
+                    );
+                  })()}
                 {current.error && (
                   <div className="service-error">
                     <AlertCircle size={18} />
@@ -2115,7 +2212,6 @@ function App() {
                         <Settings2 size={13} />
                       </button>
                     </strong>
-                    <small>{t("固定端口，不自动换号")}</small>
                   </div>
                   {builtin(current.config) ? (
                     <div>
@@ -2155,12 +2251,6 @@ function App() {
                           current.config.version
                         )}
                       </strong>
-                      <small>
-                        {current.config.recipe === "mineru"
-                          ? "Python 3.12.12 · "
-                          : ""}
-                        {t("Flint 独立管理")}
-                      </small>
                     </div>
                   ) : (
                     <div>
@@ -2172,15 +2262,17 @@ function App() {
                   <div>
                     <label>{t("部署状态")}</label>
                     <strong>
-                      {!current.config.installed
-                        ? t("未安装")
-                        : current.config.recipe === "mineru" &&
-                            !current.config.modelsReady
-                          ? t("模型待准备")
-                          : builtin(current.config) &&
+                      {current.status === "installing"
+                        ? t("部署中")
+                        : !current.config.installed
+                          ? t("未安装")
+                          : current.config.recipe === "mineru" &&
                               !current.config.modelsReady
-                            ? t("需要选择模型")
-                            : t("已准备")}
+                            ? t("模型待准备")
+                            : builtin(current.config) &&
+                                !current.config.modelsReady
+                              ? t("需要选择模型")
+                              : t("已准备")}
                     </strong>
                     <small>
                       {current.config.recipe === "mineru"
@@ -2190,7 +2282,7 @@ function App() {
                             flash: t("轻量模式 · 无模型预下载"),
                           }[current.config.tier]
                         : builtin(current.config)
-                          ? runtimeVariant(current.config).toUpperCase()
+                          ? variantName(runtimeVariant(current.config))
                           : t("由你提供启动命令")}
                     </small>
                   </div>
@@ -2337,37 +2429,37 @@ function App() {
                   ) : (
                     control(current)
                   )}
-                  <button
-                    className="button secondary"
-                    disabled={
-                      active(current) || current.status === "interrupted"
-                    }
-                    onClick={() => setModal({ ...current.config })}
-                  >
-                    <Settings2 size={16} />
-                    {t("配置服务")}
-                  </button>
-                  {builtin(current.config) && (
+                  {!active(current) && current.status !== "interrupted" && (
                     <button
-                      className="button quiet"
-                      title={t("另建一个服务运行其他版本，使用自己的端口")}
-                      onClick={() => {
-                        const p = packageOf(current.config);
-                        setPage("market");
-                        setMarketPackage(current.config.recipe);
-                        setReleaseVersion(
-                          p?.releases.find(
-                            (r) => r.version !== current.config.version,
-                          )?.version ??
-                            p?.releases[p.releases.length - 1]?.version ??
-                            "",
-                        );
-                      }}
+                      className="button secondary"
+                      onClick={() => setModal({ ...current.config })}
                     >
-                      <Plus size={16} />
-                      {t("并行运行其他版本")}
+                      <Settings2 size={16} />
+                      {t("配置服务")}
                     </button>
                   )}
+                  {builtin(current.config) &&
+                    (packageOf(current.config)?.releases.length ?? 0) > 1 && (
+                      <button
+                        className="button quiet"
+                        title={t("另建一个服务运行其他版本，使用自己的端口")}
+                        onClick={() => {
+                          const p = packageOf(current.config);
+                          setPage("market");
+                          setMarketPackage(current.config.recipe);
+                          setReleaseVersion(
+                            p?.releases.find(
+                              (r) => r.version !== current.config.version,
+                            )?.version ??
+                              p?.releases[p.releases.length - 1]?.version ??
+                              "",
+                          );
+                        }}
+                      >
+                        <Plus size={16} />
+                        {t("并行运行其他版本")}
+                      </button>
+                    )}
                   <button
                     className="button quiet"
                     onClick={() => setTab("logs")}
@@ -2428,8 +2520,9 @@ function App() {
                   <pre>{current.commandPreview}</pre>
                   <p>{t("停止由 Flint 处理，无需提供 stop command。")}</p>
                 </details>
-                {(current.config.recipe !== "mineru" ||
-                  !current.config.modelsReady) && (
+                {(builtin(current.config)
+                  ? !current.config.installed || !current.config.modelsReady
+                  : current.config.command.includes("${port}")) && (
                   <div className="quiet-note">
                     <Server size={16} />
                     <span>

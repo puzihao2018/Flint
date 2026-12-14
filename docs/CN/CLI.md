@@ -19,7 +19,7 @@
 | 命令 | 作用 |
 |---|---|
 | `flint` 或 `flint status` | 列出服务及其状态、端口和地址 |
-| `flint get <id>` | 显示一个服务的完整信息 |
+| `flint get <id>` | 显示一个服务的完整信息，包括使用方式：可打开的页面和可复制的示例（`--json` 中的 `usage`） |
 | `flint start <id>` | 启动并等待健康检查通过 |
 | `flint stop <id>` | 停止并等待进程退出 |
 | `flint install <id>` | 执行安装步骤并等待完成 |

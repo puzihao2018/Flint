@@ -183,6 +183,23 @@ fn open_service(engine: State<Engine>, id: String, target: String) -> Result<(),
             open::that(format!("http://127.0.0.1:{}/docs", v.config.port)).map_err(Message::raw)
         }
         "source" => open_package(v.config.recipe),
+        // A page the package lists under `usage.open`, e.g. "open:0".
+        page if page.starts_with("open:") => {
+            if v.status != "running" {
+                return Err(msg!("desktop.service_not_ready"));
+            }
+            let url = page[5..]
+                .parse::<usize>()
+                .ok()
+                .and_then(|n| {
+                    v.usage.as_ref()?["open"][n]["url"]
+                        .as_str()
+                        .map(str::to_owned)
+                })
+                .filter(|u| u.starts_with("http://127.0.0.1:"))
+                .ok_or_else(|| msg!("desktop.link_unsupported"))?;
+            open::that(url).map_err(Message::raw)
+        }
         "logs" => open::that(engine.log_path(&id)?).map_err(Message::raw),
         _ => Err(msg!("desktop.link_unsupported")),
     }

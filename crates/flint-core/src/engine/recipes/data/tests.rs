@@ -50,7 +50,7 @@ fn recipes_parse_and_bad_ones_say_why() {
     assert_eq!(catalog["installSteps"].as_array().unwrap().len(), 2);
     assert_eq!(catalog["defaultPort"], 18555);
     let c = r.new_instance("1.0").unwrap();
-    assert_eq!((c.port, c.name.as_str()), (18555, "Fixture 1.0"));
+    assert_eq!((c.port, c.name.as_str()), (18555, "Fixture"));
     assert_eq!(r.command_preview(&c), "fixture-serve --port 18555");
     assert!(r.new_instance("2.0").is_err());
     // cpu is always available, so a recipe that lists it always has a variant.

@@ -317,12 +317,10 @@ impl Engine {
             runtimes::parse(to).ok_or_else(|| msg!("runtime_invalid", runtime = to))?;
         let fresh = recipe.new_instance(version)?;
         let mut c = old.clone();
-        // Keep a name the user chose; follow the version in the default one.
-        if recipe
-            .new_instance(&old.version)
-            .is_ok_and(|d| d.name == old.name)
-        {
-            c.name = fresh.name;
+        // Names from older Flint versions ended in the version ("Docling
+        // Serve 1.42.0"); keep following it there. Any other name stays.
+        if old.name == format!("{} {}", fresh.name, old.version) {
+            c.name = format!("{} {version}", fresh.name);
         }
         c.version = version.into();
         c.runtime = Some(to.into());
@@ -576,7 +574,7 @@ mod tests {
             c.recipe = "switchy".into();
             c.id = "switchy".into();
             c.version = version.into();
-            c.name = format!("Switchy {version}");
+            c.name = "Switchy".into();
             c.health_path = "/health".into();
             c.tier = String::new();
             c.model_source = String::new();
@@ -714,7 +712,19 @@ mod tests {
         assert_eq!(v.status, Status::Running);
         assert_eq!(
             (v.config.id.as_str(), v.config.port, v.config.name.as_str()),
-            (id.as_str(), port, "Switchy 2")
+            (id.as_str(), port, "Switchy")
+        );
+        // A name from an older Flint that ended in the version follows it.
+        let mut legacy = v.config.clone();
+        legacy.name = "Switchy 2".into();
+        assert_eq!(
+            engine.retarget(&legacy, "switchy/3+cpu").unwrap().name,
+            "Switchy 3"
+        );
+        legacy.name = "My search".into();
+        assert_eq!(
+            engine.retarget(&legacy, "switchy/3+cpu").unwrap().name,
+            "My search"
         );
         assert_eq!(v.config.runtime.as_deref(), Some("switchy/2+cpu"));
         assert_eq!(v.config.previous_runtime.as_deref(), Some("switchy/1+cpu"));
@@ -764,6 +774,7 @@ mod tests {
         // A new service of the version this one left gets its own ID.
         let alongside = engine.add_release("switchy", "1").unwrap();
         assert_eq!(alongside, format!("{id}-2"));
+        assert_eq!(engine.view(&alongside).unwrap().config.name, "Switchy 2");
         assert_ne!(engine.view(&alongside).unwrap().config.port, port);
         // Switching back restores it.
         engine.switch(&id, "1").unwrap();

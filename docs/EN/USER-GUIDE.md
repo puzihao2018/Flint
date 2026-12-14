@@ -15,8 +15,8 @@ Flint brings installation, startup, port configuration, and logs for command-lin
 Flint is designed for people who want to host services through a graphical interface. When a project supplies a manifest, import it, install any declared dependencies, and start it without writing code. Flint ships as a DMG for macOS, an installer for Windows, and a .deb or AppImage for Linux.
 
 1. Download Flint from the [0.1.16 release page](https://github.com/puzihao2018/Flint/releases/tag/v0.1.16), which also has SHA-256 checksums. On macOS, open the [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-macOS-arm64.dmg) and drag Flint into Applications. For Windows and Linux, see [below](#windows-and-linux).
-2. Open Flint, go to **App market → MinerU**, choose a version, and install it. The first installation downloads Python, dependencies, and models; time and disk usage depend on the configuration.
-3. Turn on the service, wait for its checks to pass, and copy its address into your client.
+2. Open Flint, go to **App catalog → MinerU** and click **Install** (when an app has several releases, the newest is chosen; pick another under **Select release**). Flint adds the service and starts installing at once; the service page shows the progress and the steps left. The first installation downloads Python, dependencies, and models; time and disk usage depend on the configuration.
+3. Click **Start service**, wait for its checks to pass, then use it: **Use it** on the service page has a copyable example (a `curl` command, an OpenAI-compatible base URL, or an MCP client entry), and **Open …** opens its web page or API docs.
 4. To change a port, stop the service, edit and save the port, then start it again.
 
 The initial packages use **ad-hoc signing and are not notarized with Apple Developer ID**. macOS may block the first launch. This is not an App Store package; verify the source and the SHA-256 checksums supplied with the release. See the [macOS release guide](MACOS-RELEASE.md) for notarization steps.

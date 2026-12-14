@@ -213,6 +213,11 @@ pub struct View {
     /// A newer release of this built-in service, under its update policy.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub update: Option<UpdateInfo>,
+    /// How to use it once it runs: pages to open (`open`: label, url) and
+    /// copyable examples (`examples`: title, text), from the package's
+    /// catalog `usage`, plus an MCP client entry for MCP services.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Value>,
 }
 /// Lifecycle state of a service, serialized in lowercase ("running").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -426,10 +431,11 @@ sys.exit(p[0].load()())";
             error: None,
             pid: None,
             started_at: None,
-            endpoint,
             command_preview: preview,
             switch: None,
             update: updates::update_for(&c),
+            usage: recipes::usage(&c, &endpoint),
+            endpoint,
             config: c,
         }
     }
@@ -525,14 +531,14 @@ sys.exit(p[0].load()())";
             }
             return Ok(e.view.config.id.clone());
         }
-        // A service keeps its ID when it switches version, so the natural ID
-        // may already be taken by a service now on another version.
-        let base = format!("{recipe}-{}", version.replace('.', "-"));
-        c.id = base.clone();
-        let mut n = 2;
-        while inner.contains_key(&c.id) {
-            c.id = format!("{base}-{n}");
+        // IDs and names leave the version out (it switches); a second
+        // service of the same package is "<name> 2" with ID "<package>-2".
+        let (base_id, base_name) = (recipe.to_owned(), c.name.clone());
+        let mut n = 1;
+        while inner.contains_key(&c.id) || inner.values().any(|e| e.view.config.name == c.name) {
             n += 1;
+            c.id = format!("{base_id}-{n}");
+            c.name = format!("{base_name} {n}");
         }
         // The recipe's default port when it is free, else the next free one
         // (other Flint services and anything else listening both count), so
