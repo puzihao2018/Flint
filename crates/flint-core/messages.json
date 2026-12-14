@@ -554,5 +554,25 @@
   "runtime_reused": {
     "zh-CN": "{runtime} 正被其他服务使用，直接复用",
     "en": "{runtime} is in use by another service, so it is reused as it is"
+  },
+  "runtime_busy": {
+    "zh-CN": "{runtime} 正在安装、更新、修复或删除，请稍后再试",
+    "en": "{runtime} is being installed, updated, repaired or removed; try again when that finishes"
+  },
+  "runtime_in_use_running": {
+    "zh-CN": "{service} 正在使用 {runtime}，请先停止它",
+    "en": "{service} is using {runtime}; stop it first"
+  },
+  "runtime_not_found": {
+    "zh-CN": "没有找到运行时 {runtime}",
+    "en": "There is no runtime {runtime}"
+  },
+  "runtime_installing": {
+    "zh-CN": "正在安装运行时 {runtime}",
+    "en": "Installing runtime {runtime}"
+  },
+  "runtime_in_use": {
+    "zh-CN": "{runtime} 仍被以下服务使用，不能删除：{services}。请先把它们切换到其他版本或删除",
+    "en": "{runtime} is still used by {services}, so it cannot be removed. Switch them to another version or remove them first"
   }
 }

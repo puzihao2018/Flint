@@ -159,8 +159,25 @@ enum Command {
 
 #[derive(Subcommand)]
 enum RuntimeCommand {
-    /// List installed runtimes, their size and the services using them.
+    /// List installed runtimes: size, the services using them, when last
+    /// used, and whether this Flint ships a newer lock for them.
     Ls,
+    /// Install a runtime ahead of time, e.g. `flint runtime get mineru 4.0.12`
+    /// (add `+<variant>` to choose one). Waits until it is installed.
+    Get { package: String, version: String },
+    /// Reinstall runtimes installed from an older lock: one (e.g.
+    /// `mineru/4.1.2+metal`), or all outdated ones.
+    Update { runtime: Option<String> },
+    /// Delete a runtime's environment and install it again from its lock.
+    Repair { runtime: String },
+    /// Delete a runtime no service uses, or every unused one with --unused.
+    /// Models, service data and download caches are kept.
+    Rm {
+        #[arg(required_unless_present = "unused")]
+        runtime: Option<String>,
+        #[arg(long, conflicts_with = "runtime")]
+        unused: bool,
+    },
 }
 
 #[derive(clap::Args)]
@@ -364,9 +381,27 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             let config = call(&mut client, "read_manifest", json!({ "path": path }))?;
             call(&mut client, "save", json!({ "config": config }))
         }
-        Command::Runtime {
-            command: RuntimeCommand::Ls,
-        } => call(&mut client, "runtimes", Value::Null),
+        Command::Runtime { command } => match command {
+            RuntimeCommand::Ls => call(&mut client, "runtimes", Value::Null),
+            RuntimeCommand::Get { package, version } => call(
+                &mut client,
+                "runtime_get",
+                json!({ "runtime": format!("{package}/{version}") }),
+            )
+            .map(|r| json!([r])),
+            RuntimeCommand::Update { runtime } => {
+                call(&mut client, "runtime_update", json!({ "runtime": runtime }))
+            }
+            RuntimeCommand::Repair { runtime } => {
+                call(&mut client, "runtime_repair", json!({ "runtime": runtime }))
+                    .map(|r| json!([r]))
+            }
+            RuntimeCommand::Rm { runtime, unused } => call(
+                &mut client,
+                "runtime_remove",
+                json!({ "runtime": runtime, "unused": unused }),
+            ),
+        },
         Command::AddRelease { package, version } => {
             let added = call(
                 &mut client,
@@ -865,9 +900,23 @@ fn print_doctor(d: &Value) {
 }
 
 fn print_runtimes(runtimes: &Value) {
+    if let Some(removed) = runtimes["removed"].as_array() {
+        if removed.is_empty() {
+            println!("Nothing to remove.");
+        } else {
+            for r in removed {
+                println!("removed {}", text(r));
+            }
+            println!(
+                "freed {}",
+                size(runtimes["freedBytes"].as_u64().unwrap_or(0))
+            );
+        }
+        return;
+    }
     let list = runtimes.as_array().cloned().unwrap_or_default();
     if list.is_empty() {
-        println!("No runtimes installed. Install a built-in service to create one.");
+        println!("No runtimes to show. Install a built-in service to create one.");
         return;
     }
     let rows: Vec<[String; 4]> = list
@@ -880,7 +929,11 @@ fn print_runtimes(runtimes: &Value) {
                 .map(text)
                 .collect();
             [
-                text(&r["id"]),
+                if r["upToDate"] == false {
+                    format!("{} (update available)", text(&r["id"]))
+                } else {
+                    text(&r["id"])
+                },
                 if r["installed"] == true {
                     size(r["sizeBytes"].as_u64().unwrap_or(0))
                 } else {

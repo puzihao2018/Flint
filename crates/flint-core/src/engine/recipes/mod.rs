@@ -41,8 +41,17 @@ pub(crate) trait Recipe: Sync {
     fn command_preview(&self, c: &Config) -> String;
     /// Environment variables for every process of this recipe.
     fn env(&self, engine: &Engine, c: &Config, cmd: &mut Command);
-    /// Installs or repairs the managed environment.
+    /// Installs what this service needs: its runtime (unless another
+    /// running service uses it, see [`Engine::keep_runtime`]) and anything
+    /// per service, such as models or a browser download.
     fn install(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()>;
+    /// Installs only the runtime environment `c.runtime` names, from its
+    /// lock: nothing per service. Used by `flint runtime get|update|repair`.
+    fn install_runtime(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()>;
+    /// A digest of what the runtime for `version` + `variant` installs from
+    /// (the lock, or the pinned archives), so an installed runtime can tell
+    /// whether this Flint ships a newer lock for it.
+    fn lock_digest(&self, version: &str, variant: &str) -> Option<String>;
     /// Refuses to start until installation has finished everything it needs.
     fn ready_to_start(&self, c: &Config) -> Result<()>;
     /// Runs right before the service starts, e.g. a model integrity check.
@@ -92,6 +101,16 @@ pub(crate) fn find(id: &str) -> Option<&'static dyn Recipe> {
             .find(|r| r.id() == id)
     });
     found
+}
+
+/// Every recipe [`find`] resolves: the built-ins plus, in unit tests, the
+/// test recipes.
+pub(crate) fn every() -> Vec<&'static dyn Recipe> {
+    #[allow(unused_mut)]
+    let mut list = all().to_vec();
+    #[cfg(test)]
+    list.extend(TEST_RECIPES.lock().unwrap().iter().copied());
+    list
 }
 
 /// Recipes unit tests register so the engine resolves them like built-ins.

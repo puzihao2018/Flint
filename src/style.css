@@ -1240,6 +1240,43 @@ html[lang="en"] .sidebar {
 .switch-facts .warning {
   color: #a5694d;
 }
+.runtime-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0 14px;
+  font-size: 12px;
+}
+.runtime-table th {
+  text-align: left;
+  font-weight: 500;
+  color: #8b9680;
+  font-size: 10px;
+  padding: 6px 8px 6px 0;
+}
+.runtime-table td {
+  border-top: 1px solid #e2e7d8;
+  padding: 8px 8px 8px 0;
+  vertical-align: top;
+}
+.runtime-table small {
+  display: block;
+  color: #a0a792;
+  font-size: 10px;
+  margin-top: 3px;
+}
+.runtime-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.runtime-actions .text-button + .text-button {
+  margin-left: 10px;
+}
+.text-button.danger {
+  color: #a5694d;
+}
+.runtimes-card .form-hint {
+  margin-top: 12px;
+}
 .hardware + .form-hint {
   margin-top: 14px;
 }

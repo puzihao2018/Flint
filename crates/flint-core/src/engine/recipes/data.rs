@@ -823,16 +823,6 @@ impl Recipe for DataRecipe {
         }
     }
     fn install(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()> {
-        let (_, _, variant) = c
-            .runtime
-            .as_deref()
-            .and_then(runtimes::parse)
-            .ok_or_else(|| {
-                msg!(
-                    "runtime_invalid",
-                    runtime = c.runtime.clone().unwrap_or_default()
-                )
-            })?;
         if engine.keep_runtime(c) {
             engine.log(
                 &c.id,
@@ -841,14 +831,8 @@ impl Recipe for DataRecipe {
                     runtime = c.runtime.as_deref().unwrap_or_default()
                 ),
             );
-        } else if self.file.environment.kind == "binary" {
-            self.install_archives(engine, c, variant, cancel)?;
-        } else if self.file.environment.kind == "node" {
-            let lock = self.lock(&c.version, variant)?;
-            let name = self.catalog["name"].as_str().unwrap_or(self.id);
-            node::install(engine, c, cancel, &self.file.environment, lock, name)?;
         } else {
-            self.install_python(engine, c, variant, cancel)?;
+            self.install_runtime(engine, c, cancel)?;
         }
         let total = self.file.install.len();
         for (i, step) in self.file.install.iter().enumerate() {
@@ -867,6 +851,39 @@ impl Recipe for DataRecipe {
         engine.save()?;
         engine.log(&c.id, msg!("install_complete"));
         Ok(())
+    }
+    fn lock_digest(&self, version: &str, variant: &str) -> Option<String> {
+        let text = if self.file.environment.kind == "binary" {
+            self.artifacts(version, variant)
+                .ok()?
+                .iter()
+                .map(|a| format!("{}\n", a.sha256))
+                .collect()
+        } else {
+            self.lock(version, variant).ok()?.to_owned()
+        };
+        Some(runtimes::sha256(text.as_bytes()))
+    }
+    fn install_runtime(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()> {
+        let (_, _, variant) = c
+            .runtime
+            .as_deref()
+            .and_then(runtimes::parse)
+            .ok_or_else(|| {
+                msg!(
+                    "runtime_invalid",
+                    runtime = c.runtime.clone().unwrap_or_default()
+                )
+            })?;
+        if self.file.environment.kind == "binary" {
+            self.install_archives(engine, c, variant, cancel)
+        } else if self.file.environment.kind == "node" {
+            let lock = self.lock(&c.version, variant)?;
+            let name = self.catalog["name"].as_str().unwrap_or(self.id);
+            node::install(engine, c, cancel, &self.file.environment, lock, name)
+        } else {
+            self.install_python(engine, c, variant, cancel)
+        }
     }
     fn ready_to_start(&self, c: &Config) -> Result<()> {
         match &c.model {

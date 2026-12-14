@@ -75,7 +75,7 @@ impl Engine {
                 "port" => c.port.to_string(),
                 "host" => "127.0.0.1".into(),
                 "dataDir" => self.instance_dir(&c.id).join("data").display().to_string(),
-                "cacheDir" => self.root.join("cache").join(&c.id).display().to_string(),
+                "cacheDir" => self.cache_dir(&c.id).display().to_string(),
                 other => format!("${{{other}}}"),
             });
             rest = suffix;

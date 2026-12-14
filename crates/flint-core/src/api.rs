@@ -29,6 +29,27 @@ pub enum Request {
     Catalog,
     /// Installed runtimes (environments) and the services using each.
     Runtimes,
+    /// Install a runtime, `<package>/<version>[+<variant>]`, and wait.
+    RuntimeGet {
+        runtime: String,
+    },
+    /// Reinstall runtimes installed from an older lock: one, or all when
+    /// `runtime` is omitted. Waits.
+    RuntimeUpdate {
+        #[serde(default)]
+        runtime: Option<String>,
+    },
+    /// Delete and reinstall a runtime from its lock. Waits.
+    RuntimeRepair {
+        runtime: String,
+    },
+    /// Delete a runtime no service uses, or with `unused`, every such one.
+    RuntimeRemove {
+        #[serde(default)]
+        runtime: Option<String>,
+        #[serde(default)]
+        unused: bool,
+    },
     /// This machine's OS, GPUs, accelerators and runtime variants.
     Doctor,
     /// One service.
@@ -131,6 +152,16 @@ impl Engine {
             Request::Snapshot => ok(self.snapshot()),
             Request::Catalog => ok(self.catalog()),
             Request::Runtimes => ok(self.runtimes()?),
+            Request::RuntimeGet { runtime } => ok(self.runtime_get(&runtime)?),
+            Request::RuntimeUpdate { runtime } => ok(self.runtime_update(runtime.as_deref())?),
+            Request::RuntimeRepair { runtime } => ok(self.runtime_repair(&runtime)?),
+            Request::RuntimeRemove { runtime, unused } => match (runtime, unused) {
+                (Some(runtime), false) => ok(self.runtime_remove(&runtime)?),
+                (None, true) => ok(self.runtime_remove_unused()?),
+                _ => Err(crate::message::Message::raw(
+                    "give either runtime or unused: true",
+                )),
+            },
             Request::Doctor => ok(crate::engine::doctor()),
             Request::Get { id } => ok(self.view(&id)?),
             Request::Save { config } => ok(json!({ "id": self.upsert(*config)? })),
