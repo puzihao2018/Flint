@@ -96,6 +96,9 @@ impl MinerU {
 }
 
 impl Recipe for MinerU {
+    fn id(&self) -> &'static str {
+        ID
+    }
     fn catalog(&self) -> Value {
         catalog()
     }

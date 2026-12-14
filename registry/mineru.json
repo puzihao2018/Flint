@@ -3,12 +3,15 @@
   "id": "mineru",
   "name": "MinerU",
   "category": "service",
+  "categories": [
+    "documents"
+  ],
   "protocol": "http-api",
   "upstream": "https://github.com/opendatalab/MinerU",
   "version": "4.1.2",
   "python": "3.12.12",
   "recipeVersion": "0.1.0",
-  "description": "将 PDF、扫描文档和图片解析为 Markdown 与结构化内容。独立环境，本地 HTTP API。",
+  "description": "Parse PDFs, scanned documents, and images into Markdown and structured content. Isolated environment, local HTTP API.",
   "defaultPort": 8000,
   "healthPath": "/v1/health",
   "docsPath": "/docs",
@@ -36,11 +39,11 @@
   "releases": [
     {
       "version": "4.0.12",
-      "label": "4.0.12 · 兼容旧版客户端",
+      "label": "4.0.12 · Compatible with older clients",
       "api": "4.0 Jobs API",
       "python": "3.12.12",
       "releaseUrl": "https://github.com/opendatalab/MinerU/releases/tag/mineru-4.0.12-released",
-      "notes": "保留 /v1/uploads 和 /v1/parse/jobs，适用于 llm-for-zotero 3.9.15。"
+      "notes": "Includes /v1/uploads and /v1/parse/jobs for llm-for-zotero 3.9.15."
     },
     {
       "version": "4.1.2",
@@ -48,7 +51,7 @@
       "api": "4.1 Tasks API",
       "python": "3.12.12",
       "releaseUrl": "https://github.com/opendatalab/MinerU/releases/tag/mineru-4.1.2-released",
-      "notes": "使用新的 /v1/tasks 协议，需要客户端支持 MinerU 4.1。"
+      "notes": "Uses the new /v1/tasks protocol; the client must support MinerU 4.1."
     }
   ]
 }

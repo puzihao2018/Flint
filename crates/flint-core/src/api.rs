@@ -24,6 +24,9 @@ use serde_json::{json, Value};
 pub enum Request {
     /// Every service, the built-in catalog and where data lives.
     Snapshot,
+    /// The built-in packages and their releases, with the services
+    /// registered for each release.
+    Catalog,
     /// One service.
     Get {
         id: String,
@@ -83,7 +86,8 @@ pub enum Request {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub services: Vec<View>,
-    pub catalog: Value,
+    /// Built-in packages; see [`Request::Catalog`].
+    pub catalog: Vec<Value>,
     pub data_root: String,
     pub platform: &'static str,
     pub version: &'static str,
@@ -108,6 +112,7 @@ impl Engine {
         }
         match request {
             Request::Snapshot => ok(self.snapshot()),
+            Request::Catalog => ok(self.catalog()),
             Request::Get { id } => ok(self.view(&id)?),
             Request::Save { config } => ok(json!({ "id": self.upsert(*config)? })),
             Request::AddRelease { recipe, version } => {
@@ -135,6 +140,8 @@ mod tests {
     fn requests_parse_from_the_wire_format() {
         let r: Request = serde_json::from_str(r#"{"method":"snapshot"}"#).unwrap();
         assert!(matches!(r, Request::Snapshot));
+        let r: Request = serde_json::from_str(r#"{"method":"catalog"}"#).unwrap();
+        assert!(matches!(r, Request::Catalog));
         let r: Request = serde_json::from_str(r#"{"method":"start","params":{"id":"a"}}"#).unwrap();
         assert!(matches!(r, Request::Start { id } if id == "a"));
         let r: Request =

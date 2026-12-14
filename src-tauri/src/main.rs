@@ -147,12 +147,22 @@ fn open_service(engine: State<Engine>, id: String, target: String) -> Result<(),
         "docs" => {
             open::that(format!("http://127.0.0.1:{}/docs", v.config.port)).map_err(Message::raw)
         }
-        "source" if v.config.recipe == "mineru" => {
-            open::that("https://github.com/opendatalab/MinerU").map_err(Message::raw)
-        }
+        "source" => open_package(v.config.recipe),
         "logs" => open::that(engine.log_path(&id)?).map_err(Message::raw),
         _ => Err(msg!("desktop.link_unsupported")),
     }
+}
+/// Open a built-in package's upstream project page. Only URLs from the
+/// catalog compiled into Flint are opened.
+#[tauri::command]
+fn open_package(id: String) -> Result<(), Message> {
+    let url = flint_core::engine::catalog()
+        .into_iter()
+        .find(|p| p["id"] == id.as_str())
+        .and_then(|p| p["upstream"].as_str().map(str::to_owned))
+        .filter(|u| u.starts_with("https://"))
+        .ok_or_else(|| msg!("desktop.link_unsupported"))?;
+    open::that(url).map_err(Message::raw)
 }
 #[tauri::command]
 fn show_main(app: tauri::AppHandle) {
@@ -398,6 +408,7 @@ fn main() {
             get_preferences,
             set_language,
             open_service,
+            open_package,
             show_main,
             quit_app,
             toggle_quick_controls,

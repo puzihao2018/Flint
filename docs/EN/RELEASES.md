@@ -6,6 +6,7 @@ The catalog stores the recipe ID separately from the upstream software version. 
 
 ## Built-in catalog
 
+- Each built-in package is one file in `registry/` (for example registry/mineru.json) with its ID, name, English description, upstream URL, protocol and `categories` (documents, llm, speech, image, search, browser, data, developer), plus a recipe in `crates/flint-core/src/engine/recipes/` listed in `recipes::all()`. `flint catalog --json` and the `catalog` socket method return every package; each release lists the services registered for it.
 - The releases array in registry/mineru.json records version, label, python, api, releaseUrl, and notes.
 - Each supported release has a full Python 3.12 dependency lock for macOS arm64, Linux x64 and Windows x64 (`registry/mineru[-<version>]-<platform>.lock`). The Linux and Windows locks are `uv pip compile mineru==<version> --python-version 3.12 --python-platform <platform>` with the macOS lock as constraints (`x86_64-manylinux_2_34` and `x86_64-pc-windows-msvc`). `.github/workflows/mineru.yml` installs and exercises them weekly.
 - The versioned apps directory contains the environment and requirements.lock. Instance IDs, data, and models are isolated. Version 4.1.2 retains the original paths to reuse existing installations.
