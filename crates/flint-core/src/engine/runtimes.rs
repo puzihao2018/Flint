@@ -226,7 +226,8 @@ impl Engine {
                     package: package.into(),
                     version: version.into(),
                     variant: variant.into(),
-                    installed: path.join("env").is_dir(),
+                    // python-uv and node install into env/, binary into files/.
+                    installed: path.join("env").is_dir() || path.join("files").is_dir(),
                     size_bytes: removal::tree_bytes(&path)?,
                     path: path.display().to_string(),
                     lock_hash: record.lock_hash,

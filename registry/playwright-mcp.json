@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "0.1",
+  "id": "playwright-mcp",
+  "name": "Playwright MCP",
+  "category": "service",
+  "categories": [
+    "browser"
+  ],
+  "protocol": "mcp-http",
+  "exposes": [
+    "mcp"
+  ],
+  "upstream": "https://github.com/microsoft/playwright-mcp",
+  "license": "Apache-2.0",
+  "licenseUrl": "https://github.com/microsoft/playwright-mcp/blob/main/LICENSE",
+  "description": "Give AI agents a real browser: open pages, click, type, read the page and take screenshots through MCP. Runs Chromium headless.",
+  "defaultPort": 8931,
+  "support": {
+    "macos-arm64": "ci-installs-and-browses",
+    "linux-x64": "ci-installs-and-browses",
+    "windows-x64": "ci-installs-and-browses"
+  },
+  "requires": {
+    "glibc": "2.28",
+    "macos": "13.5"
+  },
+  "releases": [
+    {
+      "version": "0.0.87",
+      "label": "0.0.87",
+      "api": "MCP Streamable HTTP at /mcp",
+      "releaseUrl": "https://github.com/microsoft/playwright-mcp/releases",
+      "notes": "Browser tools over MCP with Playwright's bundled Chromium; the browser profile is kept between sessions.",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 19365930,
+          "downloads": 877169545
+        },
+        "linux-x64": {
+          "environment": 19365930,
+          "downloads": 751369203
+        },
+        "windows-x64": {
+          "environment": 19370550,
+          "downloads": 1024729715
+        }
+      }
+    }
+  ]
+}

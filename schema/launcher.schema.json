@@ -380,7 +380,8 @@
             "kind": {
               "enum": [
                 "python-uv",
-                "binary"
+                "binary",
+                "node"
               ]
             },
             "python": {
@@ -446,6 +447,11 @@
               "type": "string",
               "minLength": 1,
               "description": "binary: an asset of the tagged release whose text names the release that carries the archives (e.g. llama.cpp's nightly-tag.txt)."
+            },
+            "node": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+              "description": "node: the Node.js version, pinned in registry/node.json."
             }
           },
           "required": [
@@ -482,6 +488,22 @@
                   "github",
                   "tag",
                   "assets"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "node"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "node",
+                  "packages",
+                  "lockedAt"
                 ]
               }
             }

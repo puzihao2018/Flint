@@ -240,5 +240,12 @@
   "本地模型文件的完整路径。": "Full path to a local model file.",
   "默认端口 {port} 已被占用，已改用 {actual}": "Default port {port} is in use, so the service uses {actual}",
   "Run GGUF language models locally behind an OpenAI-compatible HTTP API, with a built-in chat page. Choose a model file or a Hugging Face repository.": "Run GGUF language models locally behind an OpenAI-compatible HTTP API, with a built-in chat page. Choose a model file or a Hugging Face repository.",
-  "Stable llama.cpp 1.1.1 (build b12977). Load a GGUF model from a file or a Hugging Face repository.": "Stable llama.cpp 1.1.1 (build b12977). Load a GGUF model from a file or a Hugging Face repository."
+  "Stable llama.cpp 1.1.1 (build b12977). Load a GGUF model from a file or a Hugging Face repository.": "Stable llama.cpp 1.1.1 (build b12977). Load a GGUF model from a file or a Hugging Face repository.",
+  "Give AI agents a real browser: open pages, click, type, read the page and take screenshots through MCP. Runs Chromium headless.": "Give AI agents a real browser: open pages, click, type, read the page and take screenshots through MCP. Runs Chromium headless.",
+  "Browser tools over MCP with Playwright's bundled Chromium; the browser profile is kept between sessions.": "Browser tools over MCP with Playwright's bundled Chromium; the browser profile is kept between sessions.",
+  "MCP 客户端配置": "MCP client config",
+  "粘贴到支持 Streamable HTTP 的 MCP 客户端配置中（如 Claude、Cursor、VS Code）。": "Paste into the configuration of an MCP client that supports Streamable HTTP (such as Claude, Cursor or VS Code).",
+  "复制配置": "Copy config",
+  "改用端口 {port} 并启动": "Use port {port} instead and start",
+  "已改用端口 {port}": "Now using port {port}"
 }

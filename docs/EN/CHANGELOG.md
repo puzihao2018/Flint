@@ -4,6 +4,14 @@
 
 ## Unreleased
 
+Three new apps in the catalog, each installed with one click and checked on macOS, Windows and Linux in CI:
+
+- **Docling Serve**: converts PDF, Office, HTML and image files to Markdown or JSON through a local HTTP API (CPU).
+- **llama.cpp server**: runs GGUF language models behind an OpenAI-compatible API, with a built-in chat page. Pick a model file or a Hugging Face repository on the service (or `flint model <id> <path-or-repo>`); until then it shows "Needs a model". GPU builds (Metal, Vulkan, CUDA 12) are labelled "not yet verified on real hardware".
+- **Playwright MCP**: gives AI agents a real browser over MCP. Its page shows the MCP address and a paste-ready client config with a copy button (`flint mcp-config <id>`).
+
+A new service now gets its app's usual port when it is free, and otherwise the next free one. When a service cannot start because something else took its port, the error offers **Use port N instead** (`suggestedPort` in JSON errors, `flint port <id> <port>`).
+
 Built-in apps can now be described entirely as data: a launcher.yaml 0.3 recipe with a managed Python environment, a catalog entry and dependency locks in `registry/`, with declarative install steps and health-response checks. See [writing a built-in recipe](RECIPES.md).
 
 `flint doctor` (and Settings & storage → Hardware) shows the OS, CPU architecture, glibc, memory, GPUs and VRAM, which of Metal, CUDA, DirectML, Vulkan and ROCm are available, and the runtime variants this machine can run (cpu, metal, cuda12, directml, vulkan, rocm). Each App catalog card and `flint catalog` now say whether the package runs on this computer and with which runtime, and the package page lists what the service gives you and its license.

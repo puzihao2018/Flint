@@ -111,6 +111,33 @@ service:
 - `scripts/pin-binary.py <id> --write` 为目录中的每个版本解析文件名模式，并在该版本下记录 `artifacts`（文件名、https 地址、大小、SHA-256）；`--latest` 添加上游最新版本；`--check` 校验登记值（CI 会运行）。
 - 尚未在真实硬件上运行过的变体，列在目录的 `unverifiedVariants` 中。应用页面和 `flint catalog --json`（`availability.verified`）会标注它们。
 
+## Node 应用（kind: node）
+
+发布在 npm 上的应用（如 Playwright MCP）使用 `kind: node`：
+
+```yaml
+environment:
+  mode: managed
+  kind: node
+  node: "26.15.0"                          # 登记在 registry/node.json
+  packages: ["@playwright/mcp@${version}"]
+  lockedAt: "2026-12-14T00:00:00Z"
+install:
+  - script: playwright                     # 包的 bin，依赖包的也可以
+    args: [install, chromium]
+service:
+  protocol: mcp-http
+  run:
+    script: playwright-mcp
+    args: [--host, "${host}", --port, "${port}"]
+  healthPath: /mcp
+```
+
+- Flint 从 nodejs.org 下载该版本 Node.js，按 `registry/node.json` 校验 SHA-256（用 `scripts/pin-node.py <版本>` 更新），存放在 `runtimes/node/<版本>/`，所有 Node 应用共享。
+- 安装时根据 `registry/<id>-<版本>.lock`（package-lock.json，各平台相同）运行 `npm ci --ignore-scripts`。包自带的安装脚本不会运行；应用需要的准备工作都写成可见的安装步骤。
+- `script` 指已安装包 package.json 中的 bin，由 Flint 管理的 Node 运行，该 Node 也位于 `PATH` 最前面。
+- `scripts/lock-recipe.py <id>` 使用 `npm install --package-lock-only --before lockedAt` 生成锁文件；运行时请把配方指定版本的 Node 放在 `PATH` 最前面（CI 会这样做）。
+
 ## 检查清单
 
 - `flint catalog --json` 能看到该应用包，`availability` 表明可在本机运行，`flint doctor` 显示将使用的变体。

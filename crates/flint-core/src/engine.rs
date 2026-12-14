@@ -811,7 +811,7 @@ sys.exit(p[0].load()())";
         // Reserve first: a repeated start must not bind the port while the first
         // worker is performing its own preflight or starting the real server.
         let (c, cancel) = self.reserve(id, Status::Starting)?;
-        if let Err(error) = ensure_port_free(c.port) {
+        if let Err(error) = self.port_free(&c) {
             self.finish(id, Err(error.clone()), false);
             return Err(error);
         }
@@ -825,8 +825,30 @@ sys.exit(p[0].load()())";
         });
         Ok(())
     }
+    /// A port that is taken says which free port to use instead
+    /// (`suggestedPort`), so a person or an agent recovers in one step.
+    fn port_free(&self, c: &Config) -> Result<()> {
+        ensure_port_free(c.port).map_err(|error| {
+            if !error.code().starts_with("port_in_use") {
+                return error;
+            }
+            let taken: Vec<u16> = self
+                .state()
+                .values()
+                .filter(|e| e.view.config.id != c.id)
+                .map(|e| e.view.config.port)
+                .collect();
+            match (c.port.saturating_add(1)..=65535)
+                .chain(1024..c.port)
+                .find(|p| !taken.contains(p) && ensure_port_free(*p).is_ok())
+            {
+                Some(port) => error.with("suggestedPort", port),
+                None => error,
+            }
+        })
+    }
     fn run(&self, c: &Config, cancel: &AtomicBool) -> Result<()> {
-        ensure_port_free(c.port)?;
+        self.port_free(c)?;
         let startup_timeout = recipes::find(&c.recipe).map_or(300, |r| r.startup_timeout());
         let mut cmd = if let Some(recipe) = recipes::find(&c.recipe) {
             recipe.before_start(self, c, cancel)?;

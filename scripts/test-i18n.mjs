@@ -65,7 +65,7 @@ for (const [code, texts] of Object.entries(engineCatalog)) {
 }
 // Catalog packages are written in English; descriptions and release notes
 // are keys the UI translates, and every category has a label.
-const packages=fs.readdirSync('registry').filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(`registry/${f}`,'utf8')));
+const packages=fs.readdirSync('registry').filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(`registry/${f}`,'utf8'))).filter(p=>p.releases); // node.json holds Node pins, not a package
 assert.ok(packages.length>0, 'No catalog packages');
 for(const p of packages) {
   for(const value of [p.name,p.description,...p.releases.flatMap(r=>[r.label,r.notes])]) {

@@ -82,6 +82,12 @@ enum Command {
         #[arg(long, conflicts_with = "model")]
         clear: bool,
     },
+    /// Move a service to another port (it must be stopped). A port conflict
+    /// names a free one as `suggestedPort`.
+    Port { id: String, port: u16 },
+    /// Print a paste-ready MCP client entry (`mcpServers`) for an MCP
+    /// service, e.g. Playwright MCP.
+    McpConfig { id: String },
     /// Print a service's recent log, or follow it with -f.
     Logs {
         id: String,
@@ -220,9 +226,9 @@ fn report(json: bool, result: Outcome, printer: Option<fn(&Value)>) -> ExitCode 
             ExitCode::SUCCESS
         }
         Err(failure) => {
-            let (code, error, exit) = match failure {
-                Failure::Remote(e) => (e.code.clone(), e.message.clone(), FAILED),
-                Failure::NotRunning(m) => ("not_running".into(), m, NOT_RUNNING),
+            let (code, error, exit, params) = match failure {
+                Failure::Remote(e) => (e.code.clone(), e.message.clone(), FAILED, e.params),
+                Failure::NotRunning(m) => ("not_running".into(), m, NOT_RUNNING, Value::Null),
                 Failure::TimedOut(service) => {
                     if json {
                         println!(
@@ -237,12 +243,19 @@ fn report(json: bool, result: Outcome, printer: Option<fn(&Value)>) -> ExitCode 
                     );
                     return ExitCode::from(TIMED_OUT);
                 }
-                Failure::Other(m) => ("failed".into(), m, FAILED),
+                Failure::Other(m) => ("failed".into(), m, FAILED, Value::Null),
             };
             if json {
-                println!("{}", json!({"error": {"code": code, "message": error}}));
+                let mut body = json!({"code": code, "message": error});
+                if params.as_object().is_some_and(|p| !p.is_empty()) {
+                    body["params"] = params.clone();
+                }
+                println!("{}", json!({ "error": body }));
             } else {
                 eprintln!("flint: {error}");
+                if let Some(port) = params["suggestedPort"].as_str() {
+                    eprintln!("flint: port {port} is free; switch with `flint port <id> {port}`");
+                }
             }
             ExitCode::from(exit)
         }
@@ -293,6 +306,33 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             view["config"]["model"] = model;
             call(&mut client, "save", json!({ "config": view["config"] }))?;
             call(&mut client, "get", json!({ "id": id }))
+        }
+        Command::Port { id, port } => {
+            let mut view = call(&mut client, "get", json!({ "id": id }))?;
+            view["config"]["port"] = json!(port);
+            call(&mut client, "save", json!({ "config": view["config"] }))?;
+            call(&mut client, "get", json!({ "id": id }))
+        }
+        Command::McpConfig { id } => {
+            let view = call(&mut client, "get", json!({ "id": id }))?;
+            let config = &view["config"];
+            if config["protocol"] != "mcp-http" {
+                return Err(Failure::Other(format!("{id} is not an MCP service")));
+            }
+            let base = if config["recipe"] != "custom" {
+                &config["recipe"]
+            } else {
+                &config["name"]
+            };
+            let key: String = base
+                .as_str()
+                .unwrap_or("flint")
+                .to_lowercase()
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .filter(|p| !p.is_empty())
+                .collect::<Vec<_>>()
+                .join("-");
+            Ok(json!({ "mcpServers": { key: { "type": "http", "url": view["endpoint"] } } }))
         }
         Command::Logs { id, follow: false } => call(&mut client, "logs", json!({ "id": id })),
         Command::Logs { id, follow: true } => {

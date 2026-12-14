@@ -1196,3 +1196,10 @@ html[lang="en"] .sidebar {
   margin-top: 2px;
   color: #a0613a;
 }
+.mcp-config .endpoint-row {
+  align-items: flex-start;
+}
+.mcp-config .endpoint-row pre {
+  flex: 1;
+  margin: 0;
+}

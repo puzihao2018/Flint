@@ -18,6 +18,7 @@ use std::{collections::BTreeMap, fs, path::PathBuf, process::Command, sync::atom
 include!(concat!(env!("OUT_DIR"), "/data_recipes.rs"));
 
 mod archive;
+mod node;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -38,20 +39,25 @@ pub(crate) struct RecipeFile {
 }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Environment {
+pub(crate) struct Environment {
     mode: String,
-    /// `python-uv` (a uv environment from per-platform locks) or `binary`
-    /// (per-platform archives, pinned by SHA-256 in the catalog release).
+    /// `python-uv` (a uv environment from per-platform locks), `binary`
+    /// (per-platform archives, pinned by SHA-256 in the catalog release) or
+    /// `node` (npm packages from a package-lock, on a Flint-managed Node).
     kind: String,
+    /// node: the Node.js version, pinned in registry/node.json.
+    #[serde(default)]
+    node: String,
     /// python-uv: the Python version uv installs, e.g. "3.12".
     #[serde(default)]
     python: String,
-    /// python-uv: what the locks are compiled from (scripts/lock-recipe.py),
-    /// e.g. `docling-serve==${version}`.
+    /// python-uv and node: what the locks are compiled from
+    /// (scripts/lock-recipe.py), e.g. `docling-serve==${version}` or
+    /// `@playwright/mcp@${version}`.
     #[serde(default)]
     packages: Vec<String>,
-    /// python-uv: ignore packages published after this time when compiling
-    /// locks, so regenerating them is reproducible (RFC 3339).
+    /// python-uv and node: ignore packages published after this time when
+    /// compiling locks, so regenerating them is reproducible (RFC 3339).
     #[serde(default)]
     locked_at: String,
     /// binary: the GitHub repository whose releases carry the archives.
@@ -218,11 +224,15 @@ impl Step {
                 "a command needs exactly one of script, module, binary, program",
             ));
         }
-        let python = self.script.is_some() || self.module.is_some();
-        if python != (kind == "python-uv") && self.program.is_none() {
+        let fits = match kind {
+            "python-uv" => self.binary.is_none(),
+            "node" => self.module.is_none() && self.binary.is_none(),
+            _ => self.script.is_none() && self.module.is_none(),
+        };
+        if !fits {
             return Err(invalid(
                 id,
-                "script and module need kind python-uv; binary needs kind binary",
+                "script needs kind python-uv or node, module kind python-uv, binary kind binary",
             ));
         }
         let name = self
@@ -297,8 +307,32 @@ impl DataRecipe {
                         "environment kind python-uv needs python, packages and lockedAt",
                     ));
                 }
-                if !(e.github.is_empty() && e.assets.is_empty()) {
-                    return Err(invalid(id, "github and assets need kind binary"));
+                if !(e.github.is_empty() && e.assets.is_empty() && e.node.is_empty()) {
+                    return Err(invalid(id, "github, assets and node need another kind"));
+                }
+            }
+            ("managed", "node") => {
+                if e.packages.is_empty() || e.locked_at.is_empty() {
+                    return Err(invalid(
+                        id,
+                        "environment kind node needs node, packages and lockedAt",
+                    ));
+                }
+                if node::pin(&e.node).is_none() {
+                    return Err(invalid(
+                        id,
+                        format!("node {:?} is not pinned in registry/node.json", e.node),
+                    ));
+                }
+                if !(e.python.is_empty()
+                    && e.github.is_empty()
+                    && e.assets.is_empty()
+                    && e.indexes.is_empty())
+                {
+                    return Err(invalid(
+                        id,
+                        "python, github, assets and indexes need another kind",
+                    ));
                 }
             }
             ("managed", "binary") => {
@@ -308,10 +342,14 @@ impl DataRecipe {
                         "environment kind binary needs github (owner/repo), tag and assets",
                     ));
                 }
-                if !(e.python.is_empty() && e.packages.is_empty() && e.indexes.is_empty()) {
+                if !(e.python.is_empty()
+                    && e.packages.is_empty()
+                    && e.indexes.is_empty()
+                    && e.node.is_empty())
+                {
                     return Err(invalid(
                         id,
-                        "python, packages and indexes need kind python-uv",
+                        "python, packages, indexes and node need another kind",
                     ));
                 }
                 Self::validate_artifacts(id, &catalog, &e.assets)?;
@@ -319,7 +357,7 @@ impl DataRecipe {
             _ => {
                 return Err(invalid(
                     id,
-                    "environment must be mode managed, kind python-uv or binary",
+                    "environment must be mode managed, kind python-uv, binary or node",
                 ))
             }
         }
@@ -413,6 +451,8 @@ impl DataRecipe {
                 "Download the {} release archive and check its SHA-256",
                 e.github
             )
+        } else if e.kind == "node" {
+            format!("npm ci (pinned packages, on Node.js {})", e.node)
         } else {
             format!("uv pip sync (pinned dependencies for Python {})", e.python)
         };
@@ -534,6 +574,8 @@ impl DataRecipe {
         self.locks
             .get(&format!("{base}-{variant}.lock"))
             .or_else(|| self.locks.get(&format!("{base}.lock")))
+            // npm locks are the same everywhere: <id>-<version>.lock
+            .or_else(|| self.locks.get(&format!("{}-{version}.lock", self.id)))
             .copied()
             .ok_or_else(|| msg!("release_lock_missing"))
     }
@@ -600,6 +642,13 @@ impl DataRecipe {
 
     fn command(&self, engine: &Engine, c: &Config, step: &Step) -> Result<Command> {
         let mut cmd = match (&step.script, &step.module, &step.binary, &step.program) {
+            (Some(script), ..) if self.file.environment.kind == "node" => {
+                let entry = node::bin(&engine.env_dir(c), script)
+                    .ok_or_else(|| msg!("binary_missing", name = script))?;
+                let mut cmd = Command::new(node::executable(engine, &self.file.environment.node));
+                cmd.arg(entry);
+                cmd
+            }
             (Some(script), ..) => engine.script(c, script),
             (_, Some(module), ..) => {
                 let mut cmd = Command::new(engine.bin(c, "python"));
@@ -756,6 +805,9 @@ impl Recipe for DataRecipe {
             .env("UV_PYTHON_INSTALL_DIR", engine.root.join("runtimes/python"))
             .env("UV_PYTHON_PREFERENCE", "only-managed")
             .env("HF_HOME", engine.root.join("cache/huggingface"));
+        if self.file.environment.kind == "node" {
+            node::env(engine, &self.file.environment.node, cmd);
+        }
         for (k, v) in &self.file.env {
             cmd.env(k, engine.expand(c, v));
         }
@@ -773,6 +825,10 @@ impl Recipe for DataRecipe {
             })?;
         if self.file.environment.kind == "binary" {
             self.install_archives(engine, c, variant, cancel)?;
+        } else if self.file.environment.kind == "node" {
+            let lock = self.lock(&c.version, variant)?;
+            let name = self.catalog["name"].as_str().unwrap_or(self.id);
+            node::install(engine, c, cancel, &self.file.environment, lock, name)?;
         } else {
             self.install_python(engine, c, variant, cancel)?;
         }

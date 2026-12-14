@@ -212,6 +212,22 @@ const PackageIcon = ({ p }: { p: Package }) =>
   ) : (
     <>{p.name.slice(0, 1)}</>
   );
+/** A paste-ready MCP client entry for a service over Streamable HTTP. */
+const mcpClientConfig = (s: {
+  config: { recipe: string; name: string };
+  endpoint: string;
+}) => {
+  const key =
+    (s.config.recipe !== "custom" ? s.config.recipe : s.config.name)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "flint";
+  return JSON.stringify(
+    { mcpServers: { [key]: { type: "http", url: s.endpoint } } },
+    null,
+    2,
+  );
+};
 /** Built-in apps come from the catalog; "custom" is the user's own command. */
 const builtin = (c: { recipe: string }) => c.recipe !== "custom";
 /** "cpu" from "docling/1.42.0+cpu". */
@@ -568,6 +584,20 @@ function App() {
       setError(shown(e));
     } finally {
       setPending(false);
+    }
+  };
+  /** Move a service to a free port the engine suggested, then start it. */
+  const switchPort = async (s: Service, port: number) => {
+    setPending(true);
+    try {
+      await core("save", { config: { ...s.config, port } });
+      await core("start", { id: s.config.id });
+      setNotice(t("已改用端口 {port}", { port: String(port) }));
+    } catch (e) {
+      setError(shown(e));
+    } finally {
+      setPending(false);
+      await refresh();
     }
   };
   const launch = async (s: Service) => {
@@ -1511,6 +1541,34 @@ function App() {
                     )}
                   </div>
                 </div>
+                {current.config.protocol === "mcp-http" && (
+                  <details className="command-details mcp-config">
+                    <summary>
+                      <Server size={14} />
+                      {t("MCP 客户端配置")}
+                      <ChevronRight size={14} />
+                    </summary>
+                    <p>
+                      {t(
+                        "粘贴到支持 Streamable HTTP 的 MCP 客户端配置中（如 Claude、Cursor、VS Code）。",
+                      )}
+                    </p>
+                    <div className="endpoint-row">
+                      <pre>{mcpClientConfig(current)}</pre>
+                      <button
+                        className="icon-button"
+                        title={t("复制配置")}
+                        onClick={() => copy(mcpClientConfig(current))}
+                      >
+                        {copied === mcpClientConfig(current) ? (
+                          <Check size={19} />
+                        ) : (
+                          <Copy size={19} />
+                        )}
+                      </button>
+                    </div>
+                  </details>
+                )}
                 {current.stage && (
                   <div className="progress">
                     <LoaderCircle className="spin" size={17} />
@@ -1537,6 +1595,24 @@ function App() {
                           {t("已确认旧进程结束，清除记录")}
                         </button>
                       )}
+                      {typeof current.error.params?.suggestedPort ===
+                        "string" &&
+                        !active(current) && (
+                          <button
+                            className="text-button"
+                            disabled={pending}
+                            onClick={() =>
+                              switchPort(
+                                current,
+                                Number(current.error?.params.suggestedPort),
+                              )
+                            }
+                          >
+                            {t("改用端口 {port} 并启动", {
+                              port: String(current.error.params.suggestedPort),
+                            })}
+                          </button>
+                        )}
                     </div>
                   </div>
                 )}
