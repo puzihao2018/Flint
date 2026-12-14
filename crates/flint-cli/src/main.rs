@@ -80,8 +80,12 @@ enum Command {
     },
     /// Register an app from a launcher.yaml. Nothing runs until you start it.
     Add { manifest: PathBuf },
+    /// List the built-in packages and their releases. Works without a
+    /// running Flint, but then cannot say which releases are registered.
+    Catalog,
     /// Register a built-in release, e.g. `flint add-release mineru 4.1.2`.
-    AddRelease { recipe: String, version: String },
+    /// See `flint catalog` for packages and versions.
+    AddRelease { package: String, version: String },
     /// Unregister a service. Files are kept unless you ask to delete them.
     Remove {
         id: String,
@@ -154,6 +158,7 @@ fn main() -> ExitCode {
     let command = cli.command.unwrap_or(Command::Status);
     let printer: Option<fn(&Value)> = match &command {
         Command::Status => Some(print_status),
+        Command::Catalog => Some(print_catalog),
         Command::Get { .. } | Command::Start { .. } | Command::Stop { .. } => Some(print_service),
         Command::Install { .. } | Command::Acknowledge { .. } | Command::AutoStart { .. } => {
             Some(print_service)
@@ -162,6 +167,7 @@ fn main() -> ExitCode {
     };
     let result = match command {
         Command::Serve { no_auto_start } => serve(root, json, !no_auto_start),
+        Command::Catalog => catalog(&root),
         command => run(&root, command, json),
     };
     report(json, result, printer)
@@ -256,10 +262,10 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             let config = call(&mut client, "read_manifest", json!({ "path": path }))?;
             call(&mut client, "save", json!({ "config": config }))
         }
-        Command::AddRelease { recipe, version } => call(
+        Command::AddRelease { package, version } => call(
             &mut client,
             "add_release",
-            json!({ "recipe": recipe, "version": version }),
+            json!({ "recipe": package, "version": version }),
         ),
         Command::Remove {
             id,
@@ -298,7 +304,17 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             };
             call(&mut client, &method, params)
         }
-        Command::Serve { .. } => unreachable!(),
+        Command::Serve { .. } | Command::Catalog => unreachable!(),
+    }
+}
+
+/// The catalog from the running Flint, which knows the registered services,
+/// or the one built into this binary when Flint is not running.
+fn catalog(root: &std::path::Path) -> Outcome {
+    match connect(root) {
+        Ok(mut client) => call(&mut client, "catalog", Value::Null),
+        Err(Failure::NotRunning(_)) => Ok(json!(flint_core::engine::catalog())),
+        Err(e) => Err(e),
     }
 }
 
@@ -531,6 +547,48 @@ fn print_status(snapshot: &Value) {
         println!("{}", line.join("  ").trim_end());
     }
 }
+fn print_catalog(packages: &Value) {
+    for (i, p) in packages.as_array().into_iter().flatten().enumerate() {
+        if i > 0 {
+            println!();
+        }
+        let categories: Vec<String> = p["categories"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(text)
+            .collect();
+        println!(
+            "{} ({})  {}  [{}]",
+            text(&p["name"]),
+            text(&p["id"]),
+            text(&p["protocol"]),
+            categories.join(", ")
+        );
+        println!("  {}", text(&p["description"]));
+        for r in p["releases"].as_array().into_iter().flatten() {
+            let services: Vec<String> = r["services"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(text)
+                .collect();
+            let registered = if services.is_empty() {
+                String::new()
+            } else {
+                format!("  registered as {}", services.join(", "))
+            };
+            println!(
+                "  {:<10} {}{registered}",
+                text(&r["version"]),
+                text(&r["api"])
+            );
+        }
+    }
+    println!();
+    println!("Register a release with `flint add-release <package> <version>`.");
+}
+
 fn print_service(s: &Value) {
     println!(
         "{} ({})",

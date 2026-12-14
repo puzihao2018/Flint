@@ -63,8 +63,17 @@ for (const [code, texts] of Object.entries(engineCatalog)) {
   assert.ok(texts.en.trim() && texts['zh-CN'].trim(), `Missing text: ${code}`);
   assert.deepEqual(placeholders(texts['zh-CN']), placeholders(texts.en), `Placeholders: ${code}`);
 }
-const catalog=JSON.parse(fs.readFileSync('registry/mineru.json','utf8'));
-for(const value of [catalog.description,...catalog.releases.flatMap(r=>[r.label,r.notes])]) {
-  if(/\p{Script=Han}/u.test(value)) assert.ok(Object.hasOwn(en,value), `Untranslated catalog: ${value}`);
+// Catalog packages are written in English; descriptions and release notes
+// are keys the UI translates, and every category has a label.
+const packages=fs.readdirSync('registry').filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(`registry/${f}`,'utf8')));
+assert.ok(packages.length>0, 'No catalog packages');
+for(const p of packages) {
+  for(const value of [p.name,p.description,...p.releases.flatMap(r=>[r.label,r.notes])]) {
+    assert.ok(!/\p{Script=Han}/u.test(value), `Catalog text must be English: ${value}`);
+  }
+  for(const value of [p.description,...p.releases.map(r=>r.notes)]) {
+    assert.ok(Object.hasOwn(zh,value), `Untranslated catalog: ${value}`);
+  }
+  for(const c of p.categories) assert.ok(Object.hasOwn(zh,`category.${c}`), `Unlabelled category: ${c}`);
 }
 console.log(`i18n checks passed: ${Object.keys(en).length} UI messages, ${Object.keys(engineCatalog).length} engine messages, interpolation, nesting, fallback, JSX, and catalog coverage.`);

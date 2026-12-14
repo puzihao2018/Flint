@@ -38,6 +38,15 @@ fn agents_can_add_start_inspect_stop_and_remove_a_service() {
     let out = flint(&data, &["status"]);
     assert_eq!(out.status.code(), Some(3));
     assert_eq!(json(&out)["error"]["code"], "not_running");
+    // The catalog is built in, so it works without a host.
+    let out = flint(&data, &["catalog"]);
+    assert!(out.status.success());
+    let offline = json(&out);
+    assert!(offline
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|p| p["id"] == "mineru" && p["releases"].as_array().unwrap().len() >= 2));
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_flint"))
         .args(["--json", "--data-dir"])
@@ -58,6 +67,27 @@ fn agents_can_add_start_inspect_stop_and_remove_a_service() {
     let out = flint(&data, &["serve"]);
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&out.stdout).contains("Another Flint"));
+
+    // With a host, the catalog says which releases are registered.
+    let id = json(&flint(&data, &["add-release", "mineru", "4.0.12"]))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let catalog = json(&flint(&data, &["catalog"]));
+    let mineru = catalog
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "mineru")
+        .unwrap();
+    let release = mineru["releases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["version"] == "4.0.12")
+        .unwrap();
+    assert_eq!(release["services"], serde_json::json!([id]));
+    assert!(flint(&data, &["remove", &id]).status.success());
 
     let port = TcpListener::bind("127.0.0.1:0")
         .unwrap()

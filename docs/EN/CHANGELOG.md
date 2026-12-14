@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+The App catalog is now a grid of cards with search and category filters; each card opens the release picker and install view. `flint catalog` lists the built-in packages and releases (with `--json`, and without a running Flint), and `flint add-release <package> <version>` works for any of them. The snapshot's `catalog` is now a list of packages, and the socket has a `catalog` method.
+
 Flint can open in the background when you log in (Settings & storage), on macOS, Windows and Linux. It starts in the menu bar or tray without a window.
 
 Services can start whenever Flint starts: tick **Start with Flint** on a service, or run `flint auto-start <id> on`. `flint serve` starts them too, unless you pass `--no-auto-start`. On macOS and Linux, logging out or shutting down now stops services the way quitting does, and a record left by an unclean exit is cleared automatically when the old process is gone and its port is free.

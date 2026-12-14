@@ -6,6 +6,7 @@
 
 ## 当前实现
 
+- 每个内置应用包是 `registry/` 下的一个文件（如 registry/mineru.json），包含 ID、名称、英文描述、上游地址、协议和 `categories`（documents、llm、speech、image、search、browser、data、developer），并在 `crates/flint-core/src/engine/recipes/` 中有对应配方、登记在 `recipes::all()`。`flint catalog --json` 和 socket 的 `catalog` 方法返回全部应用包，每个版本列出已登记的服务。
 - registry/mineru.json 的 releases：version、label、python、api、releaseUrl、notes。
 - 每个支持的 Release 都有独立的 Python 3.12 依赖锁，覆盖 macOS arm64、Linux x64 和 Windows x64（`registry/mineru[-<版本>]-<平台>.lock`）；4.0.12 与 4.1.2 分别锁定全部依赖，不能只替换主包版本。Linux 和 Windows 的锁由 `uv pip compile mineru==<版本> --python-version 3.12 --python-platform <平台>` 生成，并以 macOS 锁作为约束（平台为 `x86_64-manylinux_2_34` 和 `x86_64-pc-windows-msvc`）；`.github/workflows/mineru.yml` 每周安装并实际调用验证。
 - apps/<recipe>/<version>/env 与 requirements.lock 保存环境及精确依赖。实例 ID、数据目录和模型目录隔离；4.1.2 保留原路径，避免迁移或重下现有环境。

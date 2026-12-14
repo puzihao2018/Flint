@@ -124,22 +124,44 @@ const core = <T = unknown,>(method: string, params?: object) =>
 type CoreEvent =
   | { event: "service_changed"; service: Service }
   | { event: "service_removed"; id: string };
+type Release = {
+  version: string;
+  label: string;
+  api?: string;
+  notes: string;
+  releaseUrl: string;
+  /** Services registered for this release. */
+  services: string[];
+};
+/** A built-in package in the market. */
+type Package = {
+  id: string;
+  name: string;
+  description: string;
+  upstream: string;
+  protocol: string;
+  categories: string[];
+  releases: Release[];
+};
+const protocolLabel = (protocol: string) =>
+  protocol === "mcp-http" ? "MCP" : "HTTP API";
+/** "GitHub · owner" for a GitHub URL, otherwise the host name. */
+const upstreamLabel = (url: string) => {
+  try {
+    const u = new URL(url);
+    const owner = u.pathname.split("/")[1];
+    return u.hostname === "github.com" && owner
+      ? `GitHub · ${owner}`
+      : u.hostname;
+  } catch {
+    return url;
+  }
+};
 type Snapshot = {
   services: Service[];
   dataRoot: string;
   platform: string;
-  catalog: {
-    name: string;
-    version: string;
-    description: string;
-    upstream: string;
-    releases: {
-      version: string;
-      label: string;
-      notes: string;
-      releaseUrl: string;
-    }[];
-  };
+  catalog: Package[];
 };
 const labels: Record<string, string> = {
   stopped: "已停止",
@@ -246,7 +268,10 @@ function App() {
 
   const [data, setData] = useState<Snapshot | null>(null),
     [page, setPage] = useState("services"),
-    [releaseVersion, setReleaseVersion] = useState("4.0.12"),
+    [releaseVersion, setReleaseVersion] = useState(""),
+    [marketPackage, setMarketPackage] = useState<string | null>(null),
+    [marketQuery, setMarketQuery] = useState(""),
+    [marketCategory, setMarketCategory] = useState("all"),
     [selected, setSelected] = useState("mineru"),
     [tab, setTab] = useState("overview"),
     [logs, setLogs] = useState(""),
@@ -676,6 +701,18 @@ function App() {
         </footer>
       </div>
     );
+  const packages = data?.catalog ?? [];
+  const categories = [...new Set(packages.flatMap((p) => p.categories))];
+  const query = marketQuery.trim().toLowerCase();
+  const shownPackages = packages.filter(
+    (p) =>
+      (marketCategory === "all" || p.categories.includes(marketCategory)) &&
+      (!query ||
+        [p.id, p.name, p.description, t(p.description)].some((text) =>
+          text.toLowerCase().includes(query),
+        )),
+  );
+  const openPackage = packages.find((p) => p.id === marketPackage);
   return (
     <div className="shell">
       <div
@@ -711,7 +748,10 @@ function App() {
           </button>
           <button
             className={page === "market" ? "chosen" : ""}
-            onClick={() => setPage("market")}
+            onClick={() => {
+              setPage("market");
+              setMarketPackage(null);
+            }}
           >
             <Package size={18} />
             {t("应用市场")}
@@ -788,35 +828,130 @@ function App() {
             <p>{t("正在连接本地管理核心…")}</p>
           </div>
         )}
-        {data && page === "market" && (
+        {data && page === "market" && !openPackage && (
           <section className="page-body">
             <h1>{t("应用市场")}</h1>
+            <div className="market-tools">
+              <input
+                className="market-search"
+                type="search"
+                placeholder={t("搜索应用")}
+                aria-label={t("搜索应用")}
+                value={marketQuery}
+                onChange={(e) => setMarketQuery(e.target.value)}
+              />
+              <div className="market-filters" role="tablist">
+                {["all", ...categories].map((c) => (
+                  <button
+                    key={c}
+                    role="tab"
+                    aria-selected={marketCategory === c}
+                    className={marketCategory === c ? "chosen" : ""}
+                    onClick={() => setMarketCategory(c)}
+                  >
+                    {c === "all" ? t("全部") : t(`category.${c}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {shownPackages.length === 0 ? (
+              <p className="market-empty">{t("没有匹配的应用")}</p>
+            ) : (
+              <div className="market-grid">
+                {shownPackages.map((p) => {
+                  const latest = p.releases[p.releases.length - 1];
+                  const added = p.releases.some((r) => r.services.length > 0);
+                  return (
+                    <button
+                      key={p.id}
+                      className="package-card"
+                      onClick={() => {
+                        setMarketPackage(p.id);
+                        setReleaseVersion(latest?.version ?? "");
+                      }}
+                    >
+                      <span className="package-initial">
+                        {p.name.slice(0, 1)}
+                      </span>
+                      <span className="package-title">
+                        <strong>{p.name}</strong>
+                        {added && (
+                          <span className="tag added">{t("已添加")}</span>
+                        )}
+                      </span>
+                      <span className="package-description">
+                        {t(p.description)}
+                      </span>
+                      <span className="package-meta">
+                        <span className="tag">{protocolLabel(p.protocol)}</span>
+                        {p.categories.map((c) => (
+                          <span key={c} className="tag">
+                            {t(`category.${c}`)}
+                          </span>
+                        ))}
+                        {latest && (
+                          <span className="package-version">
+                            v{latest.version}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="quiet-note">
+              <BookOpen size={17} />
+              <span>
+                {t(
+                  "市场配方随此版本提供，源项目公开在 GitHub。自定义服务可以直接添加，无需上架。",
+                )}
+              </span>
+            </div>
+          </section>
+        )}
+        {data && page === "market" && openPackage && (
+          <section className="page-body">
+            <button
+              className="text-button back-button"
+              onClick={() => setMarketPackage(null)}
+            >
+              <ArrowLeft size={14} />
+              {t("应用市场")}
+            </button>
             <div className="market-card">
               <div className="market-cover">
-                <span className="giant-m">M</span>
+                <span className="giant-m">{openPackage.name.slice(0, 1)}</span>
                 <span className="version-chip">v{releaseVersion}</span>
               </div>
               <div className="market-content">
                 <div>
-                  <h2>MinerU</h2>
-                  <span className="tag">HTTP API</span>
-                  <span className="tag">{t("独立 Python 环境")}</span>
+                  <h2>{openPackage.name}</h2>
+                  <span className="tag">
+                    {protocolLabel(openPackage.protocol)}
+                  </span>
+                  {openPackage.categories.map((c) => (
+                    <span key={c} className="tag">
+                      {t(`category.${c}`)}
+                    </span>
+                  ))}
                 </div>
-                <p>{t(data.catalog.description)}</p>
+                <p>{t(openPackage.description)}</p>
                 <label>
                   {t("选择 Release")}
                   <select
                     value={releaseVersion}
                     onChange={(e) => setReleaseVersion(e.target.value)}
                   >
-                    {data.catalog.releases.map((r) => (
+                    {openPackage.releases.map((r) => (
                       <option key={r.version} value={r.version}>
                         {t(r.label)}
                         {data.services.some(
                           (s) =>
-                            s.config.recipe === "mineru" &&
+                            s.config.recipe === openPackage.id &&
                             s.config.version === r.version &&
-                            s.config.modelsReady,
+                            s.config.modelsReady &&
+                            s.config.installed,
                         )
                           ? t(" · 已部署")
                           : ""}
@@ -826,7 +961,7 @@ function App() {
                 </label>
                 <p className="form-hint">
                   {t(
-                    data.catalog.releases.find(
+                    openPackage.releases.find(
                       (r) => r.version === releaseVersion,
                     )?.notes ?? "",
                   )}{" "}
@@ -835,30 +970,31 @@ function App() {
                 <div className="market-footer">
                   <button
                     className="text-button"
-                    onClick={() =>
-                      current &&
-                      link(
-                        data.services.find((s) => s.config.id === "mineru")!,
-                        "source",
-                      )
-                    }
+                    onClick={async () => {
+                      try {
+                        await invoke("open_package", { id: openPackage.id });
+                      } catch (e) {
+                        setError(shown(e));
+                      }
+                    }}
                   >
-                    GitHub · opendatalab
+                    {upstreamLabel(openPackage.upstream)}
                     <ArrowUpRight size={14} />
                   </button>
                   <button
                     className="button primary"
-                    disabled={pending}
+                    disabled={pending || !releaseVersion}
                     onClick={async () => {
                       setPending(true);
                       try {
                         const { id } = await core<{ id: string }>(
                           "add_release",
-                          { recipe: "mineru", version: releaseVersion },
+                          { recipe: openPackage.id, version: releaseVersion },
                         );
                         await refresh();
                         setSelected(id);
                         setPage("services");
+                        setMarketPackage(null);
                       } catch (e) {
                         setError(shown(e));
                       } finally {
@@ -871,14 +1007,6 @@ function App() {
                   </button>
                 </div>
               </div>
-            </div>
-            <div className="quiet-note">
-              <BookOpen size={17} />
-              <span>
-                {t(
-                  "市场配方随此版本提供，源项目公开在 GitHub。自定义服务可以直接添加，无需上架。",
-                )}
-              </span>
             </div>
           </section>
         )}

@@ -4,6 +4,8 @@
 
 ## 未发布
 
+应用市场改为卡片网格，支持搜索和分类筛选；点开卡片进入原有的版本选择与部署页面。`flint catalog` 列出内置应用包及其版本（支持 `--json`，Flint 未运行时也可用），`flint add-release <应用包> <版本>` 适用于任意内置应用包。快照中的 `catalog` 改为应用包列表，socket 新增 `catalog` 方法。
+
 Flint 可以在登录系统时于后台启动（「设置与存储」），支持 macOS、Windows 和 Linux，启动后只在菜单栏或托盘中运行，不打开窗口。
 
 服务可以随 Flint 一起启动：在服务页面勾选「随 Flint 启动」，或运行 `flint auto-start <id> on`。`flint serve` 同样会启动这些服务，加 `--no-auto-start` 可跳过。在 macOS 和 Linux 上，注销或关机时现在会像退出一样停止服务；异常退出留下的中断记录，在旧进程已结束且端口空闲时会自动清除。

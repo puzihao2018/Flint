@@ -25,7 +25,8 @@ The app ships `flint` next to itself:
 | `flint install <id>` | Run its install steps and wait for them to finish |
 | `flint logs <id> [-f]` | Print its recent log, or follow it |
 | `flint add <launcher.yaml>` | Register an app from a manifest. Nothing runs until you start it. |
-| `flint add-release mineru <version>` | Register a built-in release |
+| `flint catalog` | List the built-in packages, their releases and which are registered. Works without a running Flint. |
+| `flint add-release <package> <version>` | Register a built-in release, e.g. `flint add-release mineru 4.1.2` |
 | `flint remove <id>` | Unregister it, stopping it first. Add `--delete-data`, `--delete-environment` or `--delete-models` to delete files too. |
 | `flint acknowledge <id>` | Clear the record left when Flint quit while it ran |
 | `flint auto-start <id> on\|off` | Start it whenever Flint (the app or `flint serve`) starts, or stop doing so |
@@ -69,6 +70,6 @@ Send one JSON object per line and read one reply per line:
 {"id": 1, "result": null}
 ```
 
-The methods are `hello`, `snapshot`, `get`, `save`, `add_release`, `read_manifest`, `install`, `start`, `stop`, `set_auto_start`, `acknowledge`, `removal_preview`, `remove`, `logs`, `log_path` and `subscribe`. Errors come back as `{"id": 1, "error": {"code", "params", "message"}}`. After `subscribe`, the reply carries a snapshot, and from then on the connection only carries events: `{"event": "service_changed", "service": {...}}` or `{"event": "service_removed", "id": "..."}`. Blank lines are keep-alives.
+The methods are `hello`, `snapshot`, `catalog`, `get`, `save`, `add_release`, `read_manifest`, `install`, `start`, `stop`, `set_auto_start`, `acknowledge`, `removal_preview`, `remove`, `logs`, `log_path` and `subscribe`. Errors come back as `{"id": 1, "error": {"code", "params", "message"}}`. After `subscribe`, the reply carries a snapshot, and from then on the connection only carries events: `{"event": "service_changed", "service": {...}}` or `{"event": "service_removed", "id": "..."}`. Blank lines are keep-alives.
 
 The socket is unauthenticated within your user account, like the files in your data folder. Anything that runs as you can start the commands you have registered.

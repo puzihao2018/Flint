@@ -38,6 +38,13 @@ fn now() -> u64 {
         .as_secs()
 }
 
+/// The built-in packages Flint can install, as shipped in this build, with
+/// no service state. [`Engine::catalog`] adds which releases are registered.
+pub fn catalog() -> Vec<Value> {
+    recipes::all().iter().map(|r| r.catalog()).collect()
+}
+pub use recipes::CATEGORIES;
+
 #[derive(Clone, Serialize, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
@@ -236,8 +243,23 @@ impl Engine {
     pub fn root(&self) -> String {
         self.root.display().to_string()
     }
-    pub fn catalog(&self) -> Value {
-        recipes::find(recipes::mineru::ID).unwrap().catalog()
+    /// Every built-in package, each release listing the services registered
+    /// for it (empty when none).
+    pub fn catalog(&self) -> Vec<Value> {
+        let state = self.state();
+        let mut packages = catalog();
+        for p in &mut packages {
+            let id = p["id"].as_str().unwrap_or_default().to_owned();
+            for r in p["releases"].as_array_mut().into_iter().flatten() {
+                let services: Vec<&str> = state
+                    .values()
+                    .filter(|e| e.view.config.recipe == id && r["version"] == e.view.config.version)
+                    .map(|e| e.view.config.id.as_str())
+                    .collect();
+                r["services"] = json!(services);
+            }
+        }
+        packages
     }
     pub fn views(&self) -> Vec<View> {
         self.state().values().map(|e| e.view.clone()).collect()

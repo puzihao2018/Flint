@@ -4,7 +4,7 @@
 //! The engine never names a specific tool. Everything a built-in tool needs
 //! (versions, install steps, run command, extra health checks, files it owns)
 //! sits behind [`Recipe`]. Adding a tool means adding a file here and an entry
-//! in [`find`].
+//! in [`all`].
 use super::{Config, Engine, Result};
 use serde_json::Value;
 use std::{path::PathBuf, process::Command, sync::atomic::AtomicBool};
@@ -12,6 +12,8 @@ use std::{path::PathBuf, process::Command, sync::atomic::AtomicBool};
 pub mod mineru;
 
 pub(crate) trait Recipe: Sync {
+    /// The package ID, as in the catalog and `Config::recipe`.
+    fn id(&self) -> &'static str;
     /// The catalog shown in the app store: name, description, releases.
     fn catalog(&self) -> Value;
     /// A fresh configuration for `version`, before Flint assigns an ID and port.
@@ -45,17 +47,57 @@ pub(crate) trait Recipe: Sync {
     fn managed_paths(&self, engine: &Engine, c: &Config) -> Vec<(&'static str, PathBuf)>;
 }
 
+/// Every built-in recipe, in the order the catalog lists them.
+pub(crate) fn all() -> &'static [&'static dyn Recipe] {
+    &[&mineru::MinerU]
+}
+
 /// The built-in recipe with this ID; `None` means a custom service.
 pub(crate) fn find(id: &str) -> Option<&'static dyn Recipe> {
-    match id {
-        mineru::ID => Some(&mineru::MinerU),
-        _ => None,
-    }
+    all().iter().copied().find(|r| r.id() == id)
 }
+
+/// Categories a package may list, in the order the market shows them.
+pub const CATEGORIES: [&str; 8] = [
+    "documents",
+    "llm",
+    "speech",
+    "image",
+    "search",
+    "browser",
+    "data",
+    "developer",
+];
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_package_is_complete_and_unique() {
+        let mut ids = std::collections::BTreeSet::new();
+        for recipe in all() {
+            let p = recipe.catalog();
+            let id = p["id"].as_str().unwrap();
+            assert_eq!(id, recipe.id());
+            assert!(ids.insert(id.to_owned()), "duplicate package {id}");
+            assert!(std::ptr::eq(find(id).unwrap(), *recipe));
+            for key in ["name", "description", "upstream", "protocol"] {
+                assert!(p[key].as_str().is_some_and(|v| !v.is_empty()), "{id}.{key}");
+            }
+            let categories = p["categories"].as_array().unwrap();
+            assert!(!categories.is_empty(), "{id} has no category");
+            for c in categories {
+                assert!(CATEGORIES.contains(&c.as_str().unwrap()), "{id}: {c}");
+            }
+            let releases = p["releases"].as_array().unwrap();
+            assert!(!releases.is_empty(), "{id} has no release");
+            for r in releases {
+                let version = r["version"].as_str().unwrap();
+                recipe.new_instance(version).unwrap();
+            }
+        }
+    }
 
     #[test]
     fn only_built_in_ids_resolve_to_recipes() {
