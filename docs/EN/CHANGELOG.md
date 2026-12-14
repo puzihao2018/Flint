@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+New app: **Chroma**, the open-source vector database for embeddings, retrieval and AI memory, through a local HTTP API with data kept in the service's folder (macOS, Windows, Linux).
+
 New app: **MarkItDown MCP**, Microsoft's MCP server that turns files and web pages (PDF, Word, Excel, PowerPoint, HTML and more) into Markdown for AI agents (macOS, Windows, Linux). Catalog entries can now carry their own translations, so apps from the online catalog appear translated without a Flint update.
 
 Adding an app to the catalog no longer needs Rust or a Flint release: `flint recipe init` writes a data recipe to start from, `flint recipe lock` pins its dependencies, and `flint recipe test` installs, starts, checks and removes it in a throwaway Flint exactly as CI does. CI now tests the recipes a pull request touches on macOS, Linux and Windows. See the new section in the contributing guide.

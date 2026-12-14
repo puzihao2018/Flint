@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "0.1",
+  "id": "chroma",
+  "name": "Chroma",
+  "category": "service",
+  "tier": "community",
+  "categories": [
+    "data"
+  ],
+  "protocol": "http-api",
+  "exposes": [
+    "http-api"
+  ],
+  "upstream": "https://github.com/chroma-core/chroma",
+  "license": "Apache-2.0",
+  "licenseUrl": "https://github.com/chroma-core/chroma/blob/main/LICENSE",
+  "description": "Store and search embeddings for retrieval and AI memory with the Chroma vector database, through a local HTTP API. Data stays in the service's folder.",
+  "support": {
+    "macos-arm64": "ci-installs-and-queries",
+    "linux-x64": "ci-installs-and-queries",
+    "windows-x64": "ci-installs-and-queries"
+  },
+  "releases": [
+    {
+      "label": "1.5.9",
+      "notes": "Chroma server with persistent storage. Clients connect with chromadb.HttpClient or the JavaScript client.",
+      "version": "1.5.9",
+      "api": "v2 API",
+      "releaseUrl": "https://github.com/chroma-core/chroma/releases/tag/1.5.9"
+    }
+  ],
+  "translations": {
+    "zh-CN": {
+      "Store and search embeddings for retrieval and AI memory with the Chroma vector database, through a local HTTP API. Data stays in the service's folder.": "使用 Chroma 向量数据库存储和检索向量嵌入，用于检索增强和 AI 记忆，通过本地 HTTP API 访问。数据保存在该服务的文件夹中。",
+      "Chroma server with persistent storage. Clients connect with chromadb.HttpClient or the JavaScript client.": "带持久化存储的 Chroma 服务器。客户端可用 chromadb.HttpClient 或 JavaScript 客户端连接。"
+    }
+  }
+}
