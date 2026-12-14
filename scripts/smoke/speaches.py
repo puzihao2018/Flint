@@ -45,4 +45,5 @@ with local.open(request, timeout=900) as response:
     result = json.loads(response.read())
 text = result.get("text", "").strip()
 print("transcript:", text)
-assert len(text.split()) >= 3, result
+# Upstream's audio.wav says "Hello, world."
+assert "hello" in text.lower() and "world" in text.lower(), result
