@@ -21,6 +21,17 @@ fn python() -> String {
     std::env::var("FLINT_TEST_PYTHON")
         .unwrap_or_else(|_| if cfg!(windows) { "python" } else { "python3" }.into())
 }
+/// A file in MinerU's runtime for `version` on this platform.
+fn runtime(version: &str, file: &str) -> String {
+    let variant = if cfg!(target_os = "macos") {
+        "metal"
+    } else if cfg!(windows) {
+        "directml"
+    } else {
+        "cpu"
+    };
+    format!("runtimes/mineru/{version}+{variant}/{file}")
+}
 fn engine() -> (tempfile::TempDir, Engine) {
     let root = tempfile::tempdir().unwrap();
     let e = Engine::new(root.path().to_path_buf(), PathBuf::from("/missing-uv")).unwrap();
@@ -181,7 +192,7 @@ fn removing_releases_preserves_files_other_services_and_empty_registry() {
     let id = e.add_release("mineru", "4.0.12").unwrap();
     let other = e.view("mineru").unwrap().config;
     let retained = [
-        "apps/mineru/4.0.12/env/retained.txt",
+        &runtime("4.0.12", "env/retained.txt") as &str,
         "models/mineru-4.0.12/retained.txt",
         "instances/mineru-4-0-12/service.log",
     ];
@@ -342,12 +353,13 @@ fn fixture_file(root: &std::path::Path, relative: &str) -> PathBuf {
 fn uninstall_is_per_version_and_preserves_shared_downloads() {
     let (root, e) = engine();
     let id = e.add_release("mineru", "4.0.12").unwrap();
-    let env = fixture_file(root.path(), "apps/mineru/4.0.12/env/test");
+    let env = fixture_file(root.path(), &runtime("4.0.12", "env/test"));
     let model = fixture_file(root.path(), "models/mineru-4.0.12/test");
     let data = fixture_file(root.path(), "instances/mineru-4-0-12/data/test");
     let cache = fixture_file(root.path(), "cache/mineru-4-0-12/test");
+    let other = runtime("4.1.2", "env/test");
     let kept: Vec<_> = [
-        "apps/mineru/4.1.2/env/test",
+        other.as_str(),
         "models/mineru/test",
         "cache/uv/test",
         "cache/huggingface/test",
@@ -380,7 +392,7 @@ fn uninstall_is_per_version_and_preserves_shared_downloads() {
 #[test]
 fn uninstall_only_selected_categories_and_legacy_model_path() {
     let (root, e) = engine();
-    let env = fixture_file(root.path(), "apps/mineru/4.1.2/env/test");
+    let env = fixture_file(root.path(), &runtime("4.1.2", "env/test"));
     let model = fixture_file(root.path(), "models/mineru/test");
     let data = fixture_file(root.path(), "instances/mineru/data/test");
     e.remove_with_options("mineru", uninstall_options(true, false, false))
@@ -448,7 +460,7 @@ fn uninstall_never_follows_links_or_deletes_through_symlink_ancestors() {
     assert!(outside.exists());
     assert!(!root.path().join("models/mineru").exists());
     let id = e.add_release("mineru", "4.0.12").unwrap();
-    let env = fixture_file(root.path(), "apps/mineru/4.0.12/env/test");
+    let env = fixture_file(root.path(), &runtime("4.0.12", "env/test"));
     fs::remove_dir(root.path().join("models")).unwrap();
     symlink(external.path(), root.path().join("models")).unwrap();
     assert!(e
@@ -460,7 +472,7 @@ fn uninstall_never_follows_links_or_deletes_through_symlink_ancestors() {
 #[test]
 fn uninstall_persistence_failure_happens_before_file_deletion() {
     let (root, e) = engine();
-    let env = fixture_file(root.path(), "apps/mineru/4.1.2/env/test");
+    let env = fixture_file(root.path(), &runtime("4.1.2", "env/test"));
     fs::create_dir(root.path().join("services.json.tmp")).unwrap();
     assert!(e
         .remove_with_options("mineru", uninstall_options(true, true, true))
@@ -785,4 +797,199 @@ fn auto_start_clears_a_stale_interrupted_record_after_an_unclean_exit() {
     wait(&loaded, &id, "running");
     assert!(loaded.logs(&id).unwrap().contains("cleared the record"));
     loaded.shutdown();
+}
+
+/// services.json as an older Flint wrote it: MinerU releases with no runtime,
+/// environments under apps/<recipe>/<version>.
+fn legacy_folder(root: &std::path::Path) {
+    let mut configs = Vec::new();
+    for (id, version, port) in [("mineru", "4.1.2", 8000), ("mineru-4-0-12", "4.0.12", 8001)] {
+        let mut c = serde_json::to_value(Config::mineru()).unwrap();
+        c["id"] = id.into();
+        c["version"] = version.into();
+        c["name"] = format!("MinerU {version}").into();
+        c["port"] = port.into();
+        c["installed"] = true.into();
+        c["modelsReady"] = true.into();
+        c.as_object_mut().unwrap().remove("runtime");
+        configs.push(c);
+    }
+    fs::write(
+        root.join("services.json"),
+        serde_json::to_vec(&configs).unwrap(),
+    )
+    .unwrap();
+    for version in ["4.1.2", "4.0.12"] {
+        fixture_file(root, &format!("apps/mineru/{version}/env/marker"));
+        fs::write(
+            root.join(format!("apps/mineru/{version}/requirements.lock")),
+            format!("mineru=={version}\n"),
+        )
+        .unwrap();
+    }
+    fixture_file(root, "models/mineru/weights");
+    fixture_file(root, "models/mineru-4.0.12/weights");
+}
+
+#[test]
+fn older_installs_move_into_the_runtime_store_without_losing_anything() {
+    let root = tempfile::tempdir().unwrap();
+    legacy_folder(root.path());
+    let e = Engine::new(root.path().into(), "/missing-uv".into()).unwrap();
+    for (id, version) in [("mineru", "4.1.2"), ("mineru-4-0-12", "4.0.12")] {
+        let c = e.view(id).unwrap().config;
+        let dir = root.path().join(runtime(version, ""));
+        assert_eq!(
+            c.runtime.as_deref(),
+            Some(
+                runtime(version, "")
+                    .trim_start_matches("runtimes/")
+                    .trim_end_matches('/')
+            )
+        );
+        assert!(c.installed && c.models_ready, "install state kept");
+        assert_eq!(
+            fs::read_to_string(dir.join("env/marker")).unwrap(),
+            "keep until selected"
+        );
+        let record: serde_json::Value =
+            serde_json::from_slice(&fs::read(dir.join("runtime.json")).unwrap()).unwrap();
+        assert_eq!(record["version"], version);
+        assert_eq!(record["migratedFrom"], format!("apps/mineru/{version}"));
+        assert_eq!(record["lockHash"].as_str().unwrap().len(), 64);
+    }
+    // Moved, not copied; models stay where they were.
+    assert!(!root.path().join("apps").exists());
+    assert!(root.path().join("models/mineru/weights").exists());
+    assert!(root.path().join("models/mineru-4.0.12/weights").exists());
+    let listed = e.runtimes().unwrap();
+    assert_eq!(listed.len(), 2);
+    assert!(listed
+        .iter()
+        .all(|r| r.installed && r.size_bytes > 0 && r.services.len() == 1));
+    // The reference is saved, so the next launch has nothing to do.
+    let saved = fs::read_to_string(root.path().join("services.json")).unwrap();
+    assert!(saved.contains("\"runtime\""));
+    let again = Engine::new(root.path().into(), "/missing-uv".into()).unwrap();
+    assert_eq!(
+        again.view("mineru").unwrap().config.runtime,
+        e.view("mineru").unwrap().config.runtime
+    );
+    // Removing the environment deletes the runtime, not the other release's.
+    again
+        .remove_with_options("mineru-4-0-12", uninstall_options(true, false, false))
+        .unwrap();
+    assert!(!root.path().join(runtime("4.0.12", "")).exists());
+    assert!(root.path().join(runtime("4.1.2", "env/marker")).exists());
+    assert!(root.path().join("models/mineru-4.0.12/weights").exists());
+}
+
+#[test]
+fn a_service_left_running_keeps_its_environment_until_a_later_launch() {
+    let root = tempfile::tempdir().unwrap();
+    legacy_folder(root.path());
+    fixture_file(root.path(), "instances/mineru/active.json");
+    fs::write(
+        root.path().join("instances/mineru/active.json"),
+        r#"{"pid":4000000,"port":8000}"#,
+    )
+    .unwrap();
+    let e = Engine::new(root.path().into(), "/missing-uv".into()).unwrap();
+    assert!(e.view("mineru").unwrap().config.runtime.is_none());
+    assert!(root.path().join("apps/mineru/4.1.2/env/marker").exists());
+    // The other release is not running, so it moves.
+    assert!(e.view("mineru-4-0-12").unwrap().config.runtime.is_some());
+    assert!(root.path().join(runtime("4.0.12", "env/marker")).exists());
+    e.acknowledge("mineru").unwrap();
+    drop(e);
+    let later = Engine::new(root.path().into(), "/missing-uv".into()).unwrap();
+    assert!(later.view("mineru").unwrap().config.runtime.is_some());
+    assert!(root.path().join(runtime("4.1.2", "env/marker")).exists());
+    assert!(!root.path().join("apps").exists());
+}
+
+#[test]
+fn runtime_references_cannot_point_elsewhere() {
+    let root = tempfile::tempdir().unwrap();
+    for bad in ["mineru/4.0.12+cpu", "other/4.1.2+cpu", "mineru/../../x+cpu"] {
+        let mut c = serde_json::to_value(Config::mineru()).unwrap();
+        c["runtime"] = bad.into();
+        fs::write(
+            root.path().join("services.json"),
+            serde_json::to_vec(&vec![c]).unwrap(),
+        )
+        .unwrap();
+        let error = Engine::new(root.path().into(), "/missing-uv".into())
+            .err()
+            .expect("refused");
+        assert_eq!(error.code(), "runtime_invalid", "{bad}");
+    }
+}
+
+/// A real environment still runs its console scripts after it moves: Flint
+/// runs them through the environment's Python, not the launcher, which has
+/// the old path baked in.
+#[test]
+fn a_moved_environment_still_runs_its_console_scripts() {
+    let Some(uv) = std::env::var_os("FLINT_TEST_UV") else {
+        eprintln!("skipped: set FLINT_TEST_UV to a uv binary");
+        return;
+    };
+    let root = tempfile::tempdir().unwrap();
+    legacy_folder(root.path());
+    let env = root.path().join("apps/mineru/4.1.2/env");
+    fs::remove_dir_all(&env).unwrap();
+    let run = |cmd: &mut std::process::Command| {
+        let out = cmd
+            .env("UV_PYTHON_DOWNLOADS", "never")
+            .env("UV_OFFLINE", "true")
+            .env("UV_CACHE_DIR", root.path().join("cache/uv"))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out
+    };
+    run(std::process::Command::new(&uv)
+        .args(["venv", "--python", &python()])
+        .arg(&env));
+    // A minimal wheel with a `mineru-kit` console script, built offline.
+    let wheel = root.path().join("flintfixture-1.0-py3-none-any.whl");
+    let script = r#"
+import sys, zipfile
+files = {
+    "flintfixture.py": "import sys\ndef main():\n    print('relocated', *sys.argv[1:])\n",
+    "flintfixture-1.0.dist-info/METADATA": "Metadata-Version: 2.1\nName: flintfixture\nVersion: 1.0\n",
+    "flintfixture-1.0.dist-info/WHEEL": "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+    "flintfixture-1.0.dist-info/entry_points.txt": "[console_scripts]\nmineru-kit = flintfixture:main\n",
+}
+files["flintfixture-1.0.dist-info/RECORD"] = "".join(f"{n},,\n" for n in files) + "flintfixture-1.0.dist-info/RECORD,,\n"
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    for name, text in files.items():
+        z.writestr(name, text)
+"#;
+    run(std::process::Command::new(python())
+        .args(["-c", script])
+        .arg(&wheel));
+    let env_python = if cfg!(windows) {
+        env.join("Scripts/python.exe")
+    } else {
+        env.join("bin/python")
+    };
+    run(std::process::Command::new(&uv)
+        .args(["pip", "install", "--python"])
+        .arg(&env_python)
+        .arg(&wheel));
+
+    let e = Engine::new(root.path().into(), "/missing-uv".into()).unwrap();
+    let c = e.view("mineru").unwrap().config;
+    assert!(!env.exists());
+    let out = run(e.script(&c, "mineru-kit").arg("ok"));
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "relocated ok");
+    let missing = e.script(&c, "not-installed").output().unwrap();
+    assert!(!missing.status.success());
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("console script not found"));
 }

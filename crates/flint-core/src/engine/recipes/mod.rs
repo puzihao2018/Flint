@@ -14,6 +14,9 @@ pub mod mineru;
 pub(crate) trait Recipe: Sync {
     /// The package ID, as in the catalog and `Config::recipe`.
     fn id(&self) -> &'static str;
+    /// The runtime variant this build installs on this machine, one of
+    /// [`super::VARIANTS`].
+    fn variant(&self) -> &'static str;
     /// The catalog shown in the app store: name, description, releases.
     fn catalog(&self) -> Value;
     /// A fresh configuration for `version`, before Flint assigns an ID and port.

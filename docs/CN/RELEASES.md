@@ -9,7 +9,8 @@
 - 每个内置应用包是 `registry/` 下的一个文件（如 registry/mineru.json），包含 ID、名称、英文描述、上游地址、协议和 `categories`（documents、llm、speech、image、search、browser、data、developer），并在 `crates/flint-core/src/engine/recipes/` 中有对应配方、登记在 `recipes::all()`。`flint catalog --json` 和 socket 的 `catalog` 方法返回全部应用包，每个版本列出已登记的服务。
 - registry/mineru.json 的 releases：version、label、python、api、releaseUrl、notes。
 - 每个支持的 Release 都有独立的 Python 3.12 依赖锁，覆盖 macOS arm64、Linux x64 和 Windows x64（`registry/mineru[-<版本>]-<平台>.lock`）；4.0.12 与 4.1.2 分别锁定全部依赖，不能只替换主包版本。Linux 和 Windows 的锁由 `uv pip compile mineru==<版本> --python-version 3.12 --python-platform <平台>` 生成，并以 macOS 锁作为约束（平台为 `x86_64-manylinux_2_34` 和 `x86_64-pc-windows-msvc`）；`.github/workflows/mineru.yml` 每周安装并实际调用验证。
-- apps/<recipe>/<version>/env 与 requirements.lock 保存环境及精确依赖。实例 ID、数据目录和模型目录隔离；4.1.2 保留原路径，避免迁移或重下现有环境。
+- 每个版本安装到一个运行时 `runtimes/<应用包>/<版本>+<变体>/`，其中保存环境、requirements.lock 和 runtime.json（版本、变体、锁文件哈希、安装与最近使用时间）。MinerU 在 macOS 使用 `metal` 变体，Windows 使用 `directml`，Linux 使用 `cpu`。实例 ID、数据目录和模型目录隔离，模型保留原路径。
+- Flint 0.1.15 及更早版本安装在 `apps/<应用包>/<版本>/` 的环境，会在新版 Flint 首次启动时移入运行时目录。这只是重命名，不会重新下载，模型也不移动。上次退出时仍在运行的服务会保留原目录，下次启动再迁移。Flint 通过运行时自带的 Python 调用其命令行入口，因此移动后的环境照常可用。
 - 同一应用每个版本一个实例；多个版本可以分别启停。创建新实例时选择未使用端口，此后冲突报错，不会默默换端口。
 - 运行中不能改配置，版本不能原地覆盖，健康检查校验实际 version、API 特征和 model ID。
 - 旧 services.json 没有 version 的 MinerU 实例按 4.1.2 兼容读取，并保留安装状态、配置及端口。

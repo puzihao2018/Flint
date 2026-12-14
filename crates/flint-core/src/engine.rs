@@ -23,8 +23,10 @@ pub use events::Event;
 mod ports;
 pub(crate) mod recipes;
 mod removal;
+mod runtimes;
 pub use ports::ensure_port_free;
 pub use removal::{RemovalOptions, RemovalPreview};
+pub use runtimes::{RuntimeInfo, RuntimeRecord, VARIANTS};
 
 pub use crate::message::Message;
 pub type Result<T> = std::result::Result<T, Message>;
@@ -70,6 +72,10 @@ pub struct Config {
     pub installed: bool,
     #[serde(default)]
     pub models_ready: bool,
+    /// The runtime a built-in service runs on, `<package>/<version>+<variant>`
+    /// (see the runtime store). Custom services have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<String>,
     /// Start this service whenever its host (the desktop app or
     /// `flint serve`) starts.
     #[serde(default)]
@@ -88,6 +94,13 @@ impl Config {
         let recipe = recipes::find(&self.recipe);
         if let Some(recipe) = recipe {
             recipe.validate(self)?;
+        }
+        if let Some(reference) = &self.runtime {
+            match runtimes::parse(reference) {
+                Some((package, version, _))
+                    if recipe.is_some() && package == self.recipe && version == self.version => {}
+                _ => return Err(msg!("runtime_invalid", runtime = reference)),
+            }
         }
         if self.name.trim().is_empty() || self.name.len() > 120 {
             return Err(msg!("name_required"));
@@ -237,6 +250,7 @@ impl Engine {
                 },
             );
         }
+        engine.migrate_runtimes();
         engine.save()?;
         Ok(engine)
     }
@@ -278,11 +292,20 @@ impl Engine {
         Ok(self.instance_dir(id).join("service.log"))
     }
     fn env_dir(&self, c: &Config) -> PathBuf {
-        self.root
-            .join("apps")
-            .join(&c.recipe)
-            .join(&c.version)
-            .join("env")
+        self.runtime_dir(c).join("env")
+    }
+    /// A command that runs console script `name` from this service's runtime.
+    /// It runs the entry point through the runtime's Python instead of the
+    /// generated launcher, because launchers embed the absolute path of the
+    /// environment they were installed into and break when it moves.
+    pub fn script(&self, c: &Config, name: &str) -> Command {
+        const SHIM: &str = "import sys;from importlib.metadata import entry_points as e;\
+n=sys.argv[1];p=list(e(group='console_scripts',name=n));\
+p or sys.exit('console script not found: '+n);sys.argv=[n]+sys.argv[2:];\
+sys.exit(p[0].load()())";
+        let mut cmd = Command::new(self.bin(c, "python"));
+        cmd.args(["-P", "-c", SHIM, name]);
+        cmd
     }
     fn bin(&self, c: &Config, name: &str) -> PathBuf {
         if cfg!(windows) {
@@ -348,6 +371,7 @@ impl Engine {
             if c.id.is_empty() {
                 c.id = uuid::Uuid::new_v4().to_string();
                 c.recipe = "custom".into();
+                c.runtime = None;
                 c.installed = c.install_steps.is_empty();
                 c.models_ready = true;
             } else {
@@ -356,6 +380,7 @@ impl Engine {
                     return Err(msg!("stop_before_edit"));
                 }
                 c.recipe = old.view.config.recipe.clone();
+                c.runtime = old.view.config.runtime.clone();
                 if c.version != old.view.config.version {
                     return Err(msg!("release_immutable"));
                 }
@@ -385,9 +410,9 @@ impl Engine {
     }
     /// Select an adapted release without replacing another installed version.
     pub fn add_release(&self, recipe: &str, version: &str) -> Result<String> {
-        let mut c = recipes::find(recipe)
-            .ok_or_else(|| msg!("recipe_unknown"))?
-            .new_instance(version)?;
+        let package = recipes::find(recipe).ok_or_else(|| msg!("recipe_unknown"))?;
+        let mut c = package.new_instance(version)?;
+        c.runtime = Some(runtimes::reference(recipe, version, package.variant()));
         let mut inner = self.state();
         if let Some(e) = inner
             .values()
@@ -695,7 +720,9 @@ impl Engine {
     }
     fn install_inner(&self, c: &Config, cancel: &AtomicBool) -> Result<()> {
         if let Some(recipe) = recipes::find(&c.recipe) {
-            return recipe.install(self, c, cancel);
+            recipe.install(self, c, cancel)?;
+            self.touch_runtime(c, |r| r.installed_at = Some(now()))?;
+            return Ok(());
         }
         // A custom service: run its declared install steps in its own directory.
         self.update(&c.id, |e| e.view.config.installed = false);
@@ -806,6 +833,7 @@ impl Engine {
                             e.view.stage = None;
                         });
                         self.log(&c.id, msg!("check_passed"));
+                        let _ = self.touch_runtime(c, |r| r.last_used = Some(now()));
                     } else {
                         self.update(&c.id, |e| {
                             e.view.status = Status::Running;

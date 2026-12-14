@@ -9,7 +9,7 @@ On macOS, the data root is `~/Library/Application Support/local.flint.services/`
 | Path under the data root | Contents |
 |---|---|
 | services.json | Service configuration, written atomically |
-| apps/mineru/&lt;version&gt;/env/ | Version-specific Python environment |
+| runtimes/&lt;package&gt;/&lt;version&gt;+&lt;variant&gt;/ | The runtime store: one environment (`env/`), its `requirements.lock` and `runtime.json` per package, version and hardware variant (cpu, metal, cuda12, directml, vulkan, rocm). Services point at one with `runtime` in services.json, so several can share it. `flint runtime ls` lists them. |
 | runtimes/python/ | Python managed by uv |
 | models/mineru/ and models/mineru-4.0.12/ | Models. The original 4.1 location is retained for compatibility. |
 | instances/&lt;id&gt;/data/ | Application settings and persistent data |
