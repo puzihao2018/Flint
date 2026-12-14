@@ -226,5 +226,8 @@
   "约 {size}": "约 {size}",
   "tier.flash": "轻量",
   "tier.basic": "基础",
-  "tier.standard": "标准"
+  "tier.standard": "标准",
+  "Convert PDF, Word, PowerPoint, HTML and images to Markdown, JSON or HTML through a local HTTP API. Runs on the CPU.": "通过本地 HTTP API 将 PDF、Word、PowerPoint、HTML 和图片转换为 Markdown、JSON 或 HTML，使用 CPU 运行。",
+  "Converts documents with Docling's standard pipeline: layout analysis, tables, and OCR for scanned pages.": "使用 Docling 标准流程转换文档：版面分析、表格识别，扫描页使用 OCR。",
+  "安装 {name}": "安装 {name}"
 }

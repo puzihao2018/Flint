@@ -75,6 +75,8 @@ type Config = {
   id: string;
   name: string;
   recipe: string;
+  /** The runtime this service runs on, "package/version+variant". */
+  runtime?: string | null;
   port: number;
   command: string;
   cwd: string;
@@ -138,7 +140,13 @@ type Release = {
    */
   sizes?: Record<
     string,
-    { environment: number; models?: Record<string, number> }
+    {
+      environment: number;
+      /** Model bytes per tier, for packages with tiers (MinerU). */
+      models?: Record<string, number>;
+      /** Models or other files the install downloads, for packages without tiers. */
+      downloads?: number;
+    }
   >;
 };
 /** "About 0.6 GB" lines for a release on this platform, measured only. */
@@ -147,7 +155,7 @@ const measuredSizes = (r: Release | undefined, platform: string) => {
   if (!s) return [];
   const tiers = Object.entries(s.models ?? {});
   return tiers.length === 0
-    ? [{ tier: null, bytes: s.environment }]
+    ? [{ tier: null, bytes: s.environment + (s.downloads ?? 0) }]
     : tiers.map(([tier, models]) => ({
         tier,
         bytes: s.environment + models,
@@ -189,6 +197,10 @@ const PackageIcon = ({ p }: { p: Package }) =>
   ) : (
     <>{p.name.slice(0, 1)}</>
   );
+/** Built-in apps come from the catalog; "custom" is the user's own command. */
+const builtin = (c: { recipe: string }) => c.recipe !== "custom";
+/** "cpu" from "docling/1.42.0+cpu". */
+const runtimeVariant = (c: Config) => c.runtime?.split("+")[1] ?? "";
 const protocolLabel = (protocol: string) =>
   protocol === "mcp-http" ? "MCP" : "HTTP API";
 /** "GitHub · owner" for a GitHub URL, otherwise the host name. */
@@ -651,11 +663,22 @@ function App() {
       {t(labels[s.status] ?? s.status)}
     </span>
   );
-  const badge = (s: Service) => (
-    <div className={`app-icon ${s.config.recipe === "mineru" ? "mineru" : ""}`}>
-      {s.config.recipe === "mineru" ? "M" : <Server size={24} />}
-    </div>
-  );
+  const packageOf = (c: Config) => data?.catalog.find((p) => p.id === c.recipe);
+  const packageName = (c: Config) => packageOf(c)?.name ?? c.recipe;
+  const badge = (s: Service) => {
+    const p = packageOf(s.config);
+    return (
+      <div className={`app-icon ${builtin(s.config) ? "mineru" : ""}`}>
+        {s.config.recipe === "mineru" ? (
+          "M"
+        ) : p ? (
+          <PackageIcon p={p} />
+        ) : (
+          <Server size={24} />
+        )}
+      </div>
+    );
+  };
   const control = (s: Service, small = false) => {
     const working = ["starting", "installing", "stopping", "removing"].includes(
       s.status,
@@ -1380,8 +1403,8 @@ function App() {
                 {t("运行日志")}
               </button>
               <span>
-                {current.config.recipe === "mineru"
-                  ? `MinerU ${current.config.version}`
+                {builtin(current.config)
+                  ? `${packageName(current.config)} ${current.config.version}`
                   : current.config.protocol.toUpperCase()}
               </span>
             </div>
@@ -1504,10 +1527,12 @@ function App() {
                     <strong>
                       {current.config.recipe === "mineru"
                         ? "Python 3.12.12"
-                        : t("已有项目环境")}
+                        : builtin(current.config)
+                          ? (current.config.runtime ?? "")
+                          : t("已有项目环境")}
                     </strong>
                     <small>
-                      {current.config.recipe === "mineru"
+                      {builtin(current.config)
                         ? t("Flint 独立管理")
                         : t("保留项目原有文件")}
                     </small>
@@ -1529,7 +1554,9 @@ function App() {
                             basic: t("基础解析 · OCR"),
                             flash: t("轻量模式 · 无模型预下载"),
                           }[current.config.tier]
-                        : t("由你提供启动命令")}
+                        : builtin(current.config)
+                          ? runtimeVariant(current.config).toUpperCase()
+                          : t("由你提供启动命令")}
                     </small>
                   </div>
                 </div>
@@ -1562,7 +1589,11 @@ function App() {
                         ? current.config.installed
                           ? t("继续部署")
                           : t("安装 MinerU")
-                        : t("安装项目依赖")}
+                        : builtin(current.config)
+                          ? t("安装 {name}", {
+                              name: packageName(current.config),
+                            })
+                          : t("安装项目依赖")}
                     </button>
                   ) : (
                     control(current)
@@ -1642,7 +1673,7 @@ function App() {
                   <div className="quiet-note">
                     <Server size={16} />
                     <span>
-                      {current.config.recipe === "mineru"
+                      {builtin(current.config)
                         ? t("首次部署会下载依赖和模型。")
                         : t(
                             "命令中的 ${port} 会替换为上方端口；仅填写端口不会改变程序本身的行为。",
@@ -1840,7 +1871,7 @@ function App() {
               <label>
                 {t("服务类型")}
                 <select
-                  disabled={modal.recipe === "mineru"}
+                  disabled={builtin(modal)}
                   value={modal.protocol}
                   onChange={(e) =>
                     setModal({
@@ -1897,6 +1928,11 @@ function App() {
                   )}
                 </p>
               </>
+            ) : builtin(modal) ? (
+              <p className="form-hint">
+                Release {modal.version}{" "}
+                {t("· 在应用市场选择其他版本，已有环境将保留。")}
+              </p>
             ) : (
               <>
                 <label>

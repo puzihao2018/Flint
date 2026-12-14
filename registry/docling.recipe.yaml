@@ -1,0 +1,34 @@
+# Docling Serve: document conversion as a local HTTP API.
+# See docs/EN/RECIPES.md. Locks: scripts/lock-recipe.py docling
+schemaVersion: "0.3"
+id: docling
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  packages: ["docling-serve==${version}"]
+  lockedAt: "2026-12-14T00:00:00Z"
+  indexes:
+    # PyPI's Linux torch wheels bundle CUDA (several GB); use the CPU build.
+    linux-x64: ["https://download.pytorch.org/whl/cpu"]
+variants: [cpu]
+parameters:
+  port:
+    default: 5001
+env:
+  DOCLING_SERVE_ARTIFACTS_PATH: "${cacheDir}/models"
+  DOCLING_SERVE_ENABLE_UI: "false"
+install:
+  - script: docling-tools
+    args: [models, download, --output-dir, "${cacheDir}/models"]
+    label: Download layout, table and OCR models
+service:
+  protocol: http-api
+  run:
+    script: docling-serve
+    args: [run, --host, "${host}", --port, "${port}"]
+  # Answers only once the models are loaded.
+  healthPath: /ready
+  check:
+    - path: status
+      equals: ok
