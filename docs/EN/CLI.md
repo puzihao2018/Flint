@@ -28,7 +28,9 @@ The app ships `flint` next to itself:
 | `flint catalog` | List the built-in packages, their releases and which are registered. Works without a running Flint. |
 | `flint doctor` | Describe this machine: OS, CPU architecture, glibc, memory, GPUs with VRAM, the GPU interfaces available (Metal, CUDA, DirectML, Vulkan, ROCm), the runtime variants Flint can install, and the variant each built-in package uses. Works without a running Flint. |
 | `flint runtime ls` | List installed runtimes (one per package, version and hardware variant) with size, path and the services using them |
-| `flint add-release <package> <version>` | Register a built-in release, e.g. `flint add-release mineru 4.1.2` |
+| `flint add-release <package> <version>` | Register a built-in release as a new service, e.g. `flint add-release mineru 4.1.2`. To change an existing service's version, use `flint switch` instead. |
+| `flint versions <id>` | List the versions a built-in service can switch to: current, previous, installed (no download), and whether it keeps the data folder |
+| `flint switch <id> <version>[+<variant>]` | Switch a built-in service to another version, keeping its ID, port, settings and data, e.g. `flint switch mineru 4.0.12`. It stops the service, installs the version if needed, starts it and waits for the health check; if anything fails, Flint switches back by itself and the command exits 1 with the reason (`switch_rolled_back`). A service that was stopped is started for the check and stopped again. |
 | `flint remove <id>` | Unregister it, stopping it first. Add `--delete-data`, `--delete-environment` or `--delete-models` to delete files too. |
 | `flint acknowledge <id>` | Clear the record left when Flint quit while it ran |
 | `flint model <id> <path-or-repo>` | Choose the model a built-in service loads (llama.cpp): an absolute path to a `.gguf` file or a Hugging Face repository id; `--clear` removes it |
@@ -39,7 +41,7 @@ The app ships `flint` next to itself:
 | `flint call <method> [json]` | Send a raw request (see below) |
 | `flint serve` | Manage services without the app, until Ctrl-C or SIGTERM. Starts the services marked with `auto-start` (skip with `--no-auto-start`) and stops its services on exit. |
 
-`start`, `stop` and `install` wait by default. Pass `--no-wait` to return as soon as the request is accepted, or `--timeout <seconds>` to give up waiting.
+`start`, `stop`, `install` and `switch` wait by default. Pass `--no-wait` to return as soon as the request is accepted, or `--timeout <seconds>` to give up waiting.
 
 Global options: `--json`, and `--data-dir <dir>` (or `FLINT_DATA_DIR`) to use another data folder.
 
@@ -75,6 +77,6 @@ Send one JSON object per line and read one reply per line:
 {"id": 1, "result": null}
 ```
 
-The methods are `hello`, `snapshot`, `catalog`, `runtimes`, `doctor`, `get`, `save`, `add_release`, `read_manifest`, `install`, `start`, `stop`, `set_auto_start`, `acknowledge`, `removal_preview`, `remove`, `logs`, `log_path` and `subscribe`. Errors come back as `{"id": 1, "error": {"code", "params", "message"}}`. After `subscribe`, the reply carries a snapshot, and from then on the connection only carries events: `{"event": "service_changed", "service": {...}}` or `{"event": "service_removed", "id": "..."}`. Blank lines are keep-alives.
+The methods are `hello`, `snapshot`, `catalog`, `runtimes`, `doctor`, `get`, `save`, `add_release`, `versions`, `switch`, `read_manifest`, `install`, `start`, `stop`, `set_auto_start`, `acknowledge`, `removal_preview`, `remove`, `logs`, `log_path` and `subscribe`. Errors come back as `{"id": 1, "error": {"code", "params", "message"}}`. After `subscribe`, the reply carries a snapshot, and from then on the connection only carries events: `{"event": "service_changed", "service": {...}}` or `{"event": "service_removed", "id": "..."}`. Blank lines are keep-alives.
 
 The socket is unauthenticated within your user account, like the files in your data folder. Anything that runs as you can start the commands you have registered.

@@ -28,7 +28,9 @@
 | `flint catalog` | 列出内置应用包、各版本及已登记的服务；Flint 未运行时也可用 |
 | `flint doctor` | 描述本机：系统、CPU 架构、glibc、内存、显卡及显存、可用的 GPU 接口（Metal、CUDA、DirectML、Vulkan、ROCm）、Flint 可安装的运行时变体，以及各内置应用包使用的变体；Flint 未运行时也可用 |
 | `flint runtime ls` | 列出已安装的运行时（每个应用包、版本和硬件变体一个），含大小、路径及使用它的服务 |
-| `flint add-release <应用包> <版本>` | 登记内置版本，例如 `flint add-release mineru 4.1.2` |
+| `flint add-release <应用包> <版本>` | 把内置版本登记为一个新服务，例如 `flint add-release mineru 4.1.2`。要更换已有服务的版本，请用 `flint switch` |
+| `flint versions <id>` | 列出内置服务可切换的版本：当前、上一个、已安装（无需下载），以及是否沿用数据文件夹 |
+| `flint switch <id> <版本>[+<变体>]` | 把内置服务切换到另一个版本，保留 ID、端口、设置和数据，例如 `flint switch mineru 4.0.12`。会先停止服务，按需安装该版本，再启动并等待健康检查；任何一步失败，Flint 会自动切换回原版本，命令以退出码 1 返回原因（`switch_rolled_back`）。原本停止的服务会为检查而启动，检查后再停止 |
 | `flint remove <id>` | 取消登记（运行中会先停止）。加 `--delete-data`、`--delete-environment` 或 `--delete-models` 同时删除文件 |
 | `flint acknowledge <id>` | 清除 Flint 在服务运行时退出留下的记录 |
 | `flint model <id> <路径或仓库>` | 选择内置服务加载的模型（llama.cpp）：`.gguf` 文件的绝对路径或 Hugging Face 仓库 ID；`--clear` 清除 |
@@ -39,7 +41,7 @@
 | `flint call <方法> [json]` | 发送原始请求（见下文） |
 | `flint serve` | 不打开应用直接管理服务，直到 Ctrl-C 或 SIGTERM；启动时自动启动设为 `auto-start` 的服务（加 `--no-auto-start` 跳过），退出时停止其服务 |
 
-`start`、`stop`、`install` 默认会等待。传 `--no-wait` 在请求被接受后立即返回，或用 `--timeout <秒>` 限制等待时间。
+`start`、`stop`、`install`、`switch` 默认会等待。传 `--no-wait` 在请求被接受后立即返回，或用 `--timeout <秒>` 限制等待时间。
 
 全局选项：`--json`；`--data-dir <目录>`（或 `FLINT_DATA_DIR`）使用其他数据目录。
 
@@ -75,6 +77,6 @@ flint stop "$id"
 {"id": 1, "result": null}
 ```
 
-方法有 `hello`、`snapshot`、`catalog`、`runtimes`、`doctor`、`get`、`save`、`add_release`、`read_manifest`、`install`、`start`、`stop`、`set_auto_start`、`acknowledge`、`removal_preview`、`remove`、`logs`、`log_path` 和 `subscribe`。错误以 `{"id": 1, "error": {"code", "params", "message"}}` 返回。`subscribe` 的回复携带一份快照，此后该连接只传输事件：`{"event": "service_changed", "service": {...}}` 或 `{"event": "service_removed", "id": "..."}`。空行用于保活。
+方法有 `hello`、`snapshot`、`catalog`、`runtimes`、`doctor`、`get`、`save`、`add_release`、`versions`、`switch`、`read_manifest`、`install`、`start`、`stop`、`set_auto_start`、`acknowledge`、`removal_preview`、`remove`、`logs`、`log_path` 和 `subscribe`。错误以 `{"id": 1, "error": {"code", "params", "message"}}` 返回。`subscribe` 的回复携带一份快照，此后该连接只传输事件：`{"event": "service_changed", "service": {...}}` 或 `{"event": "service_removed", "id": "..."}`。空行用于保活。
 
 在你的用户账户内，这个 socket 不做额外认证，与数据目录中的文件一样：任何以你的身份运行的程序都能启动你登记过的命令。

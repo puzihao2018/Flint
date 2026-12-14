@@ -57,6 +57,19 @@ pub enum Request {
     Stop {
         id: String,
     },
+    /// The versions a built-in service can switch to, with which are
+    /// installed and which keep its data folder.
+    Versions {
+        id: String,
+    },
+    /// Switch a built-in service to another version (`"4.0.12"` or
+    /// `"4.0.12+cpu"`), keeping its ID, port, settings and data. Returns at
+    /// once; the view's `switch` field follows the switch, which rolls back
+    /// by itself if the new version fails its check.
+    Switch {
+        id: String,
+        version: String,
+    },
     /// Start (or stop starting) a service whenever Flint starts.
     SetAutoStart {
         id: String,
@@ -128,6 +141,8 @@ impl Engine {
             Request::Install { id } => ok(self.install(&id)?),
             Request::Start { id } => ok(self.start(&id)?),
             Request::Stop { id } => ok(self.stop(&id)?),
+            Request::Versions { id } => ok(self.versions(&id)?),
+            Request::Switch { id, version } => ok(self.switch(&id, &version)?),
             Request::SetAutoStart { id, enabled } => ok(self.set_auto_start(&id, enabled)?),
             Request::Acknowledge { id } => ok(self.acknowledge(&id)?),
             Request::RemovalPreview { id } => ok(self.removal_preview(&id)?),
@@ -153,6 +168,10 @@ mod tests {
         let r: Request =
             serde_json::from_str(r#"{"method":"remove","params":{"id":"a"}}"#).unwrap();
         assert!(matches!(r, Request::Remove { options, .. } if !options.data));
+        let r: Request =
+            serde_json::from_str(r#"{"method":"switch","params":{"id":"a","version":"1+cpu"}}"#)
+                .unwrap();
+        assert!(matches!(r, Request::Switch { version, .. } if version == "1+cpu"));
         assert!(serde_json::from_str::<Request>(r#"{"method":"format_disk"}"#).is_err());
         assert!(
             serde_json::from_str::<Request>(r#"{"method":"stop","params":{"id":"a","x":1}}"#)

@@ -21,6 +21,11 @@ pub(crate) trait Recipe: Sync {
     /// [`super::VARIANTS`]; `None` when the machine supports none of the
     /// recipe's variants.
     fn variant(&self) -> Option<&'static str>;
+    /// Every variant this machine can run, best first (the first is
+    /// [`Recipe::variant`]). A switch may pick any of them.
+    fn variants(&self) -> Vec<&'static str> {
+        self.variant().into_iter().collect()
+    }
     /// The catalog shown in the app store: name, description, releases.
     fn catalog(&self) -> Value;
     /// A fresh configuration for `version`, before Flint assigns an ID and port.
@@ -76,7 +81,36 @@ pub(crate) fn all() -> &'static [&'static dyn Recipe] {
 
 /// The built-in recipe with this ID; `None` means a custom service.
 pub(crate) fn find(id: &str) -> Option<&'static dyn Recipe> {
-    all().iter().copied().find(|r| r.id() == id)
+    let found = all().iter().copied().find(|r| r.id() == id);
+    #[cfg(test)]
+    let found = found.or_else(|| {
+        TEST_RECIPES
+            .lock()
+            .unwrap()
+            .iter()
+            .copied()
+            .find(|r| r.id() == id)
+    });
+    found
+}
+
+/// Recipes unit tests register so the engine resolves them like built-ins.
+#[cfg(test)]
+pub(crate) static TEST_RECIPES: std::sync::Mutex<Vec<&'static dyn Recipe>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// The data-compatibility group of a release (`dataCompat` in the catalog).
+/// Releases in the same group read each other's data folder; a release
+/// without one shares the package's default group.
+pub(crate) fn data_compat(recipe: &dyn Recipe, version: &str) -> String {
+    recipe.catalog()["releases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|r| r["version"] == version)
+        .and_then(|r| r["dataCompat"].as_str())
+        .unwrap_or("default")
+        .to_owned()
 }
 
 /// This machine as a catalog platform key, e.g. `macos-arm64`, `linux-x64`.

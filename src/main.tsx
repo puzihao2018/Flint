@@ -90,6 +90,29 @@ type Config = {
   modelsReady: boolean;
   /** Start this service whenever Flint starts. */
   autoStart?: boolean;
+  /** The runtime before the last version switch, for switching back. */
+  previousRuntime?: string | null;
+};
+/** The latest version switch of a service. */
+type SwitchInfo = {
+  from: string;
+  to: string;
+  state: "switching" | "switched" | "rolled_back" | "failed";
+  verified: boolean;
+  freshData: boolean;
+  error: EngineMessage | null;
+};
+/** A version a built-in service can switch to (`versions`). */
+type VersionChoice = {
+  version: string;
+  variant: string;
+  runtime: string;
+  label: string;
+  current: boolean;
+  previous: boolean;
+  installed: boolean;
+  available: boolean;
+  sameData: boolean;
 };
 type Service = {
   config: Config;
@@ -100,6 +123,7 @@ type Service = {
   startedAt: number | null;
   endpoint: string;
   commandPreview: string;
+  switch?: SwitchInfo | null;
 };
 /** An error to show: an engine message, or plain text such as a UI key. */
 type Shown = string | EngineMessage;
@@ -232,6 +256,9 @@ const mcpClientConfig = (s: {
 const builtin = (c: { recipe: string }) => c.recipe !== "custom";
 /** "cpu" from "docling/1.42.0+cpu". */
 const runtimeVariant = (c: Config) => c.runtime?.split("+")[1] ?? "";
+/** "mineru/4.1.2+metal" -> "4.1.2". */
+const runtimeVersion = (runtime?: string | null) =>
+  runtime?.split("/")[1]?.split("+")[0] ?? "";
 const protocolLabel = (protocol: string) =>
   protocol === "mcp-http" ? "MCP" : "HTTP API";
 /** "GitHub · owner" for a GitHub URL, otherwise the host name. */
@@ -553,6 +580,21 @@ function App() {
   }, [data?.services.length]);
   const current =
     data?.services.find((s) => s.config.id === selected) ?? data?.services[0];
+  const [versions, setVersions] = useState<VersionChoice[]>([]);
+  const [switchTarget, setSwitchTarget] = useState<VersionChoice | null>(null);
+  useEffect(() => {
+    if (!current || !builtin(current.config)) {
+      setVersions([]);
+      return;
+    }
+    let alive = true;
+    core<VersionChoice[]>("versions", { id: current.config.id })
+      .then((v) => alive && setVersions(v))
+      .catch(() => alive && setVersions([]));
+    return () => {
+      alive = false;
+    };
+  }, [current?.config.id, current?.config.runtime, current?.switch?.state]);
   useEffect(() => {
     if (tab !== "logs" || !current) return;
     let alive = true;
@@ -598,6 +640,20 @@ function App() {
     } finally {
       setPending(false);
       await refresh();
+    }
+  };
+  const switchVersion = async (s: Service, v: VersionChoice) => {
+    setSwitchTarget(null);
+    setPending(true);
+    try {
+      await core("switch", {
+        id: s.config.id,
+        version: `${v.version}+${v.variant}`,
+      });
+    } catch (e) {
+      setError(shown(e));
+    } finally {
+      setPending(false);
     }
   };
   const launch = async (s: Service) => {
@@ -1173,7 +1229,11 @@ function App() {
                       (r) => r.version === releaseVersion,
                     )?.notes ?? "",
                   )}{" "}
-                  {t("各版本独立安装，可并存并分别设置端口。")}
+                  {data.services.some((s) => s.config.recipe === openPackage.id)
+                    ? t(
+                        "要更换已有服务的版本，请在服务页使用“版本”切换。在这里添加会另建一个服务，与原服务并行运行。",
+                      )
+                    : t("添加后可随时在服务页切换版本。")}
                 </p>
                 <div className="market-footer">
                   <button
@@ -1225,7 +1285,17 @@ function App() {
                       }
                     }}
                   >
-                    {t("查看与部署")}
+                    {data.services.some(
+                      (s) =>
+                        s.config.recipe === openPackage.id &&
+                        s.config.version === releaseVersion,
+                    )
+                      ? t("打开服务")
+                      : data.services.some(
+                            (s) => s.config.recipe === openPackage.id,
+                          )
+                        ? t("作为新服务并行运行")
+                        : t("查看与部署")}
                     <ChevronRight size={15} />
                   </button>
                 </div>
@@ -1634,21 +1704,58 @@ function App() {
                     </strong>
                     <small>{t("固定端口，不自动换号")}</small>
                   </div>
-                  <div>
-                    <label>{t("运行环境")}</label>
-                    <strong>
-                      {current.config.recipe === "mineru"
-                        ? "Python 3.12.12"
-                        : builtin(current.config)
-                          ? (current.config.runtime ?? "")
-                          : t("已有项目环境")}
-                    </strong>
-                    <small>
-                      {builtin(current.config)
-                        ? t("Flint 独立管理")
-                        : t("保留项目原有文件")}
-                    </small>
-                  </div>
+                  {builtin(current.config) ? (
+                    <div>
+                      <label htmlFor="version-select">{t("版本")}</label>
+                      <strong>
+                        {versions.length > 0 ? (
+                          <select
+                            id="version-select"
+                            className="version-select"
+                            value={current.config.runtime ?? ""}
+                            disabled={
+                              pending ||
+                              current.switch?.state === "switching" ||
+                              [
+                                "installing",
+                                "stopping",
+                                "removing",
+                                "interrupted",
+                              ].includes(current.status)
+                            }
+                            onChange={(e) => {
+                              const v = versions.find(
+                                (x) => x.runtime === e.target.value,
+                              );
+                              if (v && !v.current) setSwitchTarget(v);
+                            }}
+                          >
+                            {versions.map((v) => (
+                              <option key={v.runtime} value={v.runtime}>
+                                {v.version} · {v.variant.toUpperCase()}
+                                {v.installed ? t(" · 已安装") : ""}
+                                {v.previous ? t(" · 上一个版本") : ""}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          current.config.version
+                        )}
+                      </strong>
+                      <small>
+                        {current.config.recipe === "mineru"
+                          ? "Python 3.12.12 · "
+                          : ""}
+                        {t("Flint 独立管理")}
+                      </small>
+                    </div>
+                  ) : (
+                    <div>
+                      <label>{t("运行环境")}</label>
+                      <strong>{t("已有项目环境")}</strong>
+                      <small>{t("保留项目原有文件")}</small>
+                    </div>
+                  )}
                   <div>
                     <label>{t("部署状态")}</label>
                     <strong>
@@ -1675,6 +1782,63 @@ function App() {
                     </small>
                   </div>
                 </div>
+                {current.switch?.state === "switching" && (
+                  <div className="switch-note" role="status">
+                    <LoaderCircle className="spin" size={16} />
+                    <span>
+                      {t("正在切换到 {version}…", {
+                        version: runtimeVersion(current.switch.to),
+                      })}{" "}
+                      {current.stage && d(current.stage)}
+                    </span>
+                  </div>
+                )}
+                {current.switch?.state === "switched" && (
+                  <div className="switch-note done" role="status">
+                    <Check size={16} />
+                    <span>
+                      {current.switch.verified
+                        ? t("已切换到 {version}，检查通过。", {
+                            version: runtimeVersion(current.switch.to),
+                          })
+                        : t("已切换到 {version}，下次启动时检查。", {
+                            version: runtimeVersion(current.switch.to),
+                          })}{" "}
+                      {current.switch.freshData &&
+                        t("此版本使用单独的数据文件夹，原来的数据已保留。")}
+                    </span>
+                    {versions.some(
+                      (v) => v.runtime === current.switch?.from,
+                    ) && (
+                      <button
+                        className="text-button"
+                        disabled={
+                          pending ||
+                          (active(current) && current.status !== "running")
+                        }
+                        onClick={() => {
+                          const back = versions.find(
+                            (v) => v.runtime === current.switch?.from,
+                          );
+                          if (back) void switchVersion(current, back);
+                        }}
+                      >
+                        {t("切换回 {version}", {
+                          version: runtimeVersion(current.switch.from),
+                        })}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {(current.switch?.state === "rolled_back" ||
+                  current.switch?.state === "failed") &&
+                  current.switch.error &&
+                  current.error?.code !== current.switch.error.code && (
+                    <div className="service-error">
+                      <AlertCircle size={18} />
+                      <div>{d(current.switch.error)}</div>
+                    </div>
+                  )}
                 <label className="update-toggle auto-start-toggle">
                   <input
                     type="checkbox"
@@ -1734,6 +1898,27 @@ function App() {
                     <Settings2 size={16} />
                     {t("配置服务")}
                   </button>
+                  {builtin(current.config) && (
+                    <button
+                      className="button quiet"
+                      title={t("另建一个服务运行其他版本，使用自己的端口")}
+                      onClick={() => {
+                        const p = packageOf(current.config);
+                        setPage("market");
+                        setMarketPackage(current.config.recipe);
+                        setReleaseVersion(
+                          p?.releases.find(
+                            (r) => r.version !== current.config.version,
+                          )?.version ??
+                            p?.releases[p.releases.length - 1]?.version ??
+                            "",
+                        );
+                      }}
+                    >
+                      <Plus size={16} />
+                      {t("并行运行其他版本")}
+                    </button>
+                  )}
                   <button
                     className="button quiet"
                     onClick={() => setTab("logs")}
@@ -1829,6 +2014,84 @@ function App() {
           >
             <X size={16} />
           </button>
+        </div>
+      )}
+      {switchTarget && current && (
+        <div className="modal-backdrop">
+          <section
+            className="modal removal-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="switch-title"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setSwitchTarget(null);
+            }}
+          >
+            <header>
+              <h2 id="switch-title">
+                {t("将 {name} 切换到 {version}？", {
+                  name: current.config.name,
+                  version: switchTarget.version,
+                })}
+              </h2>
+            </header>
+            <ul className="switch-facts">
+              <li>{t("端口、设置和服务地址保持不变。")}</li>
+              {active(current) && (
+                <li>{t("服务会先停止，切换后自动重新启动。")}</li>
+              )}
+              <li>
+                {switchTarget.installed
+                  ? t("此版本已安装，无需下载。")
+                  : t("此版本尚未安装，切换时会先下载并安装。")}
+              </li>
+              <li>
+                {switchTarget.sameData
+                  ? t("继续使用当前的数据。")
+                  : t(
+                      "此版本使用单独的数据文件夹。当前数据会保留，切换回来时恢复。",
+                    )}
+              </li>
+              {(() => {
+                const releases = packageOf(current.config)?.releases ?? [];
+                const from = releases.find(
+                  (r) => r.version === current.config.version,
+                )?.api;
+                const to = releases.find(
+                  (r) => r.version === switchTarget.version,
+                )?.api;
+                return from && to && from !== to ? (
+                  <li className="warning">
+                    {t(
+                      "接口不同：{from} → {to}。调用此服务的程序可能需要更新。",
+                      { from: t(from), to: t(to) },
+                    )}
+                  </li>
+                ) : null;
+              })()}
+              <li>
+                {t("如果新版本未通过检查，Flint 会自动切换回 {version}。", {
+                  version: current.config.version,
+                })}
+              </li>
+            </ul>
+            <footer>
+              <button
+                className="button secondary"
+                autoFocus
+                onClick={() => setSwitchTarget(null)}
+              >
+                {t("取消")}
+              </button>
+              <button
+                className="button primary"
+                disabled={pending}
+                onClick={() => void switchVersion(current, switchTarget)}
+              >
+                {t("切换版本")}
+              </button>
+            </footer>
+          </section>
         </div>
       )}
       {removal && (
@@ -2016,8 +2279,7 @@ function App() {
             {modal.recipe === "mineru" ? (
               <>
                 <p className="form-hint">
-                  Release {modal.version}{" "}
-                  {t("· 在应用市场选择其他版本，已有环境将保留。")}
+                  Release {modal.version} {t("· 在服务页的“版本”中切换版本。")}
                 </p>
                 <div className="form-row">
                   <label>
@@ -2057,8 +2319,7 @@ function App() {
             ) : builtin(modal) ? (
               <>
                 <p className="form-hint">
-                  Release {modal.version}{" "}
-                  {t("· 在应用市场选择其他版本，已有环境将保留。")}
+                  Release {modal.version} {t("· 在服务页的“版本”中切换版本。")}
                 </p>
                 {packageOf(modal)?.model && (
                   <label>

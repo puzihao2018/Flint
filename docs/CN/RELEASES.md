@@ -2,18 +2,20 @@
 
 [English](../EN/RELEASES.md)
 
-应用身份 recipe 与上游发布版本 version 分开记录。应用市场以 releases 数组展示可安装版本，而不是只提供一个 latest。选择已有版本返回既有服务；选择新版本创建独立服务实例。安装操作始终使用实例记录的精确版本。
+应用身份 recipe 与上游发布版本 version 分开记录。应用市场以 releases 数组展示可安装版本，而不是只提供一个 latest。服务指向一个运行时，可以切换到其他版本（`flint switch`，或服务页的“版本”），同时保留 ID、端口、设置和数据。从应用市场添加版本会另建一个并行运行的服务。安装操作始终使用服务记录的精确版本。
 
 ## 当前实现
 
 - 每个内置应用包是 `registry/` 下的一个文件（如 registry/mineru.json），包含 ID、名称、英文描述、上游地址、协议和 `categories`（documents、llm、speech、image、search、browser、data、developer），并在 `crates/flint-core/src/engine/recipes/` 中有对应配方、登记在 `recipes::all()`。`flint catalog --json` 和 socket 的 `catalog` 方法返回全部应用包，每个版本列出已登记的服务。
 - `support` 列出应用包支持的平台（`macos-arm64`、`linux-x64`、`windows-x64` 等），`requires.glibc` 可指定 Linux 上的最低 glibc 版本，`requires.macos` 可指定最低 macOS 版本。目录据此和硬件探测结果附加 `availability`（`available`、将安装的运行时 `variant`，以及无法运行时的原因 `reason`）。无法在本机运行的应用包仍会显示，但不能安装。应用包页面还会显示可选字段：`license`、`licenseUrl`、`exposes`（`http-api`、`mcp`、`web-ui`）、各版本的 `sizes`（CI 按平台实测的占用空间：`environment` 字节数，以及按模式的 `models` 字节数，或无模式应用安装步骤下载的 `downloads` 字节数；仅适用于某个运行时变体时注明 `variant`；页面只在有实测数据时显示「约 X」，不做估算；mineru.yml 会输出 `MEASURED` 行用于更新）和 `icon`（`data:image/` URI；没有时显示首字母）。
-- registry/mineru.json 的 releases：version、label、python、api、releaseUrl、notes。
+- registry/mineru.json 的 releases：version、label、python、api、releaseUrl、notes 和 `dataCompat`。
+- `dataCompat` 是版本的数据兼容组。服务在同组版本之间切换时沿用同一个数据文件夹；未声明的版本属于应用包的默认组。跨组切换时，当前数据文件夹会保存为 `instances/<id>/data@<组>`，并恢复目标组之前保存的文件夹（没有则从空文件夹开始），因此切换回去或回滚时旧数据完好无损。MinerU 4.0.12 属于 `4.0` 组，4.1.2 属于 `4.1` 组。
 - 每个支持的 Release 都有独立的 Python 3.12 依赖锁，覆盖 macOS arm64、Linux x64 和 Windows x64（`registry/mineru[-<版本>]-<平台>.lock`）；4.0.12 与 4.1.2 分别锁定全部依赖，不能只替换主包版本。Linux 和 Windows 的锁由 `uv pip compile mineru==<版本> --python-version 3.12 --python-platform <平台>` 生成，并以 macOS 锁作为约束（平台为 `x86_64-manylinux_2_34` 和 `x86_64-pc-windows-msvc`）；`.github/workflows/mineru.yml` 每周安装并实际调用验证。
 - 每个版本安装到一个运行时 `runtimes/<应用包>/<版本>+<变体>/`，其中保存环境、requirements.lock 和 runtime.json（版本、变体、锁文件哈希、安装与最近使用时间）。MinerU 在 macOS 使用 `metal` 变体，Windows 使用 `directml`，Linux 使用 `cpu`。实例 ID、数据目录和模型目录隔离，模型保留原路径。
 - Flint 0.1.15 及更早版本安装在 `apps/<应用包>/<版本>/` 的环境，会在新版 Flint 首次启动时移入运行时目录。这只是重命名，不会重新下载，模型也不移动。上次退出时仍在运行的服务会保留原目录，下次启动再迁移。Flint 通过运行时自带的 Python 调用其命令行入口，因此移动后的环境照常可用。
-- 同一应用每个版本一个实例；多个版本可以分别启停。创建新实例时选择未使用端口，此后冲突报错，不会默默换端口。
-- 运行中不能改配置，版本不能原地覆盖，健康检查校验实际 version、API 特征和 model ID。
+- 新服务优先使用配方默认端口，被占用时使用下一个空闲端口；此后端口冲突会报错并建议一个空闲端口，不会默默换端口。服务切换版本后保留原 ID，因此之后为它离开的版本新建的服务会带后缀（`mineru-4-0-12-2`）。
+- 切换会停止服务，按需安装目标运行时（其他正在运行的服务使用的运行时直接复用，不会重写），把服务指向它，再启动并等待健康和 API 检查。失败时恢复原运行时和数据文件夹，原本在运行的服务会重新启动；服务视图的 `switch` 字段（`from`、`to`、`state`：switching、switched、rolled_back 或 failed，`verified`、`freshData`、`error`）记录结果。配置中的 `previousRuntime` 记住切换前的版本。切换从不删除旧运行时。
+- 运行中不能改配置；编辑不能改变服务版本，切换可以。健康检查校验实际 version、API 特征和 model ID。
 - 旧 services.json 没有 version 的 MinerU 实例按 4.1.2 兼容读取，并保留安装状态、配置及端口。
 
 ## 增加一个适配 Release

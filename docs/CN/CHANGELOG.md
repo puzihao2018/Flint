@@ -4,6 +4,8 @@
 
 ## 未发布
 
+服务现在可以像 LM Studio 那样切换版本。在内置服务页面的**版本**中选择（或 `flint switch <id> <版本>`）：Flint 会停止服务，按需安装该版本，再启动并检查，服务的 ID、端口、设置和地址保持不变。如果新版本未通过检查，Flint 会自动切换回原版本并说明原因；原版本仍保留安装，因此**切换回**很快。数据不兼容的版本（MinerU 4.0 与 4.1）使用各自的数据文件夹，切换回来时恢复。**并行运行其他版本**则会另建一个服务；`flint versions <id>` 列出服务可切换的版本。
+
 应用目录新增三个应用，均可一键安装，并在 CI 中于 macOS、Windows 和 Linux 上验证：
 
 - **Docling Serve**：通过本地 HTTP API 把 PDF、Office、HTML 和图片转换为 Markdown 或 JSON（CPU）。

@@ -76,6 +76,7 @@ pub fn default_config() -> Config {
         auto_start: false,
         runtime: None,
         model: None,
+        previous_runtime: None,
     }
 }
 
@@ -173,7 +174,17 @@ impl Recipe for MinerU {
             serde_yaml::to_string(&json!({"model":{"source":c.model_source,"base_dir":models}}))
                 .map_err(err)?;
         fs::write(cfg_dir.join("config.yaml"), config).map_err(err)?;
-        if !engine.bin(c, "python").exists() {
+        let keep = engine.keep_runtime(c);
+        if keep {
+            engine.log(
+                &c.id,
+                msg!(
+                    "runtime_reused",
+                    runtime = c.runtime.as_deref().unwrap_or_default()
+                ),
+            );
+        }
+        if !keep && !engine.bin(c, "python").exists() {
             engine.step(
                 c,
                 cancel,
@@ -189,16 +200,18 @@ impl Recipe for MinerU {
             .parent()
             .unwrap()
             .join("requirements.lock");
-        fs::write(&lock, lock_text).map_err(err)?;
-        engine.step(
-            c,
-            cancel,
-            msg!("stage_install_mineru", version = &c.version),
-            Command::new(&engine.uv)
-                .args(["pip", "sync", "--python"])
-                .arg(engine.bin(c, "python"))
-                .arg(&lock),
-        )?;
+        if !keep {
+            fs::write(&lock, lock_text).map_err(err)?;
+            engine.step(
+                c,
+                cancel,
+                msg!("stage_install_mineru", version = &c.version),
+                Command::new(&engine.uv)
+                    .args(["pip", "sync", "--python"])
+                    .arg(engine.bin(c, "python"))
+                    .arg(&lock),
+            )?;
+        }
         engine.update(&c.id, |e| e.view.config.installed = true);
         engine.save()?;
         if c.tier != "flash" {
