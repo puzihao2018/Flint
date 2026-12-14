@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "0.1",
+  "id": "speaches",
+  "name": "Speaches",
+  "category": "service",
+  "tier": "community",
+  "categories": [
+    "speech"
+  ],
+  "protocol": "http-api",
+  "exposes": [
+    "http-api"
+  ],
+  "upstream": "https://github.com/speaches-ai/speaches",
+  "license": "MIT",
+  "licenseUrl": "https://github.com/speaches-ai/speaches/blob/master/LICENSE",
+  "description": "Speech to text (Whisper) and text to speech (TTS with Kokoro and Piper voices) through an OpenAI-compatible local HTTP API. Runs on the CPU.",
+  "docsPath": "/docs",
+  "support": {
+    "macos-arm64": "ci-installs-and-transcribes",
+    "linux-x64": "ci-installs-and-transcribes",
+    "windows-x64": "ci-installs-and-transcribes"
+  },
+  "releases": [
+    {
+      "label": "0.8.3",
+      "notes": "Transcribes and translates audio with faster-whisper models and speaks text with Kokoro and Piper voices. Models download on first use.",
+      "version": "0.8.3",
+      "api": "OpenAI audio API",
+      "releaseUrl": "https://github.com/speaches-ai/speaches/releases/tag/v0.8.3",
+      "source": {
+        "name": "speaches-0.8.3.tar.gz",
+        "url": "https://github.com/speaches-ai/speaches/archive/refs/tags/v0.8.3.tar.gz",
+        "sha256": "26b3ccfb6d80a519faf05ad06cccebe4d96174dc8b1f14ab2ff26694578e25b1",
+        "size": 508609
+      }
+    }
+  ],
+  "translations": {
+    "zh-CN": {
+      "Transcribes and translates audio with faster-whisper models and speaks text with Kokoro and Piper voices. Models download on first use.": "用 faster-whisper 模型转写和翻译音频，用 Kokoro 和 Piper 音色朗读文字。模型在首次使用时下载。",
+      "Speech to text (Whisper) and text to speech (TTS with Kokoro and Piper voices) through an OpenAI-compatible local HTTP API. Runs on the CPU.": "通过兼容 OpenAI 的本地 HTTP API 提供语音转文字（Whisper）和文字转语音（TTS，Kokoro 与 Piper 音色），使用 CPU 运行。"
+    }
+  }
+}

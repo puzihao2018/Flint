@@ -1,0 +1,38 @@
+# Speaches: speech to text and text to speech, OpenAI-compatible.
+# See docs/EN/RECIPES.md.
+# Locks: flint recipe lock speaches   Test: flint recipe test speaches
+schemaVersion: "0.3"
+id: speaches
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  # Speaches runs from its source tree: it reads model_aliases.json and
+  # serves realtime-console/dist relative to where it runs. Not on PyPI.
+  source:
+    url: "https://github.com/speaches-ai/speaches/archive/refs/tags/v${version}.tar.gz"
+  # Installed from the unpacked tree, with its web UI.
+  packages:
+    - "speaches[ui] @ https://github.com/speaches-ai/speaches/archive/refs/tags/v${version}.tar.gz"
+    # PyPI has no Python 3.12 build of piper-phonemize (Linux only); this is
+    # the wheel Speaches' own lock uses, pinned by commit and SHA-256.
+    - "piper-phonemize @ https://raw.githubusercontent.com/fedirz/piper-phonemize/8a88b53a8f3fc1080058d2ced3e14222f9ce2e87/dist/piper_phonemize-1.2.0-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=13bfd07550572042c5e6dd8d40076bf24101a930af0c7a1265427217275225b3 ; sys_platform == 'linux'"
+  # A month after Speaches 0.8.3 was tagged: close to what upstream tested
+  # (Gradio 6 and huggingface-hub 1.x break it), late enough for PyAV
+  # versions that still have wheels on PyPI (older ones were removed).
+  lockedAt: "2025-10-20T00:00:00Z"
+env:
+  # Models download on first use into this service's cache.
+  HF_HOME: "${cacheDir}/huggingface"
+  # No usage analytics from the web UI.
+  GRADIO_ANALYTICS_ENABLED: "False"
+variants: [cpu]
+parameters:
+  port:
+    default: 8000
+service:
+  protocol: http-api
+  run:
+    module: uvicorn
+    args: [--factory, "speaches.main:create_app", --host, "${host}", --port, "${port}"]
+  healthPath: /health

@@ -4,6 +4,8 @@
 
 ## 未发布
 
+新应用：**Speaches**，通过兼容 OpenAI 的本地 API 和网页，用 Whisper 模型把语音转成文字，并用 Kokoro 和 Piper 音色把文字转成语音（CPU；macOS、Windows、Linux）。这是第一个从自身源码树运行的应用。
+
 配方现在可以打包只能从自身源码树运行的应用（`environment.source`）：Flint 下载按 SHA-256 登记的发布压缩包，解压到运行时中，照常从锁文件安装依赖，并在源码树中运行服务。不使用 git clone，也不运行上游安装脚本。
 
 新应用：**Chroma**，开源向量数据库，用于存储向量嵌入、检索和 AI 记忆，通过本地 HTTP API 访问，数据保存在该服务的文件夹中（macOS、Windows、Linux）。
