@@ -993,3 +993,36 @@ with zipfile.ZipFile(sys.argv[1], "w") as z:
     assert!(!missing.status.success());
     assert!(String::from_utf8_lossy(&missing.stderr).contains("console script not found"));
 }
+
+#[test]
+fn a_new_service_gets_its_default_port_or_the_next_free_one() {
+    let (_root, e) = engine();
+    let catalog = flint_core::engine::catalog();
+    let default = |id: &str| {
+        catalog.iter().find(|p| p["id"] == id).unwrap()["defaultPort"]
+            .as_u64()
+            .unwrap() as u16
+    };
+    // Something else on the machine holds Docling's default port: the new
+    // service is given the next free port, never a port that fails at start.
+    let port = default("docling");
+    let _held = std::net::TcpListener::bind(("127.0.0.1", port));
+    let expected = (port..)
+        .find(|p| flint_core::engine::ensure_port_free(*p).is_ok())
+        .unwrap();
+    let id = e.add_release("docling", "1.42.0").unwrap();
+    let given = e.view(&id).unwrap().config.port;
+    assert_eq!(given, expected);
+    assert_ne!(given, port);
+    flint_core::engine::ensure_port_free(given).unwrap();
+    // Another Flint service's port counts as taken too.
+    let first = e.add_release("mineru", "4.0.12").unwrap();
+    let second = e.add_release("mineru", "4.1.2").unwrap();
+    let ports = [
+        e.view(&first).unwrap().config.port,
+        e.view(&second).unwrap().config.port,
+        given,
+    ];
+    assert!(ports[0] != ports[1] && ports[1] != ports[2] && ports[0] != ports[2]);
+    assert!(ports[0] >= default("mineru") && ports[1] >= default("mineru"));
+}

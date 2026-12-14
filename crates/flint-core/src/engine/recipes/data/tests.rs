@@ -443,14 +443,15 @@ fn a_binary_recipe_downloads_verifies_unpacks_and_runs() {
         eprintln!("skipped: set FLINT_TEST_PYTHON");
         return;
     };
-    let server = format!(
-        "#!/bin/sh\nexec {python:?} -c 'import sys,json,http.server as h\n\
-class H(h.BaseHTTPRequestHandler):\n\
- def do_GET(s):\n\
-  b=json.dumps({{\"status\":\"ok\",\"argv\":sys.argv[1:]}}).encode();s.send_response(200);s.end_headers();s.wfile.write(b)\n\
- def log_message(s,*a):pass\n\
-h.HTTPServer((\"127.0.0.1\",int(sys.argv[2])),H).serve_forever()' \"$@\"\n"
-    );
+    const SERVER: &str = r#"import sys, json, http.server as h
+class H(h.BaseHTTPRequestHandler):
+    def do_GET(s):
+        b = json.dumps({"status": "ok", "argv": sys.argv[1:]}).encode()
+        s.send_response(200); s.end_headers(); s.wfile.write(b)
+    def log_message(s, *a): pass
+h.HTTPServer(("127.0.0.1", int(sys.argv[2])), H).serve_forever()
+"#;
+    let server = format!("#!/bin/sh\nexec {python:?} -c '{SERVER}' \"$@\"\n");
     let mut tgz = Vec::new();
     {
         let gz = flate2::write::GzEncoder::new(&mut tgz, flate2::Compression::fast());
@@ -515,6 +516,9 @@ h.HTTPServer((\"127.0.0.1\",int(sys.argv[2])),H).serve_forever()' \"$@\"\n"
             .send()
         {
             break r.json().unwrap();
+        }
+        if let Ok(Some(status)) = child.try_wait() {
+            panic!("server exited with {status}");
         }
         assert!(
             start.elapsed() < Duration::from_secs(30),

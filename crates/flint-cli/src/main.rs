@@ -307,11 +307,20 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
         Command::Runtime {
             command: RuntimeCommand::Ls,
         } => call(&mut client, "runtimes", Value::Null),
-        Command::AddRelease { package, version } => call(
-            &mut client,
-            "add_release",
-            json!({ "recipe": package, "version": version }),
-        ),
+        Command::AddRelease { package, version } => {
+            let added = call(
+                &mut client,
+                "add_release",
+                json!({ "recipe": package, "version": version }),
+            )?;
+            // Say which port it got: the default one, or the next free one.
+            let view = call(&mut client, "get", json!({ "id": added["id"] }))?;
+            Ok(json!({
+                "id": added["id"],
+                "port": view["config"]["port"],
+                "endpoint": view["endpoint"],
+            }))
+        }
         Command::Remove {
             id,
             delete_environment,

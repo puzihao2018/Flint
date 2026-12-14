@@ -178,6 +178,8 @@ type Package = {
   exposes?: string[];
   /** A data:image URI; the first letter is shown when absent. */
   icon?: string;
+  /** The port a new service asks for; Flint takes the next free one if busy. */
+  defaultPort?: number;
   /** Packages that load a model the user chooses (e.g. llama.cpp). */
   model?: { required: boolean; huggingface: boolean; extensions: string[] };
   /** Whether it runs on this machine, and with which runtime variant. */
@@ -1163,10 +1165,21 @@ function App() {
                           "add_release",
                           { recipe: openPackage.id, version: releaseVersion },
                         );
+                        const added = await core<Service>("get", { id });
                         await refresh();
                         setSelected(id);
                         setPage("services");
                         setMarketPackage(null);
+                        if (
+                          openPackage.defaultPort &&
+                          added.config.port !== openPackage.defaultPort
+                        )
+                          setNotice(
+                            t("默认端口 {port} 已被占用，已改用 {actual}", {
+                              port: openPackage.defaultPort,
+                              actual: added.config.port,
+                            }),
+                          );
                       } catch (e) {
                         setError(shown(e));
                       } finally {

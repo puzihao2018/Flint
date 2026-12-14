@@ -470,8 +470,12 @@ sys.exit(p[0].load()())";
             return Ok(e.view.config.id.clone());
         }
         c.id = format!("{recipe}-{}", version.replace('.', "-"));
-        // Reserve a distinct configured port, also respecting external listeners.
-        c.port = (8000..=65535)
+        // The recipe's default port when it is free, else the next free one
+        // (other Flint services and anything else listening both count), so
+        // a service never fails to start over a port it was given.
+        let default = c.port;
+        c.port = (default..=65535)
+            .chain(1024..default)
             .find(|port| {
                 !inner.values().any(|e| e.view.config.port == *port)
                     && ensure_port_free(*port).is_ok()

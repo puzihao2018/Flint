@@ -237,5 +237,6 @@
   "模型": "Model",
   "选择模型文件": "Choose a model file",
   "本地模型文件的完整路径，或 Hugging Face 仓库 ID（首次启动时下载）。": "Full path to a local model file, or a Hugging Face repository id (downloaded on first start).",
-  "本地模型文件的完整路径。": "Full path to a local model file."
+  "本地模型文件的完整路径。": "Full path to a local model file.",
+  "默认端口 {port} 已被占用，已改用 {actual}": "Default port {port} is in use, so the service uses {actual}"
 }
