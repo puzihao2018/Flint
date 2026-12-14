@@ -1309,3 +1309,12 @@ html[lang="en"] .sidebar {
   border-radius: 6px;
   background: #fff;
 }
+.tag.tier-verified {
+  border-color: #b9d29a;
+  color: #4f7a28;
+}
+.package-facts dd small {
+  display: block;
+  margin-top: 2px;
+  color: #8c9680;
+}

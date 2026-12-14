@@ -76,8 +76,8 @@ pub(crate) trait Recipe: Sync {
     fn managed_paths(&self, engine: &Engine, c: &Config) -> Vec<(&'static str, PathBuf)>;
 }
 
-/// Every built-in recipe, in the order the catalog lists them.
-pub(crate) fn all() -> &'static [&'static dyn Recipe] {
+/// The recipes built into this Flint, in the order the catalog lists them.
+fn built_in() -> &'static [&'static dyn Recipe] {
     static ALL: std::sync::OnceLock<Vec<&'static dyn Recipe>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
         let mut list: Vec<&'static dyn Recipe> = vec![&mineru::MinerU];
@@ -88,9 +88,60 @@ pub(crate) fn all() -> &'static [&'static dyn Recipe] {
     })
 }
 
+/// The recipes in use when an online catalog is active (see
+/// `engine::catalog`); `None` means the built-in ones.
+static ACTIVE: std::sync::RwLock<Option<Vec<&'static dyn Recipe>>> = std::sync::RwLock::new(None);
+
+/// Every recipe in the catalog, in the order it lists them: the built-in
+/// ones, with data recipes from a verified online index replacing or
+/// joining them.
+pub(crate) fn all() -> Vec<&'static dyn Recipe> {
+    match ACTIVE.read().unwrap().as_ref() {
+        Some(list) => list.clone(),
+        None => built_in().to_vec(),
+    }
+}
+
+/// Use these online data recipes on top of the built-in ones: a recipe
+/// replaces the built-in recipe with its ID, if that is a data recipe too,
+/// and new IDs follow the built-in ones. Recipes are leaked: an index
+/// changes at most a few times a day.
+pub(crate) fn activate(online: Vec<data::DataRecipe>) {
+    let mut list = built_in().to_vec();
+    for recipe in online {
+        let recipe: &'static dyn Recipe = Box::leak(Box::new(recipe));
+        match list.iter().position(|r| r.id() == recipe.id()) {
+            Some(i) => list[i] = recipe,
+            None => list.push(recipe),
+        }
+    }
+    *ACTIVE.write().unwrap() = Some(list);
+}
+
+/// Back to the built-in recipes only.
+#[cfg(test)]
+pub(crate) fn deactivate() {
+    *ACTIVE.write().unwrap() = None;
+}
+
+/// The built-in data recipe sources (recipe.yaml, catalog JSON, locks) for
+/// `id`, which an online index's entry for it is merged with.
+pub(crate) fn built_in_sources(
+    id: &str,
+) -> Option<&'static (&'static str, &'static str, &'static [data::Lock])> {
+    data::DATA_RECIPES
+        .iter()
+        .find(|(_, catalog, _)| serde_json::from_str::<Value>(catalog).is_ok_and(|c| c["id"] == id))
+}
+
+/// Whether `id` is a recipe with code of its own, which no index may replace.
+pub(crate) fn is_code_recipe(id: &str) -> bool {
+    built_in().iter().any(|r| r.id() == id) && built_in_sources(id).is_none()
+}
+
 /// The built-in recipe with this ID; `None` means a custom service.
 pub(crate) fn find(id: &str) -> Option<&'static dyn Recipe> {
-    let found = all().iter().copied().find(|r| r.id() == id);
+    let found = all().into_iter().find(|r| r.id() == id);
     #[cfg(test)]
     let found = found.or_else(|| {
         TEST_RECIPES
@@ -107,7 +158,7 @@ pub(crate) fn find(id: &str) -> Option<&'static dyn Recipe> {
 /// test recipes.
 pub(crate) fn every() -> Vec<&'static dyn Recipe> {
     #[allow(unused_mut)]
-    let mut list = all().to_vec();
+    let mut list = all();
     #[cfg(test)]
     list.extend(TEST_RECIPES.lock().unwrap().iter().copied());
     list
@@ -232,10 +283,18 @@ mod tests {
         let mut ids = std::collections::BTreeSet::new();
         for recipe in all() {
             let p = recipe.catalog();
+            assert!(
+                ["verified", "community"].contains(&p["tier"].as_str().unwrap_or_default()),
+                "{id}: tier",
+                id = recipe.id()
+            );
             let id = p["id"].as_str().unwrap();
             assert_eq!(id, recipe.id());
             assert!(ids.insert(id.to_owned()), "duplicate package {id}");
-            assert!(std::ptr::eq(find(id).unwrap(), *recipe));
+            assert!(std::ptr::eq(
+                find(id).unwrap() as *const dyn Recipe as *const u8,
+                recipe as *const dyn Recipe as *const u8
+            ));
             for key in ["name", "description", "upstream", "protocol"] {
                 assert!(p[key].as_str().is_some_and(|v| !v.is_empty()), "{id}.{key}");
             }

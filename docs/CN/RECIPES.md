@@ -138,6 +138,19 @@ service:
 - `script` 指已安装包 package.json 中的 bin，由 Flint 管理的 Node 运行，该 Node 也位于 `PATH` 最前面。
 - `scripts/lock-recipe.py <id>` 使用 `npm install --package-lock-only --before lockedAt` 生成锁文件；运行时请把配方指定版本的 Node 放在 `PATH` 最前面（CI 会这样做）。
 
+## 在线目录与分级
+
+配方无需发布新版 Flint 也能到达用户。main 分支上 `registry/` 每次变化时，CI（`.github/workflows/pages.yml`）运行 `scripts/build-catalog-index.py`，把每个数据配方、目录条目和锁文件打包成一个 JSON 索引，用发布密钥签名（`tauri signer sign`），并发布到项目网站的 `catalog/v1/index.json`。另一个作业会像 Flint 一样下载并确认签名有效。
+
+Flint 在启动时和每天一次获取索引，用 `src-tauri/tauri.conf.json` 中的公钥校验签名，拒绝比正在使用的更旧的索引（`serial` 是发布时间），并把每个条目与同 ID 的内置配方合并：以索引中的配方和条目为准，索引不再列出的内置版本仍然保留。任何一步失败都会继续使用当前目录。为保证索引只包含数据：
+
+- 只能新增或更新数据配方；带有自身代码的配方（MinerU）永远不会被替换。
+- 在线配方不能使用 `program` 步骤：只能运行其类型声明的内容（锁定的 Python 环境、按 SHA-256 锁定的压缩包，或在锁定的 Node 上安装的锁定 npm 包）。
+- 在线配方使用的 Node 版本必须已在本机 Flint 的 `registry/node.json` 中锁定，否则跳过该配方。
+- 索引中的 `minFlint` 让更旧的 Flint 继续使用现有目录。
+
+每个目录条目都有 `tier`。`verified` 表示 `support` 中的每个平台都由 CI 每周测试（说明以 `ci-` 开头）或已在真实硬件上验证（`validated-`）；不满足时 `cargo test` 会报错。其他为 `community`，也是新配方的默认值。
+
 ## 检查清单
 
 - `flint catalog --json` 能看到该应用包，`availability` 表明可在本机运行，`flint doctor` 显示将使用的变体。

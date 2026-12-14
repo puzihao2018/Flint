@@ -115,7 +115,9 @@ impl Recipe for MinerU {
         })
     }
     fn catalog(&self) -> Value {
-        catalog()
+        let mut c = catalog();
+        c["source"] = "bundled".into();
+        c
     }
     fn new_instance(&self, version: &str) -> Result<Config> {
         release(version)?;

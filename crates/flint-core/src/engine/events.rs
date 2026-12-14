@@ -27,6 +27,9 @@ pub enum Event {
     ServiceChanged { service: Box<View> },
     /// A service is no longer registered.
     ServiceRemoved { id: String },
+    /// The catalog changed: a newer online index is in use. Front ends
+    /// reload it. `serial` is the index's, `None` for the built-in catalog.
+    CatalogChanged { serial: Option<u64> },
 }
 
 #[derive(Default)]
@@ -89,6 +92,15 @@ impl Registry {
         }
         let mut subscribers = self.subscribers.lock().unwrap();
         subscribers.retain(|tx| events.iter().all(|ev| tx.send(ev.clone()).is_ok()));
+    }
+}
+
+impl Registry {
+    /// Sends an event that is not about one service.
+    pub(crate) fn send(&self, event: Event) {
+        let _entries = self.entries.lock().unwrap();
+        let mut subscribers = self.subscribers.lock().unwrap();
+        subscribers.retain(|tx| tx.send(event.clone()).is_ok());
     }
 }
 

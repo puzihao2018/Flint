@@ -3,6 +3,7 @@
   "id": "docling",
   "name": "Docling Serve",
   "category": "service",
+  "tier": "verified",
   "categories": [
     "documents"
   ],
