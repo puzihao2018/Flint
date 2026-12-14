@@ -37,6 +37,20 @@
       "releaseUrl": "https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.1",
       "notes": "Stable llama.cpp 1.1.1 (build b12977). Load a GGUF model from a file or a Hugging Face repository.",
       "buildTag": "b12977",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 44066448,
+          "variant": "metal"
+        },
+        "linux-x64": {
+          "environment": 60937630,
+          "variant": "cpu"
+        },
+        "windows-x64": {
+          "environment": 110573016,
+          "variant": "vulkan"
+        }
+      },
       "artifacts": {
         "macos-arm64": {
           "metal": [

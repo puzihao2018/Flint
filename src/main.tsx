@@ -148,13 +148,20 @@ type Release = {
       models?: Record<string, number>;
       /** Models or other files the install downloads, for packages without tiers. */
       downloads?: number;
+      /** The runtime variant measured, when the package has several. */
+      variant?: string;
     }
   >;
 };
 /** "About 0.6 GB" lines for a release on this platform, measured only. */
-const measuredSizes = (r: Release | undefined, platform: string) => {
+const measuredSizes = (
+  r: Release | undefined,
+  platform: string,
+  variant: string | null,
+) => {
   const s = r?.sizes?.[platform];
-  if (!s) return [];
+  // A measurement of another runtime variant says nothing about this one.
+  if (!s || (s.variant && s.variant !== variant)) return [];
   const tiers = Object.entries(s.models ?? {});
   return tiers.length === 0
     ? [{ tier: null, bytes: s.environment + (s.downloads ?? 0) }]
@@ -809,6 +816,7 @@ function App() {
   const sizes = measuredSizes(
     openPackage?.releases.find((r) => r.version === releaseVersion),
     openPackage?.availability.platform ?? "",
+    openPackage?.availability.variant ?? null,
   );
   return (
     <div className="shell">

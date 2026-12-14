@@ -651,6 +651,14 @@ fn print_catalog(packages: &Value) {
             };
             let platform = text(&p["availability"]["platform"]);
             let measured = &r["sizes"][&platform];
+            // Sizes measured for another runtime variant do not apply here.
+            let measured = if measured["variant"].is_string()
+                && measured["variant"] != p["availability"]["variant"]
+            {
+                &Value::Null
+            } else {
+                measured
+            };
             let disk = match measured["environment"].as_u64() {
                 Some(env) => {
                     let tiers: Vec<String> = measured["models"]
