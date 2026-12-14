@@ -33,7 +33,8 @@
   "translations": {
     "zh-CN": {
       "Lets AI agents read documents and web pages: converts PDF, Word, PowerPoint, Excel, HTML and other files or URLs to Markdown, as an MCP server over Streamable HTTP.": "让 AI 智能体读取文档和网页：把 PDF、Word、PowerPoint、Excel、HTML 等文件或网址转换为 Markdown，以 Streamable HTTP 方式提供 MCP 服务。",
-      "Microsoft's MarkItDown with its MCP server (an early release). One tool, convert_to_markdown, takes an http, https, file or data URI.": "微软 MarkItDown 及其 MCP 服务器（早期版本）。提供一个工具 convert_to_markdown，接受 http、https、file 或 data 地址。"
+      "Microsoft's MarkItDown with its MCP server (an early release). One tool, convert_to_markdown, takes an http, https, file or data URI.": "微软 MarkItDown 及其 MCP 服务器（早期版本）。提供一个工具 convert_to_markdown，接受 http、https、file 或 data 地址。",
+      "MCP client config": "MCP 客户端配置"
     }
   }
 }

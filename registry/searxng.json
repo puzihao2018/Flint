@@ -15,6 +15,20 @@
   "license": "AGPL-3.0-or-later",
   "licenseUrl": "https://github.com/searxng/searxng/blob/master/LICENSE",
   "description": "A private metasearch engine in your browser: searches Google, Bing, DuckDuckGo, Wikipedia and many more at once, without tracking or profiling you.",
+  "usage": {
+    "open": [
+      {
+        "label": "Search page",
+        "path": "/"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Search from a script (JSON)",
+        "text": "curl '${baseUrl}/search?q=local+ai&format=json'"
+      }
+    ]
+  },
   "support": {
     "macos-arm64": "ci-installs-and-searches",
     "linux-x64": "ci-installs-and-searches"
@@ -37,7 +51,9 @@
   "translations": {
     "zh-CN": {
       "A private metasearch engine in your browser: searches Google, Bing, DuckDuckGo, Wikipedia and many more at once, without tracking or profiling you.": "在浏览器中使用的私密元搜索引擎：同时搜索 Google、Bing、DuckDuckGo、维基百科等众多来源，不会追踪或分析你。",
-      "SearXNG has no numbered releases; this is the upstream commit of 12 December 2026.": "SearXNG 没有带编号的版本；这是上游 2026 年 12 月 12 日的提交。"
+      "SearXNG has no numbered releases; this is the upstream commit of 12 December 2026.": "SearXNG 没有带编号的版本；这是上游 2026 年 12 月 12 日的提交。",
+      "Search page": "搜索页面",
+      "Search from a script (JSON)": "在脚本中搜索（JSON）"
     }
   }
 }

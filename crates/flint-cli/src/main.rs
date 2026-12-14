@@ -72,7 +72,7 @@ enum Command {
     Versions { id: String },
     /// Switch a built-in service to another version, keeping its ID, port,
     /// settings and data, e.g. `flint switch mineru 4.0.12` or
-    /// `flint switch llama-cpp-1-1-1 1.1.1+cpu`. Waits for the new version's
+    /// `flint switch llama-cpp 1.1.1+cpu`. Waits for the new version's
     /// health check; if it fails, Flint switches back by itself and this
     /// exits with code 1 and the reason.
     Switch {
@@ -1373,6 +1373,19 @@ fn print_service(s: &Value) {
         _ => preview,
     };
     println!("  command:  {command}");
+    for page in s["usage"]["open"].as_array().into_iter().flatten() {
+        println!(
+            "  open:     {} {}",
+            text(&page["label"]),
+            text(&page["url"])
+        );
+    }
+    for example in s["usage"]["examples"].as_array().into_iter().flatten() {
+        println!("  use it:   {}", text(&example["title"]));
+        for line in text(&example["text"]).lines() {
+            println!("            {line}");
+        }
+    }
 }
 fn print_event(event: &Value) {
     match event["event"].as_str() {

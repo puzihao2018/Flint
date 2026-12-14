@@ -18,9 +18,22 @@
   "python": "3.12.12",
   "recipeVersion": "0.1.0",
   "description": "Parse PDFs, scanned documents, and images into Markdown and structured content. Isolated environment, local HTTP API.",
+  "usage": {
+    "open": [
+      {
+        "label": "API docs",
+        "path": "/docs"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Check that it is ready",
+        "text": "curl ${baseUrl}/v1/health"
+      }
+    ]
+  },
   "defaultPort": 8000,
   "healthPath": "/v1/health",
-  "docsPath": "/docs",
   "support": {
     "macos-arm64": "validated-on-m5-max",
     "windows-x64": "ci-installs-and-parses-flash-tier",
@@ -107,5 +120,11 @@
         }
       }
     }
-  ]
+  ],
+  "translations": {
+    "zh-CN": {
+      "API docs": "API 文档",
+      "Check that it is ready": "检查服务是否就绪"
+    }
+  }
 }

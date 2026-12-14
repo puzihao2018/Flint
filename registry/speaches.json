@@ -15,7 +15,24 @@
   "license": "MIT",
   "licenseUrl": "https://github.com/speaches-ai/speaches/blob/master/LICENSE",
   "description": "Speech to text (Whisper) and text to speech (TTS with Kokoro and Piper voices) through an OpenAI-compatible local HTTP API. Runs on the CPU.",
-  "docsPath": "/docs",
+  "usage": {
+    "open": [
+      {
+        "label": "API docs",
+        "path": "/docs"
+      }
+    ],
+    "examples": [
+      {
+        "title": "OpenAI-compatible base URL",
+        "text": "${baseUrl}/v1"
+      },
+      {
+        "title": "Download a model, then transcribe an audio file",
+        "text": "curl -X POST ${baseUrl}/v1/models/Systran/faster-whisper-small\ncurl ${baseUrl}/v1/audio/transcriptions -F file=@audio.wav -F model=Systran/faster-whisper-small"
+      }
+    ]
+  },
   "support": {
     "macos-arm64": "ci-installs-and-transcribes",
     "linux-x64": "ci-installs-and-transcribes",
@@ -39,7 +56,10 @@
   "translations": {
     "zh-CN": {
       "Transcribes and translates audio with faster-whisper models and speaks text with Kokoro and Piper voices. Models download on first use.": "用 faster-whisper 模型转写和翻译音频，用 Kokoro 和 Piper 音色朗读文字。模型在首次使用时下载。",
-      "Speech to text (Whisper) and text to speech (TTS with Kokoro and Piper voices) through an OpenAI-compatible local HTTP API. Runs on the CPU.": "通过兼容 OpenAI 的本地 HTTP API 提供语音转文字（Whisper）和文字转语音（TTS，Kokoro 与 Piper 音色），使用 CPU 运行。"
+      "Speech to text (Whisper) and text to speech (TTS with Kokoro and Piper voices) through an OpenAI-compatible local HTTP API. Runs on the CPU.": "通过兼容 OpenAI 的本地 HTTP API 提供语音转文字（Whisper）和文字转语音（TTS，Kokoro 与 Piper 音色），使用 CPU 运行。",
+      "API docs": "API 文档",
+      "OpenAI-compatible base URL": "兼容 OpenAI 的 Base URL",
+      "Download a model, then transcribe an audio file": "先下载模型，再把音频文件转成文字"
     }
   }
 }

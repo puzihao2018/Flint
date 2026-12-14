@@ -16,6 +16,24 @@
   "license": "MIT",
   "licenseUrl": "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE",
   "description": "Run GGUF language models locally behind an OpenAI-compatible HTTP API, with a built-in chat page. Choose a model file or a Hugging Face repository.",
+  "usage": {
+    "open": [
+      {
+        "label": "Chat page",
+        "path": "/"
+      }
+    ],
+    "examples": [
+      {
+        "title": "OpenAI-compatible base URL",
+        "text": "${baseUrl}/v1"
+      },
+      {
+        "title": "Ask the model",
+        "text": "curl ${baseUrl}/v1/chat/completions -H 'Content-Type: application/json' -d '{\"messages\":[{\"role\":\"user\",\"content\":\"Hello!\"}]}'"
+      }
+    ]
+  },
   "defaultPort": 8080,
   "support": {
     "macos-arm64": "ci-installs-and-completes",
@@ -115,5 +133,12 @@
         }
       }
     }
-  ]
+  ],
+  "translations": {
+    "zh-CN": {
+      "Chat page": "聊天页面",
+      "OpenAI-compatible base URL": "兼容 OpenAI 的 Base URL",
+      "Ask the model": "向模型提问"
+    }
+  }
 }
