@@ -54,3 +54,11 @@ jobs:
         with:
           name: screenshots
           path: shots/
+      # Some environments can read job logs but not artifact storage; the
+      # same files, as a base64 tarball between markers, for
+      # scripts/screenshots/fetch.py.
+      - name: Print the results into the log
+        run: |
+          echo "BEGIN FLINT SCREENSHOTS"
+          tar -C shots -czf - . | base64 -w 4000
+          echo "END FLINT SCREENSHOTS"
