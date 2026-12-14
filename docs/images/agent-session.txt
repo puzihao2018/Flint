@@ -17,7 +17,7 @@ Playwright MCP 0.0.87 (playwright-mcp-0-0-87)
   status:   running
   version:  0.0.87+cpu
   endpoint: http://127.0.0.1:8931/mcp
-  pid:      16944
+  pid:      17027
   command:  playwright-mcp --host 127.0.0.1 --port 8931 --browser chromium --headless --output-dir ${dataDir}
 
 $ flint status
@@ -42,7 +42,7 @@ MinerU 4.0.12 (mineru)
   version:  4.0.12+cpu
   switch:   switched to 4.0.12+cpu, check passed
   endpoint: http://127.0.0.1:8000
-  pid:      17267
+  pid:      17341
   command:  mineru-kit api-server --host 127.0.0.1 --port 8000 --tier standard
 
 $ flint versions mineru
