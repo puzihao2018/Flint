@@ -10,10 +10,6 @@ on:
       ref:
         description: "Tag or commit to build the app from (default: the newest v* tag, so pictures match the released build)"
         required: false
-  pull_request:
-    paths:
-      - "scripts/screenshots/**"
-      - ".github/workflows/screenshots.yml"
 permissions:
   contents: read
 concurrency:
