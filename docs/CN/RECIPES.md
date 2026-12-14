@@ -153,6 +153,9 @@ Flint 在启动时和每天一次获取索引，用 `src-tauri/tauri.conf.json` 
 
 ## 检查清单
 
+简要流程见[贡献指南](CONTRIBUTING.md)：`flint recipe init`、`flint recipe lock`、`flint recipe test`。
+
+
 - `flint catalog --json` 能看到该应用包，`availability` 表明可在本机运行，`flint doctor` 显示将使用的变体。
 - `cargo test -p flint-core` 通过：它会解析每个配方、与目录条目核对，并要求每个版本在每个 `support` 平台都有锁文件。
 - 在 `support` 列出的每个平台上验证安装、启动、健康检查和一次真实请求，最好像 `.github/workflows/mineru.yml` 一样放进 CI，它还会输出实测大小，用于目录中的 `sizes`。

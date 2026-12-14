@@ -154,6 +154,9 @@ Each catalog entry has a `tier`. `verified` means every platform under `support`
 
 ## Checklist
 
+The short path is in [contributing](CONTRIBUTING.md): `flint recipe init`, `flint recipe lock`, `flint recipe test`.
+
+
 - `flint catalog --json` shows the package, `availability` says it runs here, and `flint doctor` shows the variant it would use.
 - `cargo test -p flint-core` passes: it parses every recipe, checks it against its catalog, and requires a lock for each release on each `support` platform.
 - Install, start, health check and a real request work on every platform listed in `support`, preferably in CI like `.github/workflows/mineru.yml`, which also prints measured sizes for `sizes` in the catalog.

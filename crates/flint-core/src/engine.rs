@@ -28,8 +28,8 @@ mod runtimes;
 mod switch;
 mod updates;
 pub use catalog::{
-    catalog_status, refresh_catalog, set_online_catalog, use_cached_catalog, CatalogStatus,
-    Skipped, INDEX_URL,
+    catalog_status, refresh_catalog, set_online_catalog, use_cached_catalog, use_local_recipes,
+    CatalogStatus, Skipped, INDEX_URL,
 };
 pub use ports::ensure_port_free;
 pub use removal::{RemovalOptions, RemovalPreview};

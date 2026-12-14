@@ -46,7 +46,10 @@
 | `flint auto-start <id> on\|off` | 设置 Flint（应用或 `flint serve`）启动时是否自动启动它 |
 | `flint events` | 实时输出每一次变化 |
 | `flint call <方法> [json]` | 发送原始请求（见下文） |
-| `flint serve` | 不打开应用直接管理服务，直到 Ctrl-C 或 SIGTERM；启动时自动启动设为 `auto-start` 的服务（加 `--no-auto-start` 跳过），退出时停止其服务 |
+| `flint recipe init <id> --version <v> [--kind python-uv\|node\|binary] [--github owner/repo] [--mcp] [--port N]` | 在 `registry/` 中生成一个新数据配方作为起点（见[贡献指南](CONTRIBUTING.md)） |
+| `flint recipe lock <id> [--check]` | 使用 Flint 仓库中的脚本，为配方的每个版本和平台生成（或检查）锁文件或压缩包锁定信息 |
+| `flint recipe test <id\|文件夹\|文件.recipe.yaml> [--version V] [--keep]` | CI 对每个配方运行的检查：启动一个带该配方的临时 Flint，登记版本，运行 `scripts/smoke/<id>.setup.sh`，安装、启动直到健康和接口检查通过，运行 `scripts/smoke/<id>.py` 发送一次真实请求，打印 `MEASURED` 磁盘占用，然后停止并删除。失败时打印服务日志并保留数据文件夹 |
+| `flint serve` | 不打开应用直接管理服务，直到 Ctrl-C 或 SIGTERM；启动时自动启动设为 `auto-start` 的服务（加 `--no-auto-start` 跳过），退出时停止其服务。`--recipe-dir <文件夹或 .recipe.yaml>` 额外提供本地数据配方（`source: local`），并关闭在线目录检查 |
 
 `start`、`stop`、`install`、`switch` 默认会等待。传 `--no-wait` 在请求被接受后立即返回，或用 `--timeout <秒>` 限制等待时间。
 

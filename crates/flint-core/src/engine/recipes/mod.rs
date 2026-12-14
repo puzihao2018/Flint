@@ -102,20 +102,47 @@ pub(crate) fn all() -> Vec<&'static dyn Recipe> {
     }
 }
 
+/// Recipes loaded from a folder for `flint recipe test` (`flint serve
+/// --recipe-dir`); they stay on top of whatever catalog is active.
+static LOCAL: std::sync::Mutex<Vec<&'static dyn Recipe>> = std::sync::Mutex::new(Vec::new());
+
+/// Puts `extra` over `list`: a recipe replaces the one with its ID, new IDs
+/// go last.
+fn overlay(list: &mut Vec<&'static dyn Recipe>, extra: &[&'static dyn Recipe]) {
+    for &recipe in extra {
+        match list.iter().position(|r| r.id() == recipe.id()) {
+            Some(i) => list[i] = recipe,
+            None => list.push(recipe),
+        }
+    }
+}
+
 /// Use these online data recipes on top of the built-in ones: a recipe
 /// replaces the built-in recipe with its ID, if that is a data recipe too,
 /// and new IDs follow the built-in ones. Recipes are leaked: an index
 /// changes at most a few times a day.
 pub(crate) fn activate(online: Vec<data::DataRecipe>) {
     let mut list = built_in().to_vec();
-    for recipe in online {
-        let recipe: &'static dyn Recipe = Box::leak(Box::new(recipe));
-        match list.iter().position(|r| r.id() == recipe.id()) {
-            Some(i) => list[i] = recipe,
-            None => list.push(recipe),
-        }
-    }
+    let online: Vec<&'static dyn Recipe> = online
+        .into_iter()
+        .map(|r| -> &'static dyn Recipe { Box::leak(Box::new(r)) })
+        .collect();
+    overlay(&mut list, &online);
+    overlay(&mut list, &LOCAL.lock().unwrap());
     *ACTIVE.write().unwrap() = Some(list);
+}
+
+/// Adds recipes from a local folder on top of the catalog in use.
+pub(crate) fn add_local(local: Vec<data::DataRecipe>) {
+    let local: Vec<&'static dyn Recipe> = local
+        .into_iter()
+        .map(|r| -> &'static dyn Recipe { Box::leak(Box::new(r)) })
+        .collect();
+    LOCAL.lock().unwrap().extend(local.iter().copied());
+    let mut active = ACTIVE.write().unwrap();
+    let mut list = active.clone().unwrap_or_else(|| built_in().to_vec());
+    overlay(&mut list, &local);
+    *active = Some(list);
 }
 
 /// Back to the built-in recipes only.
