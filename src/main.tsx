@@ -1110,7 +1110,7 @@ function App() {
               </button>
               <div className="storage-grid">
                 <div>
-                  <strong>apps/</strong>
+                  <strong>runtimes/</strong>
                   <span>{t("应用独立环境")}</span>
                 </div>
                 <div>

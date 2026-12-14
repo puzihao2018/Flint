@@ -83,6 +83,12 @@ enum Command {
     /// List the built-in packages and their releases. Works without a
     /// running Flint, but then cannot say which releases are registered.
     Catalog,
+    /// Inspect the runtime store: installed environments per package,
+    /// version and hardware variant.
+    Runtime {
+        #[command(subcommand)]
+        command: RuntimeCommand,
+    },
     /// Register a built-in release, e.g. `flint add-release mineru 4.1.2`.
     /// See `flint catalog` for packages and versions.
     AddRelease { package: String, version: String },
@@ -114,6 +120,12 @@ enum Command {
         #[arg(long)]
         no_auto_start: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum RuntimeCommand {
+    /// List installed runtimes, their size and the services using them.
+    Ls,
 }
 
 #[derive(clap::Args)]
@@ -159,6 +171,7 @@ fn main() -> ExitCode {
     let printer: Option<fn(&Value)> = match &command {
         Command::Status => Some(print_status),
         Command::Catalog => Some(print_catalog),
+        Command::Runtime { .. } => Some(print_runtimes),
         Command::Get { .. } | Command::Start { .. } | Command::Stop { .. } => Some(print_service),
         Command::Install { .. } | Command::Acknowledge { .. } | Command::AutoStart { .. } => {
             Some(print_service)
@@ -262,6 +275,9 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             let config = call(&mut client, "read_manifest", json!({ "path": path }))?;
             call(&mut client, "save", json!({ "config": config }))
         }
+        Command::Runtime {
+            command: RuntimeCommand::Ls,
+        } => call(&mut client, "runtimes", Value::Null),
         Command::AddRelease { package, version } => call(
             &mut client,
             "add_release",
@@ -587,6 +603,66 @@ fn print_catalog(packages: &Value) {
     }
     println!();
     println!("Register a release with `flint add-release <package> <version>`.");
+}
+
+fn print_runtimes(runtimes: &Value) {
+    let list = runtimes.as_array().cloned().unwrap_or_default();
+    if list.is_empty() {
+        println!("No runtimes installed. Install a built-in service to create one.");
+        return;
+    }
+    let rows: Vec<[String; 4]> = list
+        .iter()
+        .map(|r| {
+            let services: Vec<String> = r["services"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(text)
+                .collect();
+            [
+                text(&r["id"]),
+                if r["installed"] == true {
+                    size(r["sizeBytes"].as_u64().unwrap_or(0))
+                } else {
+                    "not installed".into()
+                },
+                if services.is_empty() {
+                    "-".into()
+                } else {
+                    services.join(", ")
+                },
+                text(&r["path"]),
+            ]
+        })
+        .collect();
+    let header = ["RUNTIME", "SIZE", "USED BY", "PATH"].map(String::from);
+    let widths: Vec<usize> = (0..4)
+        .map(|i| {
+            rows.iter()
+                .chain([&header])
+                .map(|r| r[i].chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    for row in [&header].into_iter().chain(&rows) {
+        let line: Vec<String> = row
+            .iter()
+            .zip(&widths)
+            .map(|(cell, w)| format!("{cell:<w$}"))
+            .collect();
+        println!("{}", line.join("  ").trim_end());
+    }
+}
+fn size(bytes: u64) -> String {
+    const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
+    let b = bytes as f64;
+    if b >= GIB {
+        format!("{:.2} GiB", b / GIB)
+    } else {
+        format!("{:.1} MiB", b / 1024.0 / 1024.0)
+    }
 }
 
 fn print_service(s: &Value) {

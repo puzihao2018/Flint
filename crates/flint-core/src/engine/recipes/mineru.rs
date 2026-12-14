@@ -74,6 +74,7 @@ pub fn default_config() -> Config {
         installed: false,
         models_ready: false,
         auto_start: false,
+        runtime: None,
     }
 }
 
@@ -89,7 +90,7 @@ impl MinerU {
         }
     }
     fn verify_models(engine: &Engine, c: &Config) -> Command {
-        let mut cmd = Command::new(engine.bin(c, "mineru-kit"));
+        let mut cmd = engine.script(c, "mineru-kit");
         cmd.args(["models", "verify", "--tier", &c.tier]);
         cmd
     }
@@ -98,6 +99,17 @@ impl MinerU {
 impl Recipe for MinerU {
     fn id(&self) -> &'static str {
         ID
+    }
+    /// MinerU picks its accelerator at run time: PyTorch with Metal on
+    /// macOS, ONNX Runtime with DirectML on Windows, the CPU on Linux.
+    fn variant(&self) -> &'static str {
+        if cfg!(target_os = "macos") {
+            "metal"
+        } else if cfg!(windows) {
+            "directml"
+        } else {
+            "cpu"
+        }
     }
     fn catalog(&self) -> Value {
         catalog()
@@ -193,7 +205,7 @@ impl Recipe for MinerU {
                 c,
                 cancel,
                 msg!("stage_download_models"),
-                Command::new(engine.bin(c, "mineru-kit")).args([
+                engine.script(c, "mineru-kit").args([
                     "models",
                     "download",
                     "--tier",
@@ -241,7 +253,7 @@ impl Recipe for MinerU {
         Ok(())
     }
     fn command(&self, engine: &Engine, c: &Config) -> Command {
-        let mut cmd = Command::new(engine.bin(c, "mineru-kit"));
+        let mut cmd = engine.script(c, "mineru-kit");
         cmd.args([
             "api-server",
             "--host",

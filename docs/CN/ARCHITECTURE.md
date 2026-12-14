@@ -9,7 +9,7 @@ macOS 数据根目录：`~/Library/Application Support/local.flint.services/`。
 | 路径 | 内容 |
 |---|---|
 | `services.json` | 服务配置，原子写入 |
-| `apps/mineru/<version>/env/` | 按版本独立的 Python 环境 |
+| `runtimes/<应用包>/<版本>+<变体>/` | 运行时目录：每个应用包、版本和硬件变体（cpu、metal、cuda12、directml、vulkan、rocm）一个环境（`env/`），附 `requirements.lock` 和 `runtime.json`。服务在 services.json 中用 `runtime` 指向它，多个服务可共用。`flint runtime ls` 可列出 |
 | `runtimes/python/` | uv 管理的 Python |
 | `models/mineru/`、`models/mineru-4.0.12/` | 模型；保留 4.1 旧路径以兼容既有安装 |
 | `instances/<id>/data/` | 应用配置及持久数据 |

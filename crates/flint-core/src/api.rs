@@ -27,6 +27,8 @@ pub enum Request {
     /// The built-in packages and their releases, with the services
     /// registered for each release.
     Catalog,
+    /// Installed runtimes (environments) and the services using each.
+    Runtimes,
     /// One service.
     Get {
         id: String,
@@ -113,6 +115,7 @@ impl Engine {
         match request {
             Request::Snapshot => ok(self.snapshot()),
             Request::Catalog => ok(self.catalog()),
+            Request::Runtimes => ok(self.runtimes()?),
             Request::Get { id } => ok(self.view(&id)?),
             Request::Save { config } => ok(json!({ "id": self.upsert(*config)? })),
             Request::AddRelease { recipe, version } => {

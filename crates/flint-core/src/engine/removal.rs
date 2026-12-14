@@ -39,7 +39,10 @@ impl Engine {
         self.state().values().any(|e| {
             e.view.config.id != c.id
                 && e.view.config.recipe == c.recipe
-                && e.view.config.version == c.version
+                && match (&e.view.config.runtime, &c.runtime) {
+                    (Some(a), Some(b)) => a == b,
+                    _ => e.view.config.version == c.version,
+                }
         })
     }
     fn check_removal_options(&self, c: &Config, options: &RemovalOptions) -> Result<()> {
@@ -208,7 +211,7 @@ fn validate_path(root: &Path, path: &Path) -> Result<()> {
     }
     Ok(())
 }
-fn tree_bytes(path: &Path) -> Result<u64> {
+pub(super) fn tree_bytes(path: &Path) -> Result<u64> {
     let meta = match fs::symlink_metadata(path) {
         Ok(meta) => meta,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),

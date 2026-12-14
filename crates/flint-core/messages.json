@@ -414,5 +414,17 @@
   "auto_start_cleared_record": {
     "zh-CN": "上次运行的进程已结束且端口空闲，已清除中断记录",
     "en": "The interrupted run's process has ended and its port is free; cleared the record"
+  },
+  "runtime_migrated": {
+    "zh-CN": "运行环境已移入运行时目录：{from} → {to}",
+    "en": "Moved the environment into the runtime store: {from} → {to}"
+  },
+  "runtime_migration_failed": {
+    "zh-CN": "暂未能移动运行环境，将继续使用原位置并在下次启动 Flint 时重试：{error}",
+    "en": "Could not move the environment yet; it keeps working from its old folder and Flint retries at the next launch: {error}"
+  },
+  "runtime_invalid": {
+    "zh-CN": "运行时引用无效：{runtime}",
+    "en": "Invalid runtime reference: {runtime}"
   }
 }
