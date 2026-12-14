@@ -13,6 +13,30 @@ export const locales: Record<Locale, Record<string, string>> = {
   "zh-CN": zh,
   en,
 };
+/**
+ * Catalog entries can carry their own translations (`translations` in
+ * registry/<id>.json), so packages from the online catalog are translated
+ * without a Flint update. Entries built into Flint win.
+ */
+export function addCatalogTranslations(
+  packages: {
+    translations?: Partial<Record<Locale, Record<string, string>>>;
+  }[],
+) {
+  for (const p of packages) {
+    for (const [locale, entries] of Object.entries(p.translations ?? {})) {
+      if (!(locale in locales)) continue;
+      for (const [key, value] of Object.entries(entries ?? {})) {
+        if (typeof value !== "string") continue;
+        if (!Object.hasOwn(locales[locale as Locale], key))
+          locales[locale as Locale][key] = value;
+        // English text is its own English translation; without this, the
+        // English UI would fall back to the Chinese entry.
+        if (!Object.hasOwn(locales.en, key)) locales.en[key] = key;
+      }
+    }
+  }
+}
 export function resolveLocale(
   language: LanguagePreference,
   systemLocale: string,
@@ -50,7 +74,11 @@ const isEngineMessage = (value: unknown): value is EngineMessage =>
   value !== null &&
   typeof (value as EngineMessage).code === "string" &&
   typeof (value as EngineMessage).params === "object";
-function renderMessage(locale: Locale, m: EngineMessage, depth: number): string {
+function renderMessage(
+  locale: Locale,
+  m: EngineMessage,
+  depth: number,
+): string {
   const template = catalog[m.code]?.[locale] ?? m.message ?? m.code;
   // Parameters are data: a ${port} inside one stays literal.
   return template.replace(/\{(\w+)\}/g, (match, name) => {

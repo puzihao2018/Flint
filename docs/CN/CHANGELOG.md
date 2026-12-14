@@ -4,6 +4,8 @@
 
 ## 未发布
 
+新应用：**Speaches**，通过兼容 OpenAI 的本地 API，用 Whisper 模型把语音转成文字，并用 Kokoro 和 Piper 音色把文字转成语音（CPU；macOS、Windows、Linux）。目录条目现在可以自带翻译，在线目录中的应用无需更新 Flint 即可显示译文。
+
 向应用目录添加应用不再需要写 Rust 或发布新版 Flint：`flint recipe init` 生成数据配方起点，`flint recipe lock` 锁定依赖，`flint recipe test` 在临时 Flint 中按 CI 的方式安装、启动、检查并删除。CI 现在会在 macOS、Linux 和 Windows 上测试拉取请求涉及的配方。见贡献指南中的新章节。
 
 应用目录现在可在线更新：新应用和新版本无需更新 Flint 即可出现。Flint 在启动时和每天一次从项目网站下载已签名的目录，用发布密钥校验，离线或检查失败时继续使用当前目录（**设置与存储 → 应用目录**，`flint catalog --refresh`，`flint catalog-online on|off`）。应用标为 **已验证**（每周在列出的每个平台上测试）或 **社区**。

@@ -1,0 +1,25 @@
+# Speaches: speech to text and text to speech, OpenAI-compatible.
+# See docs/EN/RECIPES.md.
+# Locks: flint recipe lock speaches   Test: flint recipe test speaches
+schemaVersion: "0.3"
+id: speaches
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  # Not on PyPI: the tagged source archive from GitHub.
+  packages: ["speaches @ https://github.com/speaches-ai/speaches/archive/refs/tags/v${version}.tar.gz"]
+  lockedAt: "2026-12-14T00:00:00Z"
+env:
+  # Models download on first use into this service's cache.
+  HF_HOME: "${cacheDir}/huggingface"
+variants: [cpu]
+parameters:
+  port:
+    default: 8000
+service:
+  protocol: http-api
+  run:
+    module: uvicorn
+    args: [--factory, "speaches.main:create_app", --host, "${host}", --port, "${port}"]
+  healthPath: /health
