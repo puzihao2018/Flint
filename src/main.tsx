@@ -102,6 +102,20 @@ type SwitchInfo = {
   freshData: boolean;
   error: EngineMessage | null;
 };
+/** One installed runtime (`runtimes`). */
+type Runtime = {
+  id: string;
+  package: string;
+  name: string;
+  version: string;
+  variant: string;
+  installed: boolean;
+  sizeBytes: number;
+  lastUsed?: number | null;
+  services: string[];
+  upToDate?: boolean | null;
+  busy: boolean;
+};
 /** A version a built-in service can switch to (`versions`). */
 type VersionChoice = {
   version: string;
@@ -580,6 +594,32 @@ function App() {
   }, [data?.services.length]);
   const current =
     data?.services.find((s) => s.config.id === selected) ?? data?.services[0];
+  const [runtimes, setRuntimes] = useState<Runtime[] | null>(null);
+  const [runtimeOp, setRuntimeOp] = useState("");
+  const loadRuntimes = () =>
+    core<Runtime[]>("runtimes")
+      .then(setRuntimes)
+      .catch((e) => setError(shown(e)));
+  useEffect(() => {
+    if (page === "settings") void loadRuntimes();
+  }, [page]);
+  /** Run a runtime operation, then reload the list. */
+  const runtimeAction = async (
+    key: string,
+    method: string,
+    params: object,
+    done?: (result: unknown) => void,
+  ) => {
+    setRuntimeOp(key);
+    try {
+      done?.(await core(method, params));
+    } catch (e) {
+      setError(shown(e));
+    } finally {
+      setRuntimeOp("");
+      await loadRuntimes();
+    }
+  };
   const [versions, setVersions] = useState<VersionChoice[]>([]);
   const [switchTarget, setSwitchTarget] = useState<VersionChoice | null>(null);
   useEffect(() => {
@@ -1453,6 +1493,187 @@ function App() {
                   <span>{t("可重新获取的缓存")}</span>
                 </div>
               </div>
+            </div>
+            <div className="settings-card runtimes-card">
+              <h3>{t("运行时")}</h3>
+              <p>
+                {t(
+                  "内置应用的各个版本安装在这里，可被多个服务共用。切换版本不会删除旧版本；不再使用的版本可以在这里删除以释放空间。",
+                )}
+              </p>
+              {runtimes === null ? (
+                <p>{t("正在统计占用空间…")}</p>
+              ) : runtimes.length === 0 ? (
+                <p>{t("还没有安装任何运行时。")}</p>
+              ) : (
+                <table className="runtime-table">
+                  <thead>
+                    <tr>
+                      <th>{t("应用与版本")}</th>
+                      <th>{t("占用空间")}</th>
+                      <th>{t("使用者")}</th>
+                      <th>{t("最近使用")}</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {runtimes.map((r) => {
+                      const users = r.services.map(
+                        (id) =>
+                          data.services.find((s) => s.config.id === id)?.config
+                            .name ?? id,
+                      );
+                      const working = runtimeOp === r.id || r.busy;
+                      return (
+                        <tr key={r.id}>
+                          <td>
+                            <strong>
+                              {r.name} {r.version}
+                            </strong>
+                            <small>
+                              {r.variant.toUpperCase()}
+                              {!r.installed && ` · ${t("未完成安装")}`}
+                              {r.upToDate === false && ` · ${t("有可用更新")}`}
+                            </small>
+                          </td>
+                          <td>{formatBytes(r.sizeBytes)}</td>
+                          <td>
+                            {users.length
+                              ? t("{count} 个服务", {
+                                  count: String(users.length),
+                                })
+                              : t("未使用")}
+                            {users.length > 0 && (
+                              <small>{users.join(", ")}</small>
+                            )}
+                          </td>
+                          <td>
+                            {r.lastUsed
+                              ? new Date(r.lastUsed * 1000).toLocaleDateString(
+                                  preferences.locale,
+                                )
+                              : t("从未")}
+                          </td>
+                          <td className="runtime-actions">
+                            {working ? (
+                              <LoaderCircle className="spin" size={15} />
+                            ) : (
+                              <>
+                                {r.upToDate === false && (
+                                  <button
+                                    className="text-button"
+                                    disabled={!!runtimeOp}
+                                    onClick={() =>
+                                      void runtimeAction(
+                                        r.id,
+                                        "runtime_update",
+                                        { runtime: r.id },
+                                        () => setNotice(t("已更新")),
+                                      )
+                                    }
+                                  >
+                                    {t("更新运行时")}
+                                  </button>
+                                )}
+                                <button
+                                  className="text-button"
+                                  disabled={!!runtimeOp}
+                                  title={t("删除后按依赖锁重新安装")}
+                                  onClick={() =>
+                                    void runtimeAction(
+                                      r.id,
+                                      "runtime_repair",
+                                      { runtime: r.id },
+                                      () => setNotice(t("已修复")),
+                                    )
+                                  }
+                                >
+                                  {t("修复")}
+                                </button>
+                                <button
+                                  className="text-button danger"
+                                  disabled={!!runtimeOp || users.length > 0}
+                                  title={
+                                    users.length
+                                      ? t(
+                                          "正在被服务使用，先切换或删除这些服务",
+                                        )
+                                      : t("删除此运行时")
+                                  }
+                                  onClick={() =>
+                                    confirm(
+                                      t(
+                                        "删除 {name} {version}？约释放 {size}。",
+                                        {
+                                          name: r.name,
+                                          version: r.version,
+                                          size: formatBytes(r.sizeBytes),
+                                        },
+                                      ),
+                                    ) &&
+                                    void runtimeAction(
+                                      r.id,
+                                      "runtime_remove",
+                                      { runtime: r.id },
+                                      () => setNotice(t("已删除")),
+                                    )
+                                  }
+                                >
+                                  {t("删除")}
+                                </button>
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+              {(() => {
+                const unused = (runtimes ?? []).filter(
+                  (r) => r.services.length === 0,
+                );
+                const bytes = unused.reduce((sum, r) => sum + r.sizeBytes, 0);
+                return unused.length > 0 ? (
+                  <button
+                    className="button secondary small"
+                    disabled={!!runtimeOp}
+                    onClick={() =>
+                      confirm(
+                        t(
+                          "删除 {count} 个未使用的运行时，约释放 {size}？模型和服务数据会保留。",
+                          {
+                            count: String(unused.length),
+                            size: formatBytes(bytes),
+                          },
+                        ),
+                      ) &&
+                      void runtimeAction(
+                        "unused",
+                        "runtime_remove",
+                        { unused: true },
+                        (result) =>
+                          setNotice(
+                            t("已释放 {size}", {
+                              size: formatBytes(
+                                (result as { freedBytes: number }).freedBytes,
+                              ),
+                            }),
+                          ),
+                      )
+                    }
+                  >
+                    <Trash2 size={14} />
+                    {t("删除未使用的运行时（{size}）", {
+                      size: formatBytes(bytes),
+                    })}
+                  </button>
+                ) : null;
+              })()}
+              <p className="form-hint">
+                {t("命令行：flint runtime ls | get | update | repair | rm")}
+              </p>
             </div>
             <div className="settings-card">
               <h3>{t("窗口与后台")}</h3>

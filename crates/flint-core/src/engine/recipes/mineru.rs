@@ -159,13 +159,6 @@ impl Recipe for MinerU {
             .env("MINERU_CONFIG", data.join("mineru/config.yaml"));
     }
     fn install(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()> {
-        if !engine.uv.is_file() {
-            return Err(msg!("uv_missing"));
-        }
-        let spec = release(&c.version)?;
-        let python = spec["python"]
-            .as_str()
-            .ok_or_else(|| msg!("release_missing_python"))?;
         let cfg_dir = engine.instance_dir(&c.id).join("data/mineru");
         fs::create_dir_all(&cfg_dir).map_err(err)?;
         let models = Self::model_dir(engine, c);
@@ -174,8 +167,7 @@ impl Recipe for MinerU {
             serde_yaml::to_string(&json!({"model":{"source":c.model_source,"base_dir":models}}))
                 .map_err(err)?;
         fs::write(cfg_dir.join("config.yaml"), config).map_err(err)?;
-        let keep = engine.keep_runtime(c);
-        if keep {
+        if engine.keep_runtime(c) {
             engine.log(
                 &c.id,
                 msg!(
@@ -183,34 +175,8 @@ impl Recipe for MinerU {
                     runtime = c.runtime.as_deref().unwrap_or_default()
                 ),
             );
-        }
-        if !keep && !engine.bin(c, "python").exists() {
-            engine.step(
-                c,
-                cancel,
-                msg!("stage_prepare_python", version = python),
-                Command::new(&engine.uv)
-                    .args(["venv", "--python", python])
-                    .arg(engine.env_dir(c)),
-            )?;
-        }
-        let lock_text = lock(&c.version)?;
-        let lock = engine
-            .env_dir(c)
-            .parent()
-            .unwrap()
-            .join("requirements.lock");
-        if !keep {
-            fs::write(&lock, lock_text).map_err(err)?;
-            engine.step(
-                c,
-                cancel,
-                msg!("stage_install_mineru", version = &c.version),
-                Command::new(&engine.uv)
-                    .args(["pip", "sync", "--python"])
-                    .arg(engine.bin(c, "python"))
-                    .arg(&lock),
-            )?;
+        } else {
+            self.install_runtime(engine, c, cancel)?;
         }
         engine.update(&c.id, |e| e.view.config.installed = true);
         engine.save()?;
@@ -239,6 +205,42 @@ impl Recipe for MinerU {
         engine.save()?;
         engine.log(&c.id, msg!("deploy_complete"));
         Ok(())
+    }
+    fn install_runtime(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()> {
+        if !engine.uv.is_file() {
+            return Err(msg!("uv_missing"));
+        }
+        let spec = release(&c.version)?;
+        let python = spec["python"]
+            .as_str()
+            .ok_or_else(|| msg!("release_missing_python"))?;
+        if !engine.bin(c, "python").exists() {
+            engine.step(
+                c,
+                cancel,
+                msg!("stage_prepare_python", version = python),
+                Command::new(&engine.uv)
+                    .args(["venv", "--python", python])
+                    .arg(engine.env_dir(c)),
+            )?;
+        }
+        let lock_text = lock(&c.version)?;
+        let lock = engine.runtime_dir(c).join("requirements.lock");
+        fs::write(&lock, lock_text).map_err(err)?;
+        engine.step(
+            c,
+            cancel,
+            msg!("stage_install_mineru", version = &c.version),
+            Command::new(&engine.uv)
+                .args(["pip", "sync", "--python"])
+                .arg(engine.bin(c, "python"))
+                .arg(&lock),
+        )
+    }
+    fn lock_digest(&self, version: &str, _variant: &str) -> Option<String> {
+        lock(version)
+            .ok()
+            .map(|l| crate::engine::runtimes::sha256(l.as_bytes()))
     }
     fn ready_to_start(&self, c: &Config) -> Result<()> {
         if !c.models_ready {
