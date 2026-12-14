@@ -13,6 +13,7 @@ on:
       - crates/flint-core/src/engine/recipes/**
       - crates/flint-core/build.rs
       - scripts/lock-recipe.py
+      - scripts/locks-from-ci.py
       - scripts/pin-binary.py
       - scripts/drafts/**
       - scripts/smoke/**

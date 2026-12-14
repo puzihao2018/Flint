@@ -113,7 +113,15 @@ def main():
             if args.platform and platform not in args.platform:
                 continue
             path = REGISTRY / f"{args.id}-{version}-{platform}.lock"
-            text = compile_lock(recipe, catalog, version, platform)
+            sys.stdout.flush()
+            try:
+                text = compile_lock(recipe, catalog, version, platform)
+            except subprocess.CalledProcessError:
+                # uv printed why; carry on so every other platform is locked.
+                sys.stderr.flush()
+                print(f"::error::cannot lock {path.relative_to(ROOT)} (see uv's message above)")
+                failed = True
+                continue
             if not args.check:
                 path.write_text(text)
                 print(f"wrote {path.relative_to(ROOT)}")
@@ -122,11 +130,12 @@ def main():
             if current != text:
                 failed = True
                 print(f"::error::{path.relative_to(ROOT)} is out of date")
-                sys.stdout.writelines(difflib.unified_diff(
-                    current.splitlines(True), text.splitlines(True), str(path.name), "expected"))
+                if current:
+                    sys.stdout.writelines(difflib.unified_diff(
+                        current.splitlines(True), text.splitlines(True), str(path.name), "expected"))
                 print(f"----- BEGIN {path.name} -----")
                 print(text, end="")
-                print(f"----- END {path.name} -----")
+                print(f"----- END {path.name} -----", flush=True)
             else:
                 print(f"ok {path.relative_to(ROOT)}")
     sys.exit(1 if failed else 0)

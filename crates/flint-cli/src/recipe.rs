@@ -613,7 +613,8 @@ fn lock(id: &str, check: bool) -> Outcome {
             "{} failed. Platforms this machine cannot resolve (for example a \
              package index it cannot reach) are locked in CI: push the recipe and \
              the `locks` job of .github/workflows/recipes.yml prints every lock \
-             and pin to commit.",
+             and pin to commit; save its log and run \
+             `python3 scripts/locks-from-ci.py <log>` to write them.",
             script.file_name().unwrap_or_default().to_string_lossy()
         )))
     }
