@@ -25,7 +25,13 @@
       "notes": "SearXNG has no numbered releases; this is the upstream commit of 12 December 2026.",
       "version": "2026.12.12",
       "ref": "24d2ed53d4df3d2693700beae5c2db3a610e67e3",
-      "releaseUrl": "https://github.com/searxng/searxng/commit/24d2ed53d4df3d2693700beae5c2db3a610e67e3"
+      "releaseUrl": "https://github.com/searxng/searxng/commit/24d2ed53d4df3d2693700beae5c2db3a610e67e3",
+      "source": {
+        "name": "searxng-2026.12.12.tar.gz",
+        "url": "https://github.com/searxng/searxng/archive/24d2ed53d4df3d2693700beae5c2db3a610e67e3.tar.gz",
+        "sha256": "cdc14424cdec78e624d4e2cd3748d147630c110073f6ad678af0a2435549415a",
+        "size": 7002194
+      }
     }
   ],
   "translations": {
