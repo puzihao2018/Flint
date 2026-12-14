@@ -427,6 +427,22 @@
     "zh-CN": "运行时引用无效：{runtime}",
     "en": "Invalid runtime reference: {runtime}"
   },
+  "checked_ci": {
+    "zh-CN": "每周在 CI 中测试",
+    "en": "Tested weekly in CI"
+  },
+  "checked_by_hand": {
+    "zh-CN": "{date} 在 {hardware} 上人工验证",
+    "en": "Validated by hand on {date}, {hardware}"
+  },
+  "checked_not_recently": {
+    "zh-CN": "近期未检查",
+    "en": "Not recently checked"
+  },
+  "tier_validation_lapsed": {
+    "zh-CN": "显示为社区：{platform} 上没有针对最新版本、6 个月内的人工验证",
+    "en": "Shown as Community: {platform} has no hand validation of the newest release from the last 6 months"
+  },
   "package_platform_unsupported": {
     "zh-CN": "暂不支持此平台（{platform}）",
     "en": "Not available for this platform ({platform})"

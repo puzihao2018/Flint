@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+Each app now says how it was checked on your platform: "Tested weekly in CI" or "Validated by hand on <date>, <hardware>" (package page, `flint catalog`). A hand validation older than six months, or one for another release, shows as "Not recently checked" and no longer counts toward Verified.
+
 New app: **SearXNG**, a private metasearch engine that queries Google, Bing, DuckDuckGo, Wikipedia and more at once without tracking you (macOS, Linux). Recipes can now follow projects without release tags (each version pins a commit) and give a service its own secret key (`${secret}`).
 
 New app: **Speaches**, speech to text with Whisper models and text to speech (TTS) with Kokoro and Piper voices, through an OpenAI-compatible local API and a web page (CPU; macOS, Windows, Linux). The first app that runs from its own source tree.

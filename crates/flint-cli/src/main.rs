@@ -1026,7 +1026,7 @@ fn print_catalog(packages: &Value) {
         );
         println!("  {}", text(&p["description"]));
         let tier = if p["tier"] == "verified" {
-            "verified (tested on every platform it lists)"
+            "verified (tested in CI or validated by hand on every platform it lists)"
         } else {
             "community"
         };
@@ -1035,6 +1035,17 @@ fn print_catalog(packages: &Value) {
             None => "the catalog built into Flint".into(),
         };
         println!("  {tier}; from {source}");
+        if let Some(note) = p["tierNote"]["message"].as_str() {
+            println!("  {note}");
+        }
+        // How the newest release was checked on this platform.
+        if let Some(newest) = p["releases"].as_array().and_then(|r| r.last()) {
+            let version = text(&newest["version"]);
+            let check = &p["checked"]["releases"][&version];
+            if let Some(how) = check["message"]["message"].as_str() {
+                println!("  {version} on {}: {how}", text(&p["checked"]["platform"]));
+            }
+        }
         let a = &p["availability"];
         if a["available"] == true {
             let unverified = if a["verified"] == false {

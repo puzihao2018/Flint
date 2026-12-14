@@ -315,8 +315,8 @@
   "已验证": "Verified",
   "社区": "Community",
   "来源": "Source",
-  "已验证：每周在它列出的每个平台上自动测试": "Verified: tested automatically every week on every platform it lists",
-  "社区：由贡献者维护，未经每周测试": "Community: maintained by contributors, not tested every week",
+  "已验证：在它列出的每个平台上每周自动测试或近期人工验证": "Verified: tested every week in CI or recently validated by hand on every platform it lists",
+  "社区：由贡献者维护": "Community: maintained by contributors",
   "来自 Flint 内置目录": "From the catalog built into Flint",
   "应用目录": "App catalog",
   "正在使用 Flint 内置目录": "Using the catalog built into Flint",
@@ -326,5 +326,7 @@
   "每天检查在线目录": "Check the online catalog daily",
   "新的应用和版本无需更新 Flint 即可出现。目录从项目网站下载，使用前会校验签名；离线或校验失败时继续使用当前目录。命令行：flint catalog --refresh": "New apps and versions appear without updating Flint. The catalog is downloaded from the project website and its signature is checked before use; when offline or if the check fails, the current catalog stays in use. Command line: flint catalog --refresh",
   "正在使用在线目录（{date} 发布）": "Using the online catalog published {date}",
-  "来自在线目录（{date} 发布）": "From the online catalog published {date}"
+  "来自在线目录（{date} 发布）": "From the online catalog published {date}",
+  "检查方式": "How it was checked",
+  "{version}，{platform}": "{version} on {platform}"
 }
