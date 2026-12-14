@@ -597,3 +597,162 @@ service:
         assert!(error.contains(why), "{why}: {error}");
     }
 }
+
+// ---- source recipes ----
+
+const SOURCE_URL: &str = "https://example.com/app-${version}.tar.gz";
+
+fn source_catalog(url: &str, sha: &str) -> String {
+    let mut catalog: Value = serde_json::from_str(CATALOG).unwrap();
+    catalog["releases"][0]["source"] =
+        json!({"name": "app-1.0.tar.gz", "url": url, "sha256": sha, "size": 1});
+    catalog.to_string()
+}
+
+fn source_yaml(python: &str) -> String {
+    recipe_yaml(python)
+        .replace(
+            "lockedAt: \"2026-12-14T00:00:00Z\"}",
+            &format!("lockedAt: \"2026-12-14T00:00:00Z\", source: {{url: \"{SOURCE_URL}\"}}}}"),
+        )
+        .replace(
+            "args: [--port, \"${port}\"]",
+            "args: [--port, \"${port}\", --aliases, \"${sourceDir}/aliases.json\"]",
+        )
+}
+
+#[test]
+fn source_recipes_need_a_pinned_archive() {
+    let url = SOURCE_URL.replace("${version}", "1.0");
+    let good = source_yaml("3.12");
+    let r = DataRecipe::parse(&good, &source_catalog(&url, SHA), &[]).unwrap();
+    assert!(r.catalog()["installSteps"][0]
+        .as_str()
+        .unwrap()
+        .contains("source archive"));
+    for (yaml, catalog, why) in [
+        (good.clone(), CATALOG.to_string(), "needs its source pinned"),
+        (
+            good.clone(),
+            source_catalog("https://example.com/other.tar.gz", SHA),
+            "needs its source pinned",
+        ),
+        (
+            good.clone(),
+            source_catalog(&url, "abc"),
+            "needs its source pinned",
+        ),
+        (
+            good.replace(SOURCE_URL, "http://example.com/app.tar.gz"),
+            source_catalog(&url, SHA),
+            "https .tar.gz or .zip",
+        ),
+        (
+            recipe_yaml("3.12").replace("${dataDir}\"]", "${sourceDir}\"]"),
+            CATALOG.to_string(),
+            "${sourceDir} needs environment.source",
+        ),
+    ] {
+        let error = DataRecipe::parse(&yaml, &catalog, &[])
+            .err()
+            .unwrap_or_else(|| panic!("accepted: {why}"));
+        assert!(error.contains(why), "{why}: {error}");
+    }
+}
+
+#[test]
+fn source_locks_install_from_the_checked_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = "https://example.com/app-1.0.tar.gz";
+    let lock = format!("anyio==4.0\napp @ {url}\n");
+    let out = install_from_tree(&lock, url, dir.path()).unwrap();
+    let file = reqwest::Url::from_directory_path(dir.path()).unwrap();
+    assert_eq!(
+        out,
+        format!(
+            "anyio==4.0\napp @ {}\n",
+            file.as_str().trim_end_matches('/')
+        )
+    );
+}
+
+/// Download, verify and unpack a source archive, install the environment
+/// from the lock, and run the service inside the tree. Needs FLINT_TEST_UV
+/// and FLINT_TEST_PYTHON (offline: the lock holds a local wheel).
+#[cfg(unix)]
+#[test]
+fn a_source_recipe_unpacks_its_tree_and_runs_inside_it() {
+    use sha2::{Digest, Sha256};
+    let (Some(uv), Some(python)) = (
+        std::env::var_os("FLINT_TEST_UV"),
+        std::env::var("FLINT_TEST_PYTHON").ok(),
+    ) else {
+        eprintln!("skipped: set FLINT_TEST_UV and FLINT_TEST_PYTHON");
+        return;
+    };
+    let mut tgz = Vec::new();
+    {
+        let gz = flate2::write::GzEncoder::new(&mut tgz, flate2::Compression::fast());
+        let mut t = tar::Builder::new(gz);
+        let mut header = tar::Header::new_gnu();
+        header.set_size(2);
+        header.set_mode(0o644);
+        header.set_cksum();
+        t.append_data(&mut header, "app-1.0/aliases.json", &b"{}"[..])
+            .unwrap();
+        t.into_inner().unwrap().finish().unwrap();
+    }
+    let sha = format!("{:x}", Sha256::digest(&tgz));
+    let served = serve_bytes(tgz) + "/app-1.0.tar.gz";
+    let root = tempfile::tempdir().unwrap();
+    let wheel = fixture_wheel(&python, root.path());
+    let lock = format!(
+        "flintfixture @ file:///{}\n",
+        wheel.display().to_string().trim_start_matches('/')
+    );
+    let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
+    let name: &'static str = Box::leak(format!("fixture-1.0-{platform}.lock").into_boxed_str());
+    let lock: &'static str = Box::leak(lock.into_boxed_str());
+    let pinned = SOURCE_URL.replace("${version}", "1.0");
+    let mut r = DataRecipe::parse(
+        &source_yaml(&python),
+        &source_catalog(&pinned, &sha),
+        &[(name, lock)],
+    )
+    .unwrap();
+    // The validator wants https; the test swaps the URL in after parsing.
+    r.catalog["releases"][0]["source"]["url"] = json!(served);
+
+    let engine = Engine::new(root.path().join("data"), uv.into()).unwrap();
+    let mut c = r.new_instance("1.0").unwrap();
+    c.runtime = Some(runtimes::reference("fixture", "1.0", "cpu"));
+    fs::create_dir_all(engine.runtime_dir(&c)).unwrap();
+    fs::create_dir_all(engine.instance_dir(&c.id)).unwrap();
+    let cancel = AtomicBool::new(false);
+    r.install(&engine, &c, &cancel)
+        .unwrap_or_else(|e| panic!("{e}\n{}", engine.logs(&c.id).unwrap_or_default()));
+    let tree = engine.runtime_dir(&c).join("source");
+    // The archive's single top folder is dropped.
+    assert_eq!(fs::read_to_string(tree.join("aliases.json")).unwrap(), "{}");
+    assert!(!engine
+        .runtime_dir(&c)
+        .join("downloads/app-1.0.tar.gz")
+        .exists());
+    // A repair with nothing changed downloads nothing.
+    r.catalog["releases"][0]["source"]["url"] = json!("http://127.0.0.1:9/none");
+    r.install(&engine, &c, &cancel).unwrap();
+
+    let cmd = Recipe::command(&r, &engine, &c);
+    assert_eq!(cmd.get_current_dir(), Some(tree.as_path()));
+    let args: Vec<_> = cmd
+        .get_args()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        args.last().unwrap(),
+        &tree.join("aliases.json").display().to_string()
+    );
+    // The source archive is part of what a runtime is pinned to.
+    let digest = r.lock_digest("1.0", "cpu").unwrap();
+    assert_ne!(digest, runtimes::sha256(lock.as_bytes()));
+}

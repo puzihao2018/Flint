@@ -61,7 +61,7 @@ A command (`run` or an install step) names exactly one of:
 - `module`: runs `python -m <module>`.
 - `program`: another program, found like your terminal finds it.
 
-Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `${dataDir}` (the instance's data folder), `${cacheDir}` (its cache folder). In `check`, `equals` may use `${version}`, the release being run.
+Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `${dataDir}` (the instance's data folder), `${cacheDir}` (its cache folder), and `${sourceDir}` for apps that run from their source tree. In `check`, `equals` may use `${version}`, the release being run.
 
 ## Locks
 
@@ -138,6 +138,27 @@ service:
 - Install runs `npm ci --ignore-scripts` from `registry/<id>-<version>.lock` (a package-lock.json, the same on every platform). Package install scripts never run; anything an app needs is a visible install step.
 - `script` names a bin from the installed packages' package.json and runs it with the managed Node, which is also first on `PATH`.
 - `scripts/lock-recipe.py <id>` writes the lock with `npm install --package-lock-only --before lockedAt`; run it with the recipe's Node version first on `PATH` (CI does).
+
+## Apps that run from their source tree (environment.source)
+
+Some apps only work from a checkout of their repository: they read files or serve folders relative to where they run. A `python-uv` recipe can name the release archive:
+
+```yaml
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  source:
+    url: "https://github.com/owner/app/archive/refs/tags/v${version}.tar.gz"
+  packages: ["app @ https://github.com/owner/app/archive/refs/tags/v${version}.tar.gz"]
+  lockedAt: "2025-10-20T00:00:00Z"
+```
+
+- `scripts/lock-recipe.py <id>` (or `flint recipe lock <id>`) downloads the archive for every release and pins its URL, size and SHA-256 under the release's `source` in `<id>.json`; `--check` hashes it again. Only pinned, release-specific archives are allowed: no git clones or branches.
+- Flint downloads the archive, refuses it unless the SHA-256 matches, and unpacks it into `runtimes/<id>/<version>+<variant>/source/` (dropping the archive's single top folder). Like the environment, it is per version, switchable and removed with the runtime.
+- Dependencies still come from the per-platform locks. The lock line that names the archive URL installs from the checked tree instead of downloading again. No upstream install script runs.
+- The service and install steps run inside the tree; `${sourceDir}` names it in arguments and `env`. Treat the tree as read-only and point the app's writable files (data, caches, settings) at `${dataDir}` or `${cacheDir}` with its own options or environment variables.
+- For older releases, set `lockedAt` near the release date so dependencies resolve as upstream tested them.
 
 ## Online catalog and tiers
 

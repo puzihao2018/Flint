@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+Recipes can now package apps that only run from their own source tree (`environment.source`): Flint downloads the release archive pinned by SHA-256, unpacks it into the runtime, installs dependencies from the usual locks and runs the service inside the tree. No git clones and no upstream install scripts.
+
 New app: **Chroma**, the open-source vector database for embeddings, retrieval and AI memory, through a local HTTP API with data kept in the service's folder (macOS, Windows, Linux).
 
 New app: **MarkItDown MCP**, Microsoft's MCP server that turns files and web pages (PDF, Word, Excel, PowerPoint, HTML and more) into Markdown for AI agents (macOS, Windows, Linux). Catalog entries can now carry their own translations, so apps from the online catalog appear translated without a Flint update.

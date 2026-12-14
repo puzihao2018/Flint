@@ -60,7 +60,7 @@ service:
 - `module`：执行 `python -m <module>`。
 - `program`：其他程序，查找方式与终端相同。
 
-参数是数据，不会作为 shell 代码执行。可用占位符：`${port}`、`${host}`、`${dataDir}`（实例数据目录）、`${cacheDir}`（实例缓存目录）。`check` 中的 `equals` 还可使用 `${version}`，即正在运行的版本。
+参数是数据，不会作为 shell 代码执行。可用占位符：`${port}`、`${host}`、`${dataDir}`（实例数据目录）、`${cacheDir}`（实例缓存目录），从源码树运行的应用还可用 `${sourceDir}`。`check` 中的 `equals` 还可使用 `${version}`，即正在运行的版本。
 
 ## 锁文件
 
@@ -137,6 +137,27 @@ service:
 - 安装时根据 `registry/<id>-<版本>.lock`（package-lock.json，各平台相同）运行 `npm ci --ignore-scripts`。包自带的安装脚本不会运行；应用需要的准备工作都写成可见的安装步骤。
 - `script` 指已安装包 package.json 中的 bin，由 Flint 管理的 Node 运行，该 Node 也位于 `PATH` 最前面。
 - `scripts/lock-recipe.py <id>` 使用 `npm install --package-lock-only --before lockedAt` 生成锁文件；运行时请把配方指定版本的 Node 放在 `PATH` 最前面（CI 会这样做）。
+
+## 从源码树运行的应用（environment.source）
+
+有些应用只能在其代码仓库的检出目录中运行：它们按运行位置读取文件或提供文件夹。`python-uv` 配方可以指定发布压缩包：
+
+```yaml
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  source:
+    url: "https://github.com/owner/app/archive/refs/tags/v${version}.tar.gz"
+  packages: ["app @ https://github.com/owner/app/archive/refs/tags/v${version}.tar.gz"]
+  lockedAt: "2025-10-20T00:00:00Z"
+```
+
+- `scripts/lock-recipe.py <id>`（或 `flint recipe lock <id>`）为每个版本下载压缩包，并在 `<id>.json` 中该版本的 `source` 下登记地址、大小和 SHA-256；`--check` 会重新计算哈希。只允许已登记、对应具体版本的压缩包：不允许 git clone 或分支。
+- Flint 下载压缩包，SHA-256 不符即拒绝，然后解压到 `runtimes/<id>/<version>+<variant>/source/`（去掉压缩包中唯一的顶层文件夹）。它与环境一样按版本区分、可切换，并随运行时一起删除。
+- 依赖仍来自各平台的锁文件。锁文件中指向该压缩包地址的那一行改为从已校验的源码树安装，不会再次下载。不会运行上游的安装脚本。
+- 服务和安装步骤在源码树中运行；参数和 `env` 中可用 `${sourceDir}` 指代它。请把源码树视为只读，并用应用自己的选项或环境变量，把可写文件（数据、缓存、设置）指向 `${dataDir}` 或 `${cacheDir}`。
+- 较早的版本请把 `lockedAt` 设在其发布日期附近，使依赖与上游测试时一致。
 
 ## 在线目录与分级
 
