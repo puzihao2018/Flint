@@ -1,0 +1,75 @@
+# Writing a built-in recipe
+
+[简体中文](../CN/RECIPES.md)
+
+A built-in app that installs into a Python environment Flint manages needs no Rust. It is three kinds of files in `registry/`, picked up when Flint is built:
+
+| File | What it holds |
+|---|---|
+| `<id>.recipe.yaml` | How to install and run it: launcher.yaml schema 0.3 with `environment.mode: managed` |
+| `<id>.json` | Its catalog entry: name, English description, upstream, license, `exposes`, categories, `support` platforms, releases (see [releases](RELEASES.md)) |
+| `<id>-<version>-<platform>[-<variant>].lock` | Pinned dependencies for each release and platform (`macos-arm64`, `linux-x64`, `windows-x64`), optionally per runtime variant |
+
+## recipe.yaml
+
+```yaml
+schemaVersion: "0.3"
+id: example
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+# Runtime variants in order of preference. Flint installs the first one this
+# machine supports (see `flint doctor`). Lists normally end with cpu.
+variants: [cuda12, cpu]
+parameters:
+  port:
+    default: 5001
+# Extra environment for every process of the app.
+env:
+  EXAMPLE_HOME: "${dataDir}"
+# Steps after the dependencies are installed; shown on the package page.
+install:
+  - script: example-tools
+    args: [models, download, --to, "${cacheDir}"]
+    label: Download models
+service:
+  protocol: http-api          # or mcp-http
+  run:
+    script: example-serve     # a console-script entry point of the environment
+    args: [--host, "${host}", --port, "${port}"]
+  healthPath: /health
+  # Checks on the JSON body of the health response; all must hold.
+  check:
+    - path: status
+      equals: ok
+    - path: version
+      equals: "${version}"
+    - path: models.0.id
+      exists: true
+```
+
+A command (`run` or an install step) names exactly one of:
+
+- `script`: a console-script entry point of the managed environment. Flint runs it through the environment's own Python, so a runtime keeps working after it moves or is shared. Never name a path inside the environment.
+- `module`: runs `python -m <module>`.
+- `program`: another program, found like your terminal finds it.
+
+Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `${dataDir}` (the instance's data folder), `${cacheDir}` (its cache folder). In `check`, `equals` may use `${version}`, the release being run.
+
+## What Flint does with it
+
+1. Picks the runtime variant and creates `runtimes/<id>/<version>+<variant>/` (see [architecture](ARCHITECTURE.md)).
+2. Creates the environment with uv and the requested Python, then `uv pip sync` from the lock: `<id>-<version>-<platform>-<variant>.lock` if present, otherwise `<id>-<version>-<platform>.lock`.
+3. Runs the install steps in order, each shown as a stage with its label.
+4. Starts `service.run`, waits for `healthPath` to answer with a 2xx status (MCP servers must complete an initialize handshake), and then applies every `check`.
+
+Every process gets `HF_HOME` in Flint's shared cache, so Hugging Face downloads are reused across apps.
+
+## Checklist
+
+- `flint catalog --json` shows the package, `availability` says it runs here, and `flint doctor` shows the variant it would use.
+- `cargo test -p flint-core` passes: it parses every recipe, checks it against its catalog, and requires a lock for each release on each `support` platform.
+- Install, start, health check and a real request work on every platform listed in `support`, preferably in CI like `.github/workflows/mineru.yml`, which also prints measured sizes for `sizes` in the catalog.
+
+`flint add` does not accept schema 0.3 yet: managed environments are for built-in recipes. Use 0.2 for your own apps ([command contract](COMMAND-CONTRACT.md)).

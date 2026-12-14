@@ -445,7 +445,13 @@ sys.exit(p[0].load()())";
     pub fn add_release(&self, recipe: &str, version: &str) -> Result<String> {
         let package = recipes::find(recipe).ok_or_else(|| msg!("recipe_unknown"))?;
         let mut c = package.new_instance(version)?;
-        c.runtime = Some(runtimes::reference(recipe, version, package.variant()));
+        let variant = package.variant().ok_or_else(|| {
+            msg!(
+                "package_no_variant",
+                variants = package.catalog()["variants"].to_string()
+            )
+        })?;
+        c.runtime = Some(runtimes::reference(recipe, version, variant));
         let mut inner = self.state();
         if let Some(e) = inner
             .values()

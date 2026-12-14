@@ -43,6 +43,8 @@ pub fn parse(text: &str, base: &Path) -> Result<Config> {
         serde_yaml::from_str(text).map_err(|e| msg!("manifest_invalid", error = e.to_string()))?;
     match value.get("schemaVersion").and_then(|v| v.as_str()) {
         Some("0.2") => return parse_v2(text, base),
+        // 0.3 describes built-in recipes with a managed environment.
+        Some("0.3") => return Err(msg!("manifest_v03_builtin_only")),
         Some("0.1") => (),
         _ => return Err(msg!("schema_version_unsupported")),
     }

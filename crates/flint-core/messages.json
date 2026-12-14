@@ -434,5 +434,29 @@
   "package_glibc_too_old": {
     "zh-CN": "需要 glibc {required} 或更新版本，本机为 {found}",
     "en": "Needs glibc {required} or newer; this system has {found}"
+  },
+  "package_no_variant": {
+    "zh-CN": "本机不支持它的任何运行时变体（{variants}）",
+    "en": "This machine supports none of its runtime variants ({variants})"
+  },
+  "stage_install_package": {
+    "zh-CN": "安装 {name} {version}",
+    "en": "Installing {name} {version}"
+  },
+  "stage_recipe_step": {
+    "zh-CN": "步骤 {step}/{total}：{label}",
+    "en": "Step {step}/{total}: {label}"
+  },
+  "api_check_failed": {
+    "zh-CN": "健康检查响应不符合预期（{path}）",
+    "en": "The health response did not match what this app should return ({path})"
+  },
+  "api_check_not_json": {
+    "zh-CN": "健康检查响应不是 JSON",
+    "en": "The health response is not JSON"
+  },
+  "manifest_v03_builtin_only": {
+    "zh-CN": "schemaVersion 0.3（受管环境）目前只用于 Flint 内置配方；自定义应用请使用 0.2",
+    "en": "schemaVersion 0.3 (managed environments) is for Flint's built-in recipes for now; use 0.2 for your own apps"
   }
 }

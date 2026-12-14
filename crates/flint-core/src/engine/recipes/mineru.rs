@@ -102,14 +102,14 @@ impl Recipe for MinerU {
     }
     /// MinerU picks its accelerator at run time: PyTorch with Metal on
     /// macOS, ONNX Runtime with DirectML on Windows, the CPU on Linux.
-    fn variant(&self) -> &'static str {
-        if cfg!(target_os = "macos") {
+    fn variant(&self) -> Option<&'static str> {
+        Some(if cfg!(target_os = "macos") {
             "metal"
         } else if cfg!(windows) {
             "directml"
         } else {
             "cpu"
-        }
+        })
     }
     fn catalog(&self) -> Value {
         catalog()
