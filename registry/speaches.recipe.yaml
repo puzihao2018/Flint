@@ -8,7 +8,11 @@ environment:
   kind: python-uv
   python: "3.12"
   # Not on PyPI: the tagged source archive from GitHub.
-  packages: ["speaches @ https://github.com/speaches-ai/speaches/archive/refs/tags/v${version}.tar.gz"]
+  packages:
+    - "speaches @ https://github.com/speaches-ai/speaches/archive/refs/tags/v${version}.tar.gz"
+    # PyPI has no Python 3.12 build of piper-phonemize (Linux only); this is
+    # the wheel Speaches' own lock uses, pinned by commit and SHA-256.
+    - "piper-phonemize @ https://raw.githubusercontent.com/fedirz/piper-phonemize/8a88b53a8f3fc1080058d2ced3e14222f9ce2e87/dist/piper_phonemize-1.2.0-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=13bfd07550572042c5e6dd8d40076bf24101a930af0c7a1265427217275225b3 ; sys_platform == 'linux'"
   lockedAt: "2026-12-14T00:00:00Z"
 env:
   # Models download on first use into this service's cache.
