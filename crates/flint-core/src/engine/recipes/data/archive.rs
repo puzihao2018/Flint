@@ -186,7 +186,7 @@ mod tests {
         assert_eq!(fs::read(out.join("llama-b1/llama-server")).unwrap(), b"ok");
         assert_eq!(
             super::super::DataRecipe::find_binary(&out, "llama-server"),
-            Some(out.join("llama-b1/llama-server")).filter(|_| cfg!(not(windows)))
+            cfg!(not(windows)).then(|| out.join("llama-b1/llama-server"))
         );
     }
 }
