@@ -62,6 +62,8 @@ service:
 
 参数是数据，不会作为 shell 代码执行。可用占位符：`${port}`、`${host}`、`${dataDir}`（实例数据目录）、`${cacheDir}`（实例缓存目录），从源码树运行的应用还可用 `${sourceDir}`。`${secret}` 是 Flint 为每个服务生成一次的随机密钥，保存在实例目录中（仅所有者可读），重启和切换版本后保持不变；它只能用于 `env`，不能用于参数，也不会出现在预览或日志中。`check` 中的 `equals` 还可使用 `${version}`，即正在运行的版本。
 
+`files`（可选）把数据目录中的路径映射到一段文本，Flint 会在服务首次启动前写入该文件，例如应用通过 `env` 变量读取的设置文件（`SEARXNG_SETTINGS_PATH: "${dataDir}/settings.yml"`）。已存在的文件不会被覆盖，用户可以自行修改；路径必须位于数据目录内。
+
 ## 锁文件
 
 `uv run --with pyyaml python scripts/lock-recipe.py <id>` 会为每个版本和 `support` 中的每个平台生成 `<id>-<版本>-<平台>.lock`，依据 `packages`、`python`、该平台的 `indexes` 和 `lockedAt`。Linux 目标遵循目录中的 `requires.glibc`，macOS 遵循 `requires.macos`。加 `--check` 校验已提交的锁文件，CI 会执行。

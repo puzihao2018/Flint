@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+SearXNG now also answers in JSON (`/search?q=...&format=json`), so agents and scripts can use its results. Its settings live in `settings.yml` in the service's data folder, which Flint writes once and you may edit. Recipes can ship such files (`files`).
+
 Each app now says how it was checked on your platform: "Tested weekly in CI" or "Validated by hand on <date>, <hardware>" (package page, `flint catalog`). A hand validation older than six months, or one for another release, shows as "Not recently checked" and no longer counts toward Verified.
 
 New app: **SearXNG**, a private metasearch engine that queries Google, Bing, DuckDuckGo, Wikipedia and more at once without tracking you (macOS, Linux). Recipes can now follow projects without release tags (each version pins a commit) and give a service its own secret key (`${secret}`).
