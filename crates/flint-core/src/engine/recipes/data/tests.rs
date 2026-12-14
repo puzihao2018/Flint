@@ -756,3 +756,68 @@ fn a_source_recipe_unpacks_its_tree_and_runs_inside_it() {
     let digest = r.lock_digest("1.0", "cpu").unwrap();
     assert_ne!(digest, runtimes::sha256(lock.as_bytes()));
 }
+
+#[test]
+fn rolling_sources_pin_a_full_commit() {
+    let commit = "24d2ed53d4df3d2693700beae5c2db3a610e67e3";
+    let yaml = source_yaml("3.12").replace(SOURCE_URL, "https://example.com/app/${ref}.tar.gz");
+    let url = format!("https://example.com/app/{commit}.tar.gz");
+    let mut catalog: Value = serde_json::from_str(&source_catalog(&url, SHA)).unwrap();
+    // No ref: refused, with the reason.
+    let error = DataRecipe::parse(&yaml, &catalog.to_string(), &[])
+        .err()
+        .unwrap();
+    assert!(error.contains("needs ref"), "{error}");
+    catalog["releases"][0]["ref"] = json!("main");
+    assert!(DataRecipe::parse(&yaml, &catalog.to_string(), &[]).is_err());
+    catalog["releases"][0]["ref"] = json!(commit);
+    DataRecipe::parse(&yaml, &catalog.to_string(), &[]).unwrap();
+    // The pinned URL must be the recipe's URL for that commit.
+    catalog["releases"][0]["ref"] = json!("0".repeat(40));
+    let error = DataRecipe::parse(&yaml, &catalog.to_string(), &[])
+        .err()
+        .unwrap();
+    assert!(error.contains("needs its source pinned"), "{error}");
+}
+
+#[test]
+fn secrets_live_in_env_and_persist_per_service() {
+    let good = recipe_yaml("3.12").replace(
+        "env: {FIXTURE_DATA: \"${dataDir}\"}",
+        "env: {FIXTURE_DATA: \"${dataDir}\", FIXTURE_SECRET: \"${secret}\"}",
+    );
+    let r = parse(&good).unwrap();
+    let bad = recipe_yaml("3.12").replace("args: [--port,", "args: [--key, \"${secret}\", --port,");
+    let error = parse(&bad).err().unwrap();
+    assert!(error.contains("only appear in env"), "{error}");
+
+    let root = tempfile::tempdir().unwrap();
+    let engine = Engine::new(root.path().join("data"), root.path().join("no-uv")).unwrap();
+    let c = r.new_instance("1.0").unwrap();
+    let mut cmd = Command::new("true");
+    r.env(&engine, &c, &mut cmd);
+    let secret = |cmd: &Command| {
+        cmd.get_envs()
+            .find(|(k, _)| *k == "FIXTURE_SECRET")
+            .and_then(|(_, v)| v)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    };
+    let first = secret(&cmd);
+    assert!(first.len() >= 32 && first.chars().all(|c| c.is_ascii_hexdigit()));
+    // The same secret next time, and it never shows in the preview.
+    let mut again = Command::new("true");
+    r.env(&engine, &c, &mut again);
+    assert_eq!(secret(&again), first);
+    assert!(!r.command_preview(&c).contains(&first));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(engine.instance_dir(&c.id).join("secret"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0);
+    }
+}

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "0.1",
+  "id": "searxng",
+  "name": "SearXNG",
+  "category": "service",
+  "tier": "community",
+  "categories": [
+    "search"
+  ],
+  "protocol": "http-api",
+  "exposes": [
+    "web-ui"
+  ],
+  "upstream": "https://github.com/searxng/searxng",
+  "license": "AGPL-3.0-or-later",
+  "licenseUrl": "https://github.com/searxng/searxng/blob/master/LICENSE",
+  "description": "A private metasearch engine in your browser: searches Google, Bing, DuckDuckGo, Wikipedia and many more at once, without tracking or profiling you.",
+  "support": {
+    "macos-arm64": "ci-installs-and-searches",
+    "linux-x64": "ci-installs-and-searches"
+  },
+  "releases": [
+    {
+      "label": "2026.12.12 (24d2ed5)",
+      "notes": "SearXNG has no numbered releases; this is the upstream commit of 12 December 2026.",
+      "version": "2026.12.12",
+      "ref": "24d2ed53d4df3d2693700beae5c2db3a610e67e3",
+      "releaseUrl": "https://github.com/searxng/searxng/commit/24d2ed53d4df3d2693700beae5c2db3a610e67e3"
+    }
+  ],
+  "translations": {
+    "zh-CN": {
+      "A private metasearch engine in your browser: searches Google, Bing, DuckDuckGo, Wikipedia and many more at once, without tracking or profiling you.": "在浏览器中使用的私密元搜索引擎：同时搜索 Google、Bing、DuckDuckGo、维基百科等众多来源，不会追踪或分析你。",
+      "SearXNG has no numbered releases; this is the upstream commit of 12 December 2026.": "SearXNG 没有带编号的版本；这是上游 2026 年 12 月 12 日的提交。"
+    }
+  }
+}

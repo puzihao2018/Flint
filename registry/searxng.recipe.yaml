@@ -1,0 +1,33 @@
+# SearXNG: a private metasearch engine. See docs/EN/RECIPES.md.
+# Locks: flint recipe lock searxng   Test: flint recipe test searxng
+schemaVersion: "0.3"
+id: searxng
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  # SearXNG has no release tags and runs from its source tree: each release
+  # pins one commit (`ref` in the catalog) and its archive's SHA-256.
+  source:
+    url: "https://github.com/searxng/searxng/archive/${ref}.tar.gz"
+  # Its own pinned requirements, read from that commit's tree.
+  packages: ["-r requirements.txt", "-r requirements-server.txt"]
+  lockedAt: "2026-12-13T00:00:00Z"
+env:
+  # The tree holds the searx package; it is not installed as a package.
+  PYTHONPATH: "${sourceDir}"
+  # SearXNG refuses to start without its own secret key.
+  SEARXNG_SECRET: "${secret}"
+  # Its caches (SQLite) go to the system temp folder; keep them with this service.
+  TMPDIR: "${cacheDir}"
+variants: [cpu]
+parameters:
+  port:
+    default: 8888
+service:
+  protocol: http-api
+  run:
+    # The server SearXNG's own container uses.
+    module: granian
+    args: [--interface, wsgi, --host, "${host}", --port, "${port}", "searx.webapp:app"]
+  healthPath: /healthz

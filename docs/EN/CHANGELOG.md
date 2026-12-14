@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+New app: **SearXNG**, a private metasearch engine that queries Google, Bing, DuckDuckGo, Wikipedia and more at once without tracking you (macOS, Linux). Recipes can now follow projects without release tags (each version pins a commit) and give a service its own secret key (`${secret}`).
+
 New app: **Speaches**, speech to text with Whisper models and text to speech (TTS) with Kokoro and Piper voices, through an OpenAI-compatible local API and a web page (CPU; macOS, Windows, Linux). The first app that runs from its own source tree.
 
 Recipes can now package apps that only run from their own source tree (`environment.source`): Flint downloads the release archive pinned by SHA-256, unpacks it into the runtime, installs dependencies from the usual locks and runs the service inside the tree. No git clones and no upstream install scripts.

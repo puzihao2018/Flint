@@ -4,6 +4,8 @@
 
 ## 未发布
 
+新应用：**SearXNG**，私密的元搜索引擎，同时查询 Google、Bing、DuckDuckGo、维基百科等来源且不追踪你（macOS、Linux）。配方现在可以跟随没有发布标签的项目（每个版本登记一个提交），并为服务生成专属密钥（`${secret}`）。
+
 新应用：**Speaches**，通过兼容 OpenAI 的本地 API 和网页，用 Whisper 模型把语音转成文字，并用 Kokoro 和 Piper 音色把文字转成语音（CPU；macOS、Windows、Linux）。这是第一个从自身源码树运行的应用。
 
 配方现在可以打包只能从自身源码树运行的应用（`environment.source`）：Flint 下载按 SHA-256 登记的发布压缩包，解压到运行时中，照常从锁文件安装依赖，并在源码树中运行服务。不使用 git clone，也不运行上游安装脚本。
