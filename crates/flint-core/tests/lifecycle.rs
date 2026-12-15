@@ -1073,3 +1073,61 @@ fn new_services_leave_the_version_out_and_say_how_to_use_them() {
         mcp.endpoint.as_str()
     );
 }
+
+#[test]
+fn start_all_starts_included_services_after_the_ones_they_use() {
+    let (root, e) = engine();
+    let consumer = add(&e, root.path(), "http");
+    let provider = add(&e, root.path(), "http");
+    let left_out = add(&e, root.path(), "http");
+    let request =
+        |json: serde_json::Value| e.handle(serde_json::from_value::<Request>(json).unwrap());
+    let view = request(serde_json::json!(
+        {"method":"set_start_all","params":{"id":provider,"included":false}}
+    ))
+    .unwrap();
+    assert_eq!(view["config"]["skipStartAll"], true);
+    e.set_start_all(&left_out, false).unwrap();
+    // The consumer uses the provider, which is left out but still starts first.
+    let mut c = e.view(&consumer).unwrap().config;
+    c.connections.insert(
+        "openai-api".into(),
+        flint_core::engine::Connection {
+            service: provider.clone(),
+            url: "http://127.0.0.1:1".into(),
+        },
+    );
+    e.upsert(c).unwrap();
+    let mut order = e.start_all_order();
+    order.retain(|id| id != "mineru");
+    assert_eq!(order, vec![provider.clone(), consumer.clone()]);
+    let results = request(serde_json::json!({"method":"start_all"})).unwrap();
+    let outcome = |id: &str| {
+        results
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .map(|r| r["outcome"].as_str().unwrap().to_owned())
+    };
+    assert_eq!(outcome(&provider).as_deref(), Some("started"));
+    assert_eq!(outcome(&consumer).as_deref(), Some("started"));
+    assert_eq!(outcome(&left_out), None);
+    wait(&e, &consumer, "running");
+    wait(&e, &provider, "running");
+    assert_eq!(e.view(&left_out).unwrap().status, "stopped");
+    // Running services are reported, not started twice.
+    let again = e.start_all();
+    assert!(again
+        .iter()
+        .filter(|r| r.id != "mineru")
+        .all(|r| r.outcome == "running"));
+    let stopped = e.stop_all();
+    assert_eq!(stopped.len(), 2);
+    wait(&e, &consumer, "stopped");
+    wait(&e, &provider, "stopped");
+    // The flag survives a reload.
+    let loaded = Engine::new(root.path().to_path_buf(), PathBuf::from("/missing-uv")).unwrap();
+    assert!(loaded.view(&left_out).unwrap().config.skip_start_all);
+    assert!(!loaded.view(&consumer).unwrap().config.skip_start_all);
+}

@@ -92,6 +92,8 @@ type Config = {
   modelsReady: boolean;
   /** Start this service whenever Flint starts. */
   autoStart?: boolean;
+  /** Left out of "Start all". */
+  skipStartAll?: boolean;
   /** The runtime before the last version switch, for switching back. */
   previousRuntime?: string | null;
   /** What it does about new releases (built-in services). */
@@ -160,6 +162,12 @@ type Service = {
     open: { label: string; url: string }[];
     examples: { title: string; text: string }[];
   } | null;
+};
+/** What "Start all" or "Stop all" did for one service. */
+type GroupResult = {
+  id: string;
+  outcome: "started" | "running" | "skipped" | "failed" | "stopping";
+  reason?: EngineMessage | null;
 };
 /** An error to show: an engine message, or plain text such as a UI key. */
 type Shown = string | EngineMessage;
@@ -672,6 +680,68 @@ function App() {
       setError(shown(e));
     }
   };
+  const toggleStartAll = async (s: Service, included: boolean) => {
+    try {
+      await core("set_start_all", { id: s.config.id, included });
+    } catch (e) {
+      setError(shown(e));
+    }
+  };
+  /** Start every service in Start all, or stop every running one. */
+  const runAll = async (method: "start_all" | "stop_all") => {
+    try {
+      const results = await core<GroupResult[]>(method);
+      const name = (id: string) =>
+        data?.services.find((s) => s.config.id === id)?.config.name ?? id;
+      const problems = results.filter(
+        (r) => r.outcome === "failed" || r.outcome === "skipped",
+      );
+      if (problems.length)
+        setError(
+          problems
+            .map((r) => `${name(r.id)}: ${r.reason ? d(r.reason) : ""}`)
+            .join("; "),
+        );
+      else if (
+        !results.some(
+          (r) => r.outcome === "started" || r.outcome === "stopping",
+        )
+      )
+        setNotice(
+          method === "start_all"
+            ? t("所有服务都已在运行")
+            : t("没有正在运行的服务"),
+        );
+    } catch (e) {
+      setError(shown(e));
+    }
+  };
+  const anyRunning = (data?.services ?? []).some(
+    (s) => s.status === "running" || s.status === "starting",
+  );
+  const allButtons = (className: string) =>
+    (data?.services.length ?? 0) > 1 && (
+      <span className={className}>
+        <button
+          className="icon-button"
+          title={t("全部启动")}
+          aria-label={t("全部启动")}
+          onClick={() => void runAll("start_all")}
+        >
+          <Play size={14} />
+        </button>
+        {anyRunning && (
+          <button
+            className="icon-button"
+            title={t("全部停止")}
+            aria-label={t("全部停止")}
+            onClick={() => void runAll("stop_all")}
+          >
+            <Square size={13} />
+          </button>
+        )}
+      </span>
+    );
   const toggleAutoStart = async (s: Service, enabled: boolean) => {
     try {
       await core("set_auto_start", { id: s.config.id, enabled });
@@ -1150,6 +1220,7 @@ function App() {
             {data?.services.filter((s) => s.status === "running").length ?? 0}{" "}
             {t("个运行中")}
           </span>
+          {allButtons("all-buttons")}
           <button className="icon-button" title={t("退出")} onClick={quit}>
             <Power size={16} />
           </button>
@@ -1272,6 +1343,7 @@ function App() {
         </nav>
         <div className="sidebar-section">
           <span>{t("服务列表")}</span>
+          {allButtons("all-buttons")}
           <button
             className="icon-button"
             title={t("添加服务")}
@@ -2789,6 +2861,22 @@ function App() {
                   {t("随 Flint 启动")}
                   <small>
                     {t("Flint 启动时（包括登录后在后台启动）自动启动此服务")}
+                  </small>
+                </label>
+                <label className="update-toggle auto-start-toggle">
+                  <input
+                    type="checkbox"
+                    checked={!current.config.skipStartAll}
+                    disabled={current.status === "removing"}
+                    onChange={(event) =>
+                      void toggleStartAll(current, event.target.checked)
+                    }
+                  />
+                  {t("包含在“全部启动”中")}
+                  <small>
+                    {t(
+                      "“全部启动”会启动所有已安装的服务，它所使用的服务会先启动",
+                    )}
                   </small>
                 </label>
                 {builtin(current.config) && (

@@ -17,7 +17,7 @@ use std::{
     },
 };
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager, State,
 };
@@ -27,6 +27,8 @@ use updates::{UpdateStatus, Updates};
 
 struct NativeMenu {
     show: MenuItem<tauri::Wry>,
+    start_all: MenuItem<tauri::Wry>,
+    stop_all: MenuItem<tauri::Wry>,
     quit: MenuItem<tauri::Wry>,
     /// "Updates available (N)", in the menu only while N > 0.
     updates: MenuItem<tauri::Wry>,
@@ -61,6 +63,12 @@ fn update_language(app: &tauri::AppHandle, prefs: &Preferences) -> Result<(), Me
     let menu = app.state::<NativeMenu>();
     menu.show
         .set_text(preferences::text(&prefs.locale, "打开 Flint"))
+        .map_err(Message::raw)?;
+    menu.start_all
+        .set_text(preferences::text(&prefs.locale, "全部启动"))
+        .map_err(Message::raw)?;
+    menu.stop_all
+        .set_text(preferences::text(&prefs.locale, "全部停止"))
         .map_err(Message::raw)?;
     menu.quit
         .set_text(preferences::text(&prefs.locale, "停止服务并退出"))
@@ -423,6 +431,20 @@ fn main() {
                 true,
                 None::<&str>,
             )?;
+            let start_all = MenuItem::with_id(
+                app,
+                "start_all",
+                preferences::text(&initial.locale, "全部启动"),
+                true,
+                None::<&str>,
+            )?;
+            let stop_all = MenuItem::with_id(
+                app,
+                "stop_all",
+                preferences::text(&initial.locale, "全部停止"),
+                true,
+                None::<&str>,
+            )?;
             let quit = MenuItem::with_id(
                 app,
                 "quit",
@@ -431,9 +453,12 @@ fn main() {
                 None::<&str>,
             )?;
             let updates = MenuItem::with_id(app, "updates", "", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &quit])?;
+            let separator = PredefinedMenuItem::separator(app)?;
+            let menu = Menu::with_items(app, &[&show, &start_all, &stop_all, &separator, &quit])?;
             app.manage(NativeMenu {
                 show,
+                start_all,
+                stop_all,
                 quit,
                 updates,
                 menu: menu.clone(),
@@ -457,6 +482,18 @@ fn main() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" | "updates" => show_main(app.clone()),
                     "quit" => quit_app(app.clone()),
+                    // Failures show on each service, as in the quick panel.
+                    "start_all" => {
+                        if let Some(engine) = app.try_state::<Engine>() {
+                            let engine = engine.inner().clone();
+                            std::thread::spawn(move || engine.start_all());
+                        }
+                    }
+                    "stop_all" => {
+                        if let Some(engine) = app.try_state::<Engine>() {
+                            engine.stop_all();
+                        }
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
