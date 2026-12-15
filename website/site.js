@@ -4,10 +4,10 @@ const zh = {
   navAgents: "给 Agent 用",
   navFaq: "常见问题",
   navInstall: "下载",
-  alpha: "0.1.16 测试版 · macOS、Windows、Linux · 免费开源",
+  alpha: "0.1.17 测试版 · macOS、Windows、Linux · 免费开源",
   heroTitle: "本地 AI 工具，<br><em>一键就绪。</em>",
   heroDescription:
-    "从应用市场安装 MinerU、Docling、llama.cpp 等工具。打开开关即可运行，安全切换版本，任何 Agent 都能通过固定的本地地址调用。不用终端，不用 Docker。",
+    "从应用市场一键安装 MinerU、Docling、llama.cpp、Whisper 语音、私密搜索等工具。安全切换版本，任何 Agent 都能通过固定的本地地址调用。不用终端，不用 Docker。",
   getFlint: "下载 Flint",
   seeHow: "看看效果",
   heroOther:
@@ -16,13 +16,21 @@ const zh = {
   heroCaption: "真实录屏：从应用市场安装 Docling Serve，启动后复制地址。",
   catalogTitle: "可以运行什么",
   catalogBody:
-    "每个工具都按固定、可复现的依赖锁定安装到独立环境，用真实请求检查，并在 macOS、Windows 和 Linux 上测试。",
+    "每个工具都按固定、可复现的依赖锁定安装到独立环境，用真实请求检查，并每周在其支持的每个系统上由 CI 测试。新工具通过签名的在线应用目录发布，无需更新 Flint。",
   catalogFoot:
     '也可以添加你自己的工具：任何带启动命令的 Web 应用、HTTP API 或 MCP 服务，或附带 <a href="#developers">launcher.yaml</a> 的项目。',
-  f1Title: "安装不用终端",
+  f1Title: "一键安装",
   f1Body:
-    "应用市场会告诉你这台电脑能否运行、占用多少磁盘、使用什么许可证。Flint 搭建环境、下载模型，确认 API 正常响应后才标记为就绪。",
-  f1Alt: "Flint 应用市场中的 Docling Serve：可运行、磁盘占用和许可证。",
+    "应用市场会告诉你这台电脑能否运行、占用多少磁盘、使用什么许可证。点击安装，Flint 搭建环境、下载模型，确认 API 正常响应后才标记为就绪。",
+  f1Alt: "Flint 应用市场中的 Docling Serve：可运行、磁盘占用、许可证和安装按钮。",
+  f4Title: "装好就能用",
+  f4Body:
+    "运行中的服务会给出一段可直接复制运行的示例：curl 命令、OpenAI 兼容的 Base URL 或 MCP 客户端配置，还有打开网页或 API 文档的按钮。Agent 通过 flint get --json 拿到同样的示例。",
+  f4Alt: "运行中的 Docling Serve 服务：可复制的 curl 示例和打开 API 文档的按钮。",
+  f5Title: "应用市场持续更新",
+  f5Body:
+    "新工具和新版本无需更新 Flint 就会出现，应用目录经过签名并用发布密钥校验。你在用的工具有新版本时，Flint 会提示有可用更新并显示发布说明。更新本质上是一次版本切换，失败会自动回滚。",
+  f5Alt: "Flint 设置：在线应用目录，已签名并校验。",
   f2Title: "切换版本，随时可退",
   f2Body:
     "在服务页选择其他版本。Flint 会停止服务、按需安装、启动并检查；任何一步失败都会自动切回原版本。也可以让两个版本用各自的端口并行运行。",
@@ -52,7 +60,7 @@ const zh = {
   mcpHealthy: "✓ MCP 初始化通过",
   stoppedHealth: "启动后即可使用此地址",
   port: "端口",
-  environment: "运行环境",
+  environment: "版本",
   stopService: "停止服务",
   startService: "启动服务",
   menuBar: "菜单栏",
@@ -65,7 +73,7 @@ const zh = {
   cFlint: "Flint 的不同之处",
   c1Want: "海量社区一键 AI 应用",
   c1Flint:
-    "更小、经过筛选的应用市场：每个条目都有固定的依赖锁定、健康检查，并在三个系统上由 CI 测试。每个工具都是常驻服务，地址固定，可切换版本并自动回滚，还有给 Agent 用的命令行。",
+    "更小、经过审核的应用市场：每个条目都有固定的依赖锁定、健康检查，并每周在其支持的每个系统上由 CI 测试。每个工具都是常驻服务，地址固定，可切换版本并自动回滚，还有给 Agent 用的命令行。",
   c2Want: "与大模型聊天或提供模型服务",
   c2Flint:
     "它们是出色的模型运行器。Flint 管理模型之外的本地工具，例如文档解析和 MCP 服务，也能把 llama.cpp server 作为其中一个服务运行。",
@@ -74,7 +82,7 @@ const zh = {
     "原生进程：无需 Docker Desktop，Mac 上的工具可以直接使用 Apple Silicon。也管理 Web 应用和 HTTP API，不只是 MCP。",
   downloadTitle: "下载 Flint",
   downloadVersion:
-    "0.1.16 测试版 · macOS 13+（Apple Silicon）· Windows 10/11 x64 · Linux x86-64",
+    "0.1.17 测试版 · macOS 13+（Apple Silicon）· Windows 10/11 x64 · Linux x86-64",
   downloadNote:
     "免费开源。每个版本都包含 flint 命令行，并可从 GitHub Release 自动更新，安装前校验更新包签名。",
   downloadMac: "macOS · DMG",
@@ -91,9 +99,9 @@ const zh = {
   q3: "会用到我的显卡吗？",
   a3: "Flint 会按你的硬件选择构建（见 flint doctor）。MinerU 已在 Apple Silicon Mac 上测试。llama.cpp server 会在可用时安装 Metal、CUDA 或 Vulkan 构建，但这些 GPU 构建目前只在 CI 中测试过，尚未在真实显卡上验证。在 Windows 和 Linux 上，MinerU 和 Docling 目前使用 CPU 运行。",
   q4: "会把数据发送到外部吗？",
-  a4: "没有账号，没有遥测。服务监听 127.0.0.1，在你的电脑上运行。Flint 只在安装工具时下载工具和模型，以及从 GitHub 检查 Flint 更新时联网，后者可以在设置中关闭。",
+  a4: "没有账号，没有遥测。服务监听 127.0.0.1，在你的电脑上运行。Flint 只在安装工具时下载工具和模型、从本网站获取签名的应用目录、以及从 GitHub 检查 Flint 更新时联网。后两项检查都可以在设置中关闭。",
   q5: "可以添加应用市场以外的工具吗？",
-  a5: '可以。填写目录和启动命令即可添加任何 Web 应用、HTTP API 或 MCP 服务，也可以导入 <a href="#developers">launcher.yaml</a>。内置条目同样是数据文件，欢迎在 <a href="https://github.com/puzihao2018/Flint/issues">GitHub Issues</a> 中推荐。',
+  a5: '可以。填写目录和启动命令即可添加任何 Web 应用、HTTP API 或 MCP 服务，也可以导入 <a href="#developers">launcher.yaml</a>。应用市场条目同样是数据文件：用 flint recipe init、lock 和 test 就能从零做出一个可通过 CI 的 PR。欢迎在 <a href="https://github.com/puzihao2018/Flint/issues">GitHub Issues</a> 中推荐。',
   q6: "支持 stdio 方式的 MCP 服务吗？",
   a6: "Flint 管理的是常驻服务，因此通过 Streamable HTTP 运行 MCP 服务，任何 MCP 客户端都能按 URL 连接。不支持 stdio 和旧式 SSE。",
   developerTitle: "接入你的项目",
@@ -107,12 +115,17 @@ const zh = {
   issues: "问题反馈",
   changelog: "更新记录",
   mit: "MIT 许可证",
-/* catalog:start ref=v0.1.16 */
+/* catalog:start ref=v0.1.17 */
   "cat-mineru": "把 PDF、扫描件和图片解析为 Markdown 和结构化内容。独立环境，本地 HTTP API。",
   "cat-docling": "通过本地 HTTP API 把 PDF、Word、PowerPoint、HTML 和图片转换为 Markdown、JSON 或 HTML。使用 CPU 运行。",
   "cat-llama-cpp": "在本地运行 GGUF 大语言模型，提供 OpenAI 兼容的 HTTP API 和自带的聊天页面。模型可选本地文件或 Hugging Face 仓库。",
-  "cat-llama-cpp-gpu": "GPU 构建（CUDA 12、Metal、Vulkan）尚未在真实硬件上验证。",
+  "cat-llama-cpp-note": "GPU 构建（CUDA 12、Metal、Vulkan）尚未在真实硬件上验证。",
   "cat-playwright-mcp": "让 AI Agent 使用真实浏览器：通过 MCP 打开网页、点击、输入、读取页面和截图。以无界面模式运行 Chromium。",
+  "cat-chroma": "用 Chroma 向量数据库存储和检索向量，用于检索增强和 AI 记忆，通过本地 HTTP API 访问。数据保存在服务自己的目录中。",
+  "cat-markitdown-mcp": "让 AI Agent 读取文档和网页：把 PDF、Word、PowerPoint、Excel、HTML 等文件或网址转换为 Markdown，以 Streamable HTTP 方式提供 MCP 服务。",
+  "cat-searxng": "在浏览器中使用的私密元搜索引擎：同时搜索 Google、Bing、DuckDuckGo、Wikipedia 等，不追踪、不建立用户画像。",
+  "cat-searxng-note": "目前仅支持 macOS、Linux。",
+  "cat-speaches": "语音转文字（Whisper）和文字转语音（Kokoro、Piper 音色），提供 OpenAI 兼容的本地 HTTP API。使用 CPU 运行。",
 /* catalog:end */
 };
 const nodes = [...document.querySelectorAll("[data-i18n], [data-i18n-html]")];
@@ -141,27 +154,27 @@ if (requestedLanguage === "en" || requestedLanguage === "zh-CN") locale = reques
 let selected = "mineru";
 const serviceData = {
   mineru: {
-    name: "MinerU 4.1.2",
+    name: "MinerU",
     short: "MinerU",
     icon: "M",
     port: 8000,
-    environment: "Python 3.12",
+    environment: "4.1.2 · Python 3.12",
     running: true,
   },
   docling: {
-    name: "Docling Serve 1.42.0",
+    name: "Docling Serve",
     short: "Docling",
     icon: "D",
     port: 5001,
-    environment: "Python 3.12",
+    environment: "1.42.0 · Python 3.12",
     running: false,
   },
   mcp: {
-    name: "Playwright MCP 0.0.87",
+    name: "Playwright MCP",
     short: "Playwright MCP",
     icon: "P",
     port: 8931,
-    environment: "Node.js",
+    environment: "0.0.87 · Node.js",
     running: false,
   },
 };

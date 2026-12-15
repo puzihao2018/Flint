@@ -42,10 +42,10 @@
         "name": "Flint",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Windows, Linux",
-        "softwareVersion": "0.1.16",
+        "softwareVersion": "0.1.17",
         "license": "https://opensource.org/licenses/MIT",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-        "downloadUrl": "https://github.com/puzihao2018/Flint/releases/tag/v0.1.16",
+        "downloadUrl": "https://github.com/puzihao2018/Flint/releases/tag/v0.1.17",
         "url": "https://zihaopu.cn/Flint/"
       }
     </script>
@@ -77,15 +77,16 @@
         <div class="hero-copy">
           <a class="release-label" href="#download"
             ><span class="status-dot"></span
-            ><span data-i18n="alpha">0.1.16 alpha · macOS, Windows, Linux · free and open source</span></a
+            ><span data-i18n="alpha">0.1.17 alpha · macOS, Windows, Linux · free and open source</span></a
           >
           <h1 data-i18n-html="heroTitle">
             Local AI tools,<br /><em>one click away.</em>
           </h1>
           <p class="hero-description" data-i18n="heroDescription">
-            Install MinerU, Docling, llama.cpp and more from a catalog. Flip
-            them on, switch versions safely, and let any agent call them at a
-            stable local address. No terminal, no Docker.
+            Install MinerU, Docling, llama.cpp, Whisper speech, private search
+            and more from a catalog with one click. Switch versions safely, and
+            let any agent call them at a stable local address. No terminal, no
+            Docker.
           </p>
           <div class="hero-actions">
             <a class="button primary" id="hero-download" data-platform-link href="#download"
@@ -117,12 +118,13 @@
           <h2 data-i18n="catalogTitle">What you can run</h2>
           <p data-i18n="catalogBody">
             Each tool is installed from pinned, reproducible locks into its own
-            environment, checked with a real request, and tested on macOS,
-            Windows and Linux.
+            environment, checked with a real request, and tested every week in
+            CI on each system it supports. New tools arrive through the signed
+            online catalog, without a Flint update.
           </p>
         </div>
         <div class="catalog-grid">
-<!-- catalog:start ref=v0.1.16 -->
+<!-- catalog:start ref=v0.1.17 -->
 <article class="catalog-card">
   <div class="catalog-head"><span class="catalog-initial" aria-hidden="true">M</span><h3><a href="https://github.com/opendatalab/MinerU">MinerU</a></h3></div>
   <p data-i18n="cat-mineru">Parse PDFs, scanned documents, and images into Markdown and structured content. Isolated environment, local HTTP API.</p>
@@ -136,13 +138,34 @@
 <article class="catalog-card">
   <div class="catalog-head"><span class="catalog-initial" aria-hidden="true">L</span><h3><a href="https://github.com/ggml-org/llama.cpp">llama.cpp server</a></h3></div>
   <p data-i18n="cat-llama-cpp">Run GGUF language models locally behind an OpenAI-compatible HTTP API, with a built-in chat page. Choose a model file or a Hugging Face repository.</p>
-  <p class="catalog-note" data-i18n="cat-llama-cpp-gpu">GPU builds (CUDA 12, Metal, Vulkan) not yet verified on real hardware.</p>
+  <p class="catalog-note" data-i18n="cat-llama-cpp-note">GPU builds (CUDA 12, Metal, Vulkan) not yet verified on real hardware.</p>
   <p class="catalog-meta">HTTP API + web UI · v1.1.1 · ~0.1 GB · MIT</p>
 </article>
 <article class="catalog-card">
   <div class="catalog-head"><span class="catalog-initial" aria-hidden="true">P</span><h3><a href="https://github.com/microsoft/playwright-mcp">Playwright MCP</a></h3></div>
   <p data-i18n="cat-playwright-mcp">Give AI agents a real browser: open pages, click, type, read the page and take screenshots through MCP. Runs Chromium headless.</p>
   <p class="catalog-meta">MCP (Streamable HTTP) · v0.0.87 · ~1.0 GB · Apache-2.0</p>
+</article>
+<article class="catalog-card">
+  <div class="catalog-head"><span class="catalog-initial" aria-hidden="true">C</span><h3><a href="https://github.com/chroma-core/chroma">Chroma</a></h3></div>
+  <p data-i18n="cat-chroma">Store and search embeddings for retrieval and AI memory with the Chroma vector database, through a local HTTP API. Data stays in the service&#x27;s folder.</p>
+  <p class="catalog-meta">HTTP API · v1.5.9 · Apache-2.0</p>
+</article>
+<article class="catalog-card">
+  <div class="catalog-head"><span class="catalog-initial" aria-hidden="true">M</span><h3><a href="https://github.com/microsoft/markitdown">MarkItDown MCP</a></h3></div>
+  <p data-i18n="cat-markitdown-mcp">Lets AI agents read documents and web pages: converts PDF, Word, PowerPoint, Excel, HTML and other files or URLs to Markdown, as an MCP server over Streamable HTTP.</p>
+  <p class="catalog-meta">MCP (Streamable HTTP) · v0.0.1a9 · MIT</p>
+</article>
+<article class="catalog-card">
+  <div class="catalog-head"><span class="catalog-initial" aria-hidden="true">S</span><h3><a href="https://github.com/searxng/searxng">SearXNG</a></h3></div>
+  <p data-i18n="cat-searxng">A private metasearch engine in your browser: searches Google, Bing, DuckDuckGo, Wikipedia and many more at once, without tracking or profiling you.</p>
+  <p class="catalog-note" data-i18n="cat-searxng-note">macOS and Linux only for now.</p>
+  <p class="catalog-meta">HTTP API + web UI · v2026.12.12 · AGPL-3.0-or-later</p>
+</article>
+<article class="catalog-card">
+  <div class="catalog-head"><span class="catalog-initial" aria-hidden="true">S</span><h3><a href="https://github.com/speaches-ai/speaches">Speaches</a></h3></div>
+  <p data-i18n="cat-speaches">Speech to text (Whisper) and text to speech (TTS with Kokoro and Piper voices) through an OpenAI-compatible local HTTP API. Runs on the CPU.</p>
+  <p class="catalog-meta">HTTP API · v0.8.3 · MIT</p>
 </article>
 <!-- catalog:end -->
         </div>
@@ -155,18 +178,31 @@
       <section class="features wrap" id="features">
         <article class="feature">
           <div>
-            <h2 data-i18n="f1Title">Install without the terminal</h2>
+            <h2 data-i18n="f1Title">Install with one click</h2>
             <p data-i18n="f1Body">
               The catalog tells you whether a tool runs on your machine, how
-              much disk it needs and its license. Flint builds the environment,
-              downloads the models, and only calls the service ready once its
-              API answers.
+              much disk it needs and its license. Press Install: Flint builds
+              the environment, downloads the models, and only calls the service
+              ready once its API answers.
             </p>
           </div>
           <img class="shot" src="screens/package-detail.png" data-zh-src="screens/package-detail-zh.png" width="1280" height="800" loading="lazy"
-            alt="Docling Serve in Flint's catalog: runs here, disk use and license." data-i18n-alt="f1Alt" />
+            alt="Docling Serve in Flint's catalog: runs here, disk use, license and the Install button." data-i18n-alt="f1Alt" />
         </article>
         <article class="feature reverse">
+          <div>
+            <h2 data-i18n="f4Title">Use it right away</h2>
+            <p data-i18n="f4Body">
+              A running service shows a copyable example that works as is: a
+              curl command, an OpenAI-compatible base URL or an MCP client
+              entry, plus buttons that open its web page or API docs. Agents
+              get the same example from flint get --json.
+            </p>
+          </div>
+          <img class="shot" src="screens/use-it.png" width="1280" height="800" loading="lazy"
+            alt="A running Docling Serve service with a copyable curl example and a button to open its API docs." data-i18n-alt="f4Alt" />
+        </article>
+        <article class="feature">
           <div>
             <h2 data-i18n="f2Title">Switch versions, with a way back</h2>
             <p data-i18n="f2Body">
@@ -179,7 +215,7 @@
           <img class="shot" src="screens/version-switch.png" width="1280" height="800" loading="lazy"
             alt="A MinerU service switched to 4.0.12 with its check passed and a button to switch back." data-i18n-alt="f2Alt" />
         </article>
-        <article class="feature">
+        <article class="feature reverse">
           <div>
             <h2 data-i18n="f3Title">Always there, never in the way</h2>
             <p data-i18n="f3Body">
@@ -191,6 +227,20 @@
           </div>
           <img class="shot narrow" src="screens/quick-panel.png" data-zh-src="screens/quick-panel-zh.png" width="390" height="480" loading="lazy"
             alt="Flint's quick panel with running services and their addresses." data-i18n-alt="f3Alt" />
+        </article>
+        <article class="feature">
+          <div>
+            <h2 data-i18n="f5Title">A catalog that stays current</h2>
+            <p data-i18n="f5Body">
+              New tools and versions arrive without a Flint update, from a
+              signed catalog checked against the release key. When a tool you
+              run has a newer release, Flint says Update available and shows
+              the release notes. An update is a version switch, so a failed
+              one rolls back by itself.
+            </p>
+          </div>
+          <img class="shot" src="screens/settings.png" width="1280" height="800" loading="lazy"
+            alt="Flint's settings: the online app catalog, checked and signed." data-i18n-alt="f5Alt" />
         </article>
       </section>
 
@@ -211,24 +261,24 @@
           </div>
           <div class="terminal" aria-label="Example flint session">
             <div class="code-header"><span>Terminal</span></div>
-<pre><code id="agent-session"><span class="prompt">$</span> flint start playwright-mcp-0-0-87
-Playwright MCP 0.0.87 (playwright-mcp-0-0-87)
+<pre><code id="agent-session"><span class="prompt">$</span> flint start playwright-mcp
+Playwright MCP (playwright-mcp)
   status:   running
   version:  0.0.87+cpu
   endpoint: http://127.0.0.1:8931/mcp
-
+  use it:   MCP client config
+            { "mcpServers": { "playwright-mcp":
+              { "type": "http", "url": "http://127.0.0.1:8931/mcp" } } }
 <span class="prompt">$</span> flint status
-ID                     NAME                   STATUS   PORT  ENDPOINT
-docling-1-42-0         Docling Serve 1.42.0   running  5001  http://127.0.0.1:5001
-mineru                 MinerU 4.1.2           stopped  8000
-playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:8931/mcp
-
-<span class="prompt">$</span> flint mcp-config playwright-mcp-0-0-87
-{
-  "mcpServers": {
-    "playwright-mcp": { "type": "http", "url": "http://127.0.0.1:8931/mcp" }
-  }
-}</code></pre>
+ID              NAME            STATUS   PORT  ENDPOINT
+docling         Docling Serve   running  5001  http://127.0.0.1:5001
+mineru          MinerU          stopped  8000
+playwright-mcp  Playwright MCP  running  8931  http://127.0.0.1:8931/mcp
+<span class="prompt">$</span> flint switch mineru 4.0.12
+MinerU (mineru)
+  version:  4.0.12+cpu
+  update:   4.1.2 available (breaking); `flint update mineru`
+  switch:   switched to 4.0.12+cpu, check passed</code></pre>
           </div>
         </div>
       </section>
@@ -330,7 +380,7 @@ playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:89
                     ><i></i><span data-i18n="running">Running</span></span
                   >
                 </div>
-                <h3 id="demo-title">MinerU 4.1.2</h3>
+                <h3 id="demo-title">MinerU</h3>
                 <p id="demo-kind" data-i18n="mineruKind">
                   Document parsing · HTTP API
                 </p>
@@ -347,8 +397,8 @@ playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:89
                     ><strong id="demo-port">8000</strong>
                   </div>
                   <div>
-                    <span data-i18n="environment">Environment</span
-                    ><strong id="demo-environment">Python 3.12</strong>
+                    <span data-i18n="environment">Version</span
+                    ><strong id="demo-environment">4.1.2 · Python 3.12</strong>
                   </div>
                 </div>
                 <button
@@ -409,7 +459,7 @@ playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:89
               <tr>
                 <td data-i18n="c1Want">A huge community library of one-click AI apps</td>
                 <td><a href="https://github.com/pinokiocomputer/pinokio">Pinokio</a></td>
-                <td data-i18n="c1Flint">A smaller, curated catalog: pinned locks, a health check and CI tests on three systems for every entry. Each tool becomes a long-running service with a fixed address, version switching with rollback, and a CLI for agents.</td>
+                <td data-i18n="c1Flint">A smaller, reviewed catalog: pinned locks, a health check and weekly CI tests on each supported system for every entry. Each tool becomes a long-running service with a fixed address, version switching with rollback, and a CLI for agents.</td>
               </tr>
               <tr>
                 <td data-i18n="c2Want">To chat with or serve a language model</td>
@@ -429,7 +479,7 @@ playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:89
       <section class="install-section wrap" id="download">
         <div>
           <h2 data-i18n="downloadTitle">Download Flint</h2>
-          <p data-i18n="downloadVersion">0.1.16 alpha · macOS 13+ (Apple Silicon) · Windows 10/11 x64 · Linux x86-64</p>
+          <p data-i18n="downloadVersion">0.1.17 alpha · macOS 13+ (Apple Silicon) · Windows 10/11 x64 · Linux x86-64</p>
         </div>
         <div>
           <p data-i18n="downloadNote">
@@ -441,31 +491,31 @@ playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:89
             <a
               class="button primary"
               data-platform="mac"
-              href="https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-macOS-arm64.dmg"
+              href="https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-macOS-arm64.dmg"
               ><span data-i18n="downloadMac">macOS · DMG</span> ↓</a
             >
             <a
               class="button light"
               data-platform="windows"
-              href="https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-windows-x64-setup.exe"
+              href="https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-windows-x64-setup.exe"
               ><span data-i18n="downloadWindows">Windows · Installer</span> ↓</a
             >
             <a
               class="button light"
               data-platform="linux"
-              href="https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-linux-amd64.deb"
+              href="https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.deb"
               ><span data-i18n="downloadLinux">Linux · .deb</span> ↓</a
             >
           </div>
           <div class="hero-actions">
             <a
               class="text-link"
-              href="https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-linux-amd64.AppImage"
+              href="https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.AppImage"
               ><span data-i18n="downloadAppImage">Linux AppImage</span> ↗</a
             >
             <a
               class="text-link"
-              href="https://github.com/puzihao2018/Flint/releases/tag/v0.1.16"
+              href="https://github.com/puzihao2018/Flint/releases/tag/v0.1.17"
               ><span data-i18n="releasePage">Release notes and checksums</span> ↗</a
             >
             <a
@@ -520,8 +570,9 @@ playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:89
             <p data-i18n="a4">
               No accounts, no telemetry. Services listen on 127.0.0.1 and run
               on your machine. Flint goes online only to download a tool and
-              its models when you install it, and to check GitHub for Flint
-              updates, which you can turn off in Settings.
+              its models when you install it, to fetch the signed app catalog
+              from this website, and to check GitHub for Flint updates. You can
+              turn off both checks in Settings.
             </p>
           </details>
           <details>
@@ -529,7 +580,9 @@ playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:89
             <p data-i18n-html="a5">
               Yes. Add any web app, HTTP API or MCP server with its folder and
               start command, or import a <a href="#developers">launcher.yaml</a>.
-              Built-in entries are data files too; suggestions are welcome as
+              Catalog entries are data files too: flint recipe init, lock and
+              test take a new one from start to a CI-ready pull request.
+              Suggestions are welcome as
               <a href="https://github.com/puzihao2018/Flint/issues">GitHub issues</a>.
             </p>
           </details>

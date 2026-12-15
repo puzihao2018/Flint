@@ -80,11 +80,17 @@ def interface(p, zh):
 
 
 def gpu_note(p, zh):
+    """Caveats shown under a tool: platforms it doesn't support yet, unverified GPU builds."""
+    notes = []
+    support = p.get("support", {})
+    on = [name for key, name in PLATFORMS if key in support]
+    if support and len(on) < len(PLATFORMS):
+        notes.append(f"目前仅支持 {'、'.join(on)}" if zh else f"{' and '.join(on)} only for now")
     variants = [GPU.get(v, v) for v in p.get("unverifiedVariants", [])]
-    if not variants:
-        return ""
-    joined = "、".join(variants) if zh else ", ".join(variants)
-    return f"GPU 构建（{joined}）尚未在真实硬件上验证" if zh else f"GPU builds ({joined}) not yet verified on real hardware"
+    if variants:
+        joined = "、".join(variants) if zh else ", ".join(variants)
+        notes.append(f"GPU 构建（{joined}）尚未在真实硬件上验证" if zh else f"GPU builds ({joined}) not yet verified on real hardware")
+    return ("；" if zh else "; ").join(notes)
 
 
 def versions(p):
@@ -105,9 +111,9 @@ def table(zh):
         gb = size(p)
         disk = (f"约 {gb} GB" if zh else f"~{gb} GB") if gb else "—"
         rows.append(f"| [{p['name']}]({p['upstream']}) | {desc} | {interface(p, zh)} | {versions(p)} | {disk} | {p.get('license', '—')} |")
-    foot = ("所有工具均已在 macOS（Apple Silicon）、Windows x64 和 Linux x86-64 上测试安装并完成真实请求。"
+    foot = ("每个工具都在其支持的平台（macOS Apple Silicon、Windows x64、Linux x86-64）上由 CI 测试安装并完成真实请求。"
             "磁盘占用为最新版本的环境加下载的模型，以实测最大值计。表格由 `scripts/render-catalog.py` 从 `registry/` 生成。") if zh else (
-            "Every tool is installed and answers a real request in testing on macOS (Apple Silicon), Windows x64 and Linux x86-64. "
+            "Every tool is installed and answers a real request in CI on each platform it supports (macOS on Apple Silicon, Windows x64, Linux x86-64). "
             "Disk is the newest release's environment plus downloaded models, the largest measured. "
             "Generated from `registry/` by `scripts/render-catalog.py`.")
     return "\n".join([head, *rows, "", foot])
@@ -127,7 +133,7 @@ def cards():
             f'  <div class="catalog-head"><span class="catalog-initial" aria-hidden="true">{html.escape(p["name"][0].upper())}</span>'
             f'<h3><a href="{html.escape(p["upstream"])}">{html.escape(p["name"])}</a></h3></div>\n'
             f'  <p data-i18n="{key}">{html.escape(p["description"])}</p>\n'
-            + (f'  <p class="catalog-note" data-i18n="{key}-gpu">{html.escape(note)}.</p>\n' if note else "")
+            + (f'  <p class="catalog-note" data-i18n="{key}-note">{html.escape(note)}.</p>\n' if note else "")
             + f'  <p class="catalog-meta">{" · ".join(html.escape(m) for m in meta)} · {html.escape(p.get("license", ""))}</p>\n'
             f"</article>"
         )
@@ -140,7 +146,7 @@ def zh_strings():
         lines.append(f'  "cat-{p["id"]}": {json.dumps(ZH[p["id"]], ensure_ascii=False)},')
         note = gpu_note(p, True)
         if note:
-            lines.append(f'  "cat-{p["id"]}-gpu": {json.dumps(note + "。", ensure_ascii=False)},')
+            lines.append(f'  "cat-{p["id"]}-note": {json.dumps(note + "。", ensure_ascii=False)},')
     return "\n".join(lines)
 
 
