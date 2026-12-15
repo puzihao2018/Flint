@@ -1,29 +1,37 @@
-# Flint 0.1.16 · 更多应用、版本切换与运行时
+# Flint 0.1.17 · 四个新应用、在线目录与更简单的上手
 
-[English](https://github.com/puzihao2018/Flint/blob/v0.1.16/docs/EN/RELEASE-NOTES.md)
+[English](https://github.com/puzihao2018/Flint/blob/v0.1.17/docs/EN/RELEASE-NOTES.md)
 
-**应用目录新增三个应用**，均可一键安装，并在 CI 中于 macOS、Windows 和 Linux 上安装、启动并实际调用：**Docling Serve**（通过本地 HTTP API 把 PDF、Office、HTML 和图片转换为 Markdown 或 JSON）、**llama.cpp server**（运行 GGUF 语言模型，提供兼容 OpenAI 的 API 和内置聊天页面；在服务中选择模型文件或 Hugging Face 仓库）以及 **Playwright MCP**（通过 MCP 为 AI Agent 提供真实浏览器，并附可直接复制的客户端配置）。应用目录改为可搜索、按分类筛选的卡片网格，每张卡片会说明该应用能否在这台电脑上运行、使用哪个版本。
+**应用目录新增四个应用**，均在 CI 中于其列出的每个系统上安装、启动并实际调用：
+- **MarkItDown MCP**：微软的 MCP 服务，把 PDF、Word、Excel、PowerPoint、HTML 和网页转换为 Markdown，供 AI Agent 使用（macOS、Windows、Linux）。
+- **Chroma**：开源向量数据库，用于向量嵌入、检索和 AI 记忆，通过本地 HTTP API 访问（macOS、Windows、Linux）。
+- **Speaches**：用 Whisper 模型把语音转成文字，用 Kokoro 和 Piper 音色把文字转成语音，提供兼容 OpenAI 的 API（CPU；macOS、Windows、Linux）。
+- **SearXNG**：私密的元搜索引擎，同时查询 Google、Bing、DuckDuckGo、维基百科等来源且不追踪你；也可以返回 JSON，方便 Agent 使用搜索结果（macOS、Linux）。
 
-**像 LM Studio 一样切换版本。** 在服务的**版本**中选择其他版本：Flint 会停止服务，按需安装该版本，再启动并检查，端口、设置和地址保持不变。如果新版本未通过检查，Flint 会自动切换回原版本并说明原因。**并行运行其他版本**则会另建一个服务。MinerU 4.0 与 4.1 使用各自的数据文件夹，切换回去时恢复。
+**上手更简单。**
+- 在应用目录中点击 **安装** 会添加应用并立即开始安装，服务页显示进度和剩余步骤。
+- 运行中的服务会显示 **如何使用**，提供可复制的示例，如 `curl` 命令、兼容 OpenAI 的 Base URL 或 MCP 客户端配置；还有打开其网页或 API 文档的按钮。
+- 新服务的名称不再包含版本（如 "Docling Serve"，版本显示在旁边）。已有服务保留原名称。
+- 用词更直白（"可在这台电脑上运行 · CPU"，大小以 GB 显示），启动/停止合并为一个按钮，应用卡片显示占用空间。
 
-**运行时。** 设置与存储 → 运行时列出每个已安装的版本，以及大小、使用它的服务和最近使用时间。正在使用的版本不能删除；**删除未使用的运行时**释放其余空间，**修复**重新安装某个版本。Flint 从不自动删除。
+**应用的更新提醒。** 有新版本时，服务、侧边栏和托盘菜单会显示 **有可用更新**。更新对话框显示发布说明，并在 API 变化时提示。更新就是一次版本切换，失败时 Flint 会自动回退。在每个服务的 **新版本** 中可选择 **提醒我**（默认）、**自动安装补丁更新** 或 **不提醒**。
 
-**硬件检查。** 设置与存储 → 硬件（或 `flint doctor`）显示显卡、显存，以及 Metal、CUDA、DirectML、Vulkan 和 ROCm 是否可用。
+**应用目录在线更新。** 新应用和新版本现在无需更新 Flint 即可出现。Flint 在启动时和每天一次下载已签名的目录，并用签署 Flint 自身更新的同一把密钥校验。离线或校验失败时，继续使用现有目录。每个应用会说明它在你的平台上的检查方式："每周在 CI 中测试"或"<日期> 人工验证"；人工验证超过六个月后不再计入 **已验证**。可在 **设置与存储 → 应用目录** 中关闭每日检查。
 
-**随电脑启动。** Flint 可以在登录时于后台打开；在服务上勾选**随 Flint 启动**，Flint 启动时就会启动它。注销或关机时，服务现在会被正常停止。
-
-**端口。** 新服务优先使用应用的常用端口，被占用时使用下一个空闲端口；端口被其他程序占用时，错误提示会提供**改用端口 N 并启动**。
-
-**面向 Agent 和脚本：** 新增 `flint switch`、`flint versions`、`flint runtime get|update|repair|rm`、`flint catalog`、`flint doctor`、`flint model`、`flint port`、`flint mcp-config` 和 `flint auto-start`，均支持 `--json`。内置应用现在可以只用数据描述：配方、目录条目和依赖锁。
+面向 Agent 和脚本：
+- 新命令：`flint update`、`flint update-policy`、`flint catalog --refresh` 和 `flint catalog-online`。
+- `flint get --json` 现在包含每个服务的使用方式（`usage`）。
+- 贡献者无需 Rust 或 Flint 新版本即可添加应用：`flint recipe init`、`flint recipe lock` 和 `flint recipe test`。配方还可以打包只能从自身源码树运行的应用，按 SHA-256 登记，不使用 git clone，也不运行安装脚本。
 
 **请注意**
-- **GPU 版本尚未在真实硬件上验证。** llama.cpp 的 Metal、Vulkan 和 CUDA 12 版本在应用中标注为未验证。CI 在 Linux 上运行 CPU 版本、在 GitHub 的 Mac 运行器上运行 Metal 版本、在 Windows 上运行 Vulkan 版本。
-- **已安装的 MinerU 会在首次启动时迁移**到新的运行时目录（`runtimes/`）。不会重新下载，模型也不移动。上次退出时仍在运行的服务会保留原目录，下次启动再迁移。
+- **GPU 版本仍未在真实硬件上验证**，包括 llama.cpp 的 Metal、Vulkan 和 CUDA 12 版本。Speaches 在 CPU 上运行。
+- **SearXNG 仅支持 macOS 和 Linux**，因为上游项目不支持 Windows。
+- **Speaches 的环境较大**，不含模型时约 1.4 GB。
 
-**macOS：**打开 DMG，将 Flint 拖入「应用程序」，或在 Flint 中点击「更新到 0.1.16」。需要 macOS 13 及以上的 Apple Silicon 设备。本版使用 ad-hoc 签名，尚未经过 Apple 公证。
+**macOS：**打开 DMG，将 Flint 拖入「应用程序」，或在 Flint 中点击「更新到 0.1.17」。需要 macOS 13 及以上的 Apple Silicon 设备。本版使用 ad-hoc 签名，尚未经过 Apple 公证。
 
-**Windows：**运行 `Flint-0.1.16-windows-x64-setup.exe`，为当前用户安装，无需管理员权限。安装程序暂未进行代码签名，SmartScreen 可能提示风险，选择「更多信息」后点击「仍要运行」。
+**Windows：**运行 `Flint-0.1.17-windows-x64-setup.exe`，为当前用户安装，无需管理员权限。安装程序暂未进行代码签名，SmartScreen 可能提示风险，选择「更多信息」后点击「仍要运行」。
 
-**Linux：**安装 .deb（`sudo apt install ./Flint-0.1.16-linux-amd64.deb`），或为 AppImage 添加执行权限后运行。基于 Ubuntu 22.04 构建。
+**Linux：**安装 .deb（`sudo apt install ./Flint-0.1.17-linux-amd64.deb`），或为 AppImage 添加执行权限后运行。基于 Ubuntu 22.04 构建。
 
 每个安装包都包含 `flint` 命令行和应用内更新。手动升级前请先停止运行中的服务并退出 Flint。附件校验值见 SHA256SUMS.txt（macOS）、SHA256SUMS-windows-x64.txt 和 SHA256SUMS-linux-amd64.txt。
