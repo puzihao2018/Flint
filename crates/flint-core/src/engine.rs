@@ -130,6 +130,10 @@ pub struct Config {
     /// `flint serve`) starts.
     #[serde(default)]
     pub auto_start: bool,
+    /// A built-in recipe's on/off settings that differ from its default
+    /// (recipe `options`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub options: BTreeMap<String, bool>,
     /// Other services this one uses, by what they provide (`openai-api`):
     /// a built-in recipe declares what it can use (`uses`) and a catalog
     /// entry what a package offers (`provides`).
@@ -618,6 +622,34 @@ sys.exit(p[0].load()())";
         if let Err(error) = self.save_entries(&inner) {
             if let Some(e) = inner.get_mut(id) {
                 e.view.config.auto_start = !enabled;
+            }
+            return Err(error);
+        }
+        Ok(inner[id].view.clone())
+    }
+    /// Turn one of a built-in recipe's `options` on or off for a service;
+    /// used from its next start.
+    pub fn set_option(&self, id: &str, name: &str, enabled: bool) -> Result<View> {
+        let mut inner = self.state();
+        let e = inner.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
+        if e.removing {
+            return Err(msg!("service_being_removed"));
+        }
+        let known = recipes::find(&e.view.config.recipe)
+            .map(|r| r.catalog()["options"].clone())
+            .unwrap_or_default()
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|o| o["name"] == name);
+        if !known {
+            return Err(msg!("option_unknown", name = name));
+        }
+        let old = e.view.config.options.clone();
+        e.view.config.options.insert(name.into(), enabled);
+        if let Err(error) = self.save_entries(&inner) {
+            if let Some(e) = inner.get_mut(id) {
+                e.view.config.options = old;
             }
             return Err(error);
         }

@@ -46,6 +46,30 @@ pub(crate) struct RecipeFile {
     /// address (`${use.baseUrl}`, `${use.endpoint}`, `${use.port}`).
     #[serde(default)]
     uses: BTreeMap<String, Uses>,
+    /// On/off settings a person can change per service, each setting
+    /// environment variables (`on` / `off`), shown on the service page.
+    #[serde(default)]
+    options: BTreeMap<String, RecipeOption>,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RecipeOption {
+    /// What the switch does, in English (translated in the catalog).
+    label: String,
+    /// One more line, e.g. what to keep in mind when it is on.
+    #[serde(default)]
+    help: Option<String>,
+    #[serde(default)]
+    default: bool,
+    env: OptionEnv,
+}
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OptionEnv {
+    #[serde(default)]
+    on: BTreeMap<String, String>,
+    #[serde(default)]
+    off: BTreeMap<String, String>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -538,6 +562,38 @@ impl DataRecipe {
         if !file.uses.is_empty() {
             catalog["uses"] = json!(file.uses.keys().collect::<Vec<_>>());
         }
+        for (name, o) in &file.options {
+            if !super::capability_name(name) || o.label.trim().is_empty() {
+                return Err(invalid(
+                    id,
+                    format!("options.{name}: needs a lowercase name and a label"),
+                ));
+            }
+            if o.env.on.is_empty() && o.env.off.is_empty() {
+                return Err(invalid(id, format!("options.{name}: sets no env")));
+            }
+            for env in [&o.env.on, &o.env.off] {
+                crate::engine::CommandSpec {
+                    program: "env".into(),
+                    args: Vec::new(),
+                    env: env
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.replace("${secret}", "${port}")))
+                        .collect(),
+                }
+                .validate()
+                .map_err(|e| invalid(id, format!("options.{name}: {e}")))?;
+            }
+        }
+        if !file.options.is_empty() {
+            catalog["options"] = file
+                .options
+                .iter()
+                .map(|(name, o)| {
+                    json!({"name": name, "label": o.label, "help": o.help, "default": o.default})
+                })
+                .collect();
+        }
         // The catalog shows what installing will run, and which variants exist.
         if catalog["unverifiedVariants"]
             .as_array()
@@ -1024,6 +1080,7 @@ impl Recipe for DataRecipe {
             previous_runtime: None,
             update_policy: Default::default(),
             connections: Default::default(),
+            options: Default::default(),
         })
     }
     fn validate(&self, c: &Config) -> Result<()> {
@@ -1083,6 +1140,12 @@ impl Recipe for DataRecipe {
         }
         for (k, v) in &self.file.env {
             cmd.env(k, engine.expand(c, v));
+        }
+        for (name, o) in &self.file.options {
+            let on = c.options.get(name).copied().unwrap_or(o.default);
+            for (k, v) in if on { &o.env.on } else { &o.env.off } {
+                cmd.env(k, engine.expand(c, v));
+            }
         }
         for (what, u) in &self.file.uses {
             let Some(used) = engine.connected(c, what) else {

@@ -943,3 +943,69 @@ fn a_service_uses_another_and_follows_its_port() {
     let v = engine.connect(&front, None, None).unwrap();
     assert!(v.config.connections.is_empty());
 }
+
+#[test]
+fn options_switch_environment_per_service() {
+    let with = |options: &str| {
+        recipe_yaml("3.12")
+            .replace("id: fixture", "id: optioned")
+            .replace(
+                "parameters: {port: {default: 18555}}",
+                "parameters: {port: {default: 18557}}",
+            )
+            .replace("install:\n", &format!("options:\n{options}install:\n"))
+    };
+    let catalog = CATALOG.replace("\"id\":\"fixture\"", "\"id\":\"optioned\"");
+    for (bad, why) in [
+        (
+            "  Keep:\n    label: x\n    env: {on: {A: \"1\"}}\n",
+            "lowercase name",
+        ),
+        (
+            "  keep:\n    label: \"\"\n    env: {on: {A: \"1\"}}\n",
+            "label",
+        ),
+        ("  keep:\n    label: x\n    env: {}\n", "sets no env"),
+    ] {
+        let error = DataRecipe::parse(&with(bad), &catalog, &[]).err().unwrap();
+        assert!(error.contains(why), "{error}");
+    }
+    let yaml = with(
+        "  keep:\n    label: Keep settings\n    help: More.\n    env:\n      on: {KEEP: \"True\"}\n      off: {KEEP: \"False\"}\n",
+    );
+    let r: &'static DataRecipe =
+        Box::leak(Box::new(DataRecipe::parse(&yaml, &catalog, &[]).unwrap()));
+    assert_eq!(
+        r.catalog()["options"],
+        json!([{"name": "keep", "label": "Keep settings", "help": "More.", "default": false}])
+    );
+    {
+        let mut list = crate::engine::recipes::TEST_RECIPES.lock().unwrap();
+        if !list.iter().any(|x| x.id() == "optioned") {
+            list.push(r);
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let engine = Engine::new(root.path().join("data"), root.path().join("no-uv")).unwrap();
+    let id = engine.add_release("optioned", "1.0").unwrap();
+    let keep = |engine: &Engine| {
+        let c = engine.view(&id).unwrap().config;
+        let mut cmd = Command::new("true");
+        r.env(engine, &c, &mut cmd);
+        cmd.get_envs()
+            .find(|(k, _)| *k == "KEEP")
+            .and_then(|(_, v)| v)
+            .map(|v| v.to_string_lossy().into_owned())
+    };
+    assert_eq!(keep(&engine).as_deref(), Some("False"));
+    assert_eq!(
+        engine.set_option(&id, "nope", true).err().unwrap().code(),
+        "option_unknown"
+    );
+    engine.set_option(&id, "keep", true).unwrap();
+    assert_eq!(keep(&engine).as_deref(), Some("True"));
+    // Saved with the service.
+    drop(engine);
+    let engine = Engine::new(root.path().join("data"), root.path().join("no-uv")).unwrap();
+    assert_eq!(keep(&engine).as_deref(), Some("True"));
+}
