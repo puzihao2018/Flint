@@ -252,12 +252,18 @@ class Capture:
             time.sleep(2)
         self.service("MinerU")
         self.d.wait("return document.querySelector('.switch-note.done')", 60)
+        # Bring the version picker, "Update available" and the switch result into view.
+        self.d.js("document.querySelector('.switch-note.done').scrollIntoView({block: 'end'});")
+        time.sleep(0.5)
         self.shot("version-switch")
+        self.d.js("document.querySelector('main').scrollTo(0, 0); window.scrollTo(0, 0);")
 
     def settings(self, suffix=""):
         self.click(".sidebar-bottom button:last-child", pause=1.0)
-        # The "Window and background" card: launch at login.
-        self.d.js("const c = [...document.querySelectorAll('.settings-card')].pop(); c.scrollIntoView({block: 'end'});")
+        # The App catalog card (signed online catalog), or the last card on builds without it.
+        self.d.js("""const c = document.querySelector('.catalog-card') || [...document.querySelectorAll('.settings-card')].pop();
+                     c.scrollIntoView({block: c.classList.contains('catalog-card') ? 'center' : 'end'});""")
+        time.sleep(0.5)
         self.shot("settings" + suffix)
         self.d.js("document.querySelector('main').scrollTo(0, 0); window.scrollTo(0, 0);")
 
