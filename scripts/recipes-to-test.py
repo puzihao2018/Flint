@@ -83,11 +83,19 @@ def variant_platforms(recipe_id: str) -> list[tuple[str, str]]:
 def matrix(ids: list[str]) -> dict:
     include = []
     for i in ids:
-        support = json.loads((ROOT / "registry" / f"{i}.json").read_text())["support"]
-        include += [{"os": RUNNERS[p], "recipe": i, "variant": ""} for p in RUNNERS if p in support]
+        catalog = json.loads((ROOT / "registry" / f"{i}.json").read_text())
+        support = catalog["support"]
+        # Where the runner cannot use the build Flint would pick (no Metal
+        # device for PyTorch on macOS VMs), the smoke test runs another.
+        pick = catalog.get("smokeVariant", {})
+        include += [
+            {"os": RUNNERS[p], "recipe": i, "variant": "", "pick": pick.get(p, "")}
+            for p in RUNNERS
+            if p in support
+        ]
         # Builds a runner cannot run (CUDA without a GPU) are installed and checked.
         include += [
-            {"os": RUNNERS[p], "recipe": i, "variant": v}
+            {"os": RUNNERS[p], "recipe": i, "variant": v, "pick": ""}
             for v, p in variant_platforms(i)
             if p in RUNNERS
         ]

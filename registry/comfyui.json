@@ -55,6 +55,16 @@
         "url": "https://github.com/comfyanonymous/ComfyUI/archive/refs/tags/v0.49.1.tar.gz",
         "sha256": "b43bce4711515c79764930a3ad670ad80c6c2be809485274c08d5ac697f58532",
         "size": 13190574
+      },
+      "sizes": {
+        "windows-x64": {
+          "environment": 2236471707,
+          "downloads": 0
+        },
+        "linux-x64": {
+          "environment": 2595058319,
+          "downloads": 0
+        }
       }
     }
   ],
@@ -69,9 +79,13 @@
     }
   },
   "unverifiedVariants": [
-    "cuda12"
+    "cuda12",
+    "metal"
   ],
   "ciVariants": [
     "cuda12"
-  ]
+  ],
+  "smokeVariant": {
+    "macos-arm64": "cpu"
+  }
 }

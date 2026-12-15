@@ -77,6 +77,8 @@ uses:
 
 `environment.variantIndexes`（可选，python-uv）为某个变体提供单独的构建，例如 `cuda12` 使用 CUDA 版 PyTorch：按平台列出替代 `indexes` 的包索引。该变体有自己的锁文件 `<id>-<version>-<platform>-<variant>.lock`，并且只在列出的平台上提供。在有人用真实硬件运行过之前，把它列入目录的 `unverifiedVariants`；CI 会安装它时再列入 `ciVariants`：CI 运行 `flint recipe test <id> --variant cuda12`，在没有该硬件的机器上安装这个构建，并运行 `scripts/smoke/<id>-<variant>.py --runtime <文件夹>` 代替启动。应用页面会显示“在 CI 中可以安装，但尚未在真实的 NVIDIA GPU 上测试”，每个服务都提供 **改用 CPU 版本**。
 
+`smokeVariant`（可选，目录）按平台指定 CI 冒烟测试运行的变体，用于运行器无法运行 Flint 本会选择的变体的情况：GitHub 的 macOS 运行器是虚拟机，没有可供 PyTorch 使用的 Metal 设备，因此 ComfyUI 在 macOS 上的冒烟测试运行 `cpu` 构建（`{"macos-arm64": "cpu"}`），`metal` 仍列在 `unverifiedVariants` 中。
+
 `service.variantArgs`（可选）在服务以某个变体运行时追加普通参数，例如对默认需要 GPU 的应用使用 `{cpu: [--cpu]}`。
 
 `options`（可选）是用户可以按服务在服务页或用 `flint option <id> <name> on|off` 切换的开关。每项有 `label`（英文，在目录的 `translations` 中翻译）、可选的一行 `help`、`default`，以及开启（`on`）或关闭（`off`）时设置的 `env`：

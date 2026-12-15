@@ -570,10 +570,9 @@ mod tests {
                 "{id}: provides must be a list of names"
             );
             assert!(ids.insert(id.to_owned()), "duplicate package {id}");
-            assert!(std::ptr::eq(
-                find(id).unwrap() as *const dyn Recipe as *const u8,
-                recipe as *const dyn Recipe as *const u8
-            ));
+            // By ID, not by address: catalog tests running at the same time
+            // may swap in an online index's copy of the same recipe.
+            assert_eq!(find(id).map(|r| r.id()), Some(recipe.id()));
             for key in ["name", "description", "upstream", "protocol"] {
                 assert!(p[key].as_str().is_some_and(|v| !v.is_empty()), "{id}.{key}");
             }

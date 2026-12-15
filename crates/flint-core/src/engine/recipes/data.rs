@@ -661,6 +661,22 @@ impl DataRecipe {
         {
             return Err(invalid(id, "ciVariants must be some of unverifiedVariants"));
         }
+        // smokeVariant: per platform, the build CI's smoke test runs where the
+        // runner cannot run the one Flint would pick.
+        if let Some(pick) = catalog["smokeVariant"].as_object() {
+            let support = catalog["support"].as_object();
+            if pick.iter().any(|(platform, v)| {
+                !support.is_some_and(|s| s.contains_key(platform))
+                    || !v
+                        .as_str()
+                        .is_some_and(|v| file.variants.iter().any(|f| f == v))
+            }) {
+                return Err(invalid(
+                    id,
+                    "smokeVariant must map supported platforms to variants",
+                ));
+            }
+        }
         catalog["variants"] = json!(file.variants);
         let first = if e.kind == "binary" {
             format!(
