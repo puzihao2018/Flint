@@ -7,7 +7,7 @@
 | 文件 | 内容 |
 |---|---|
 | `<id>.recipe.yaml` | 如何安装和运行：launcher.yaml schema 0.3，`environment.mode: managed` |
-| `<id>.json` | 目录条目：名称、英文描述、上游地址、许可证、`exposes`、分类、`support` 平台和各版本（见[版本配方](RELEASES.md)）；某个版本无法读取旧版本的数据文件夹时，为它设置 `dataCompat` 组；`change`（patch、minor 或 breaking）说明相对上一个版本的变化。可选的 `translations`（`{"zh-CN": {"<英文描述或说明>": "<译文>"}}`）无需更新 Flint 即可翻译该条目。可选的 `usage` 说明运行中的服务如何使用：`open` 为服务上可打开的页面（`[{"label": "API docs", "path": "/docs"}]`），`examples` 为可复制的示例（`[{"title": "…", "text": "curl ${baseUrl}/…"}]`，会填入 `${baseUrl}`、`${endpoint}` 和 `${port}`）。MCP 服务会自动附带客户端配置 |
+| `<id>.json` | 目录条目：名称、英文描述、上游地址、许可证、`exposes`、分类、`support` 平台和各版本（见[版本配方](RELEASES.md)）；某个版本无法读取旧版本的数据文件夹时，为它设置 `dataCompat` 组；`change`（patch、minor 或 breaking）说明相对上一个版本的变化。可选的 `provides` 列出其他服务可以使用它的能力（`["openai-api"]`，见下文 `uses`）。可选的 `translations`（`{"zh-CN": {"<英文描述或说明>": "<译文>"}}`）无需更新 Flint 即可翻译该条目。可选的 `usage` 说明运行中的服务如何使用：`open` 为服务上可打开的页面（`[{"label": "API docs", "path": "/docs"}]`），`examples` 为可复制的示例（`[{"title": "…", "text": "curl ${baseUrl}/…"}]`，会填入 `${baseUrl}`、`${endpoint}` 和 `${port}`）。MCP 服务会自动附带客户端配置 |
 | `<id>-<版本>-<平台>[-<变体>].lock` | 每个版本和平台（`macos-arm64`、`linux-x64`、`windows-x64`）的锁定依赖，可按运行时变体分别提供 |
 
 ## recipe.yaml
@@ -63,6 +63,17 @@ service:
 参数是数据，不会作为 shell 代码执行。可用占位符：`${port}`、`${host}`、`${dataDir}`（实例数据目录）、`${cacheDir}`（实例缓存目录），从源码树运行的应用还可用 `${sourceDir}`。`${secret}` 是 Flint 为每个服务生成一次的随机密钥，保存在实例目录中（仅所有者可读），重启和切换版本后保持不变；它只能用于 `env`，不能用于参数，也不会出现在预览或日志中。`check` 中的 `equals` 还可使用 `${version}`，即正在运行的版本。
 
 `files`（可选）把数据目录中的路径映射到一段文本，Flint 会在服务首次启动前写入该文件，例如应用通过 `env` 变量读取的设置文件（`SEARXNG_SETTINGS_PATH: "${dataDir}/settings.yml"`）。已存在的文件不会被覆盖，用户可以自行修改；路径必须位于数据目录内。
+
+`uses`（可选）让服务使用用户为它连接的另一个服务，例如聊天应用使用 llama.cpp 服务器。每个键是其他应用在目录 `provides` 中列出的能力（目前为 `openai-api`），其 `env` 指定接收地址的环境变量：
+
+```yaml
+uses:
+  openai-api:
+    env:
+      OPENAI_API_BASE_URL: "${use.baseUrl}/v1"
+```
+
+`${use.baseUrl}`（`http://127.0.0.1:<端口>`）、`${use.endpoint}` 和 `${use.port}` 在本服务每次启动时从另一个服务读取，因此端口变化会在下次启动时生效，并写入日志。未连接时不设置这些变量，应用使用自己的默认值。用户可以在服务页或用 `flint connect <id> <other>` 连接服务。
 
 ## 锁文件
 

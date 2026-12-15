@@ -331,5 +331,15 @@
   "添加我自己的应用": "Add my own app",
   "它已在运行。复制下面的示例即可开始使用。": "It's running. Copy an example below to start using it.",
   "安装完成。点击“启动服务”，然后复制下面的示例即可开始使用。": "Installed. Click Start service, then copy an example below to start using it.",
-  "知道了": "Got it"
+  "知道了": "Got it",
+  "OpenAI 兼容的模型接口": "an OpenAI-compatible model API",
+  "重新启动 {name} 后生效": "Restart {name} to use it",
+  "使用 {thing}": "Uses {thing}",
+  "已连接到 {name}": "Connected to {name}",
+  "断开": "Disconnect",
+  "{name} 已改用端口 {port}，{self} 下次启动时会使用新地址。": "{name} moved to port {port}. {self} uses the new address from its next start.",
+  "{name} 没有运行。": "{name} is not running.",
+  "启动 {name}": "Start {name}",
+  "连接到 {name}": "Connect to {name}",
+  "还没有提供它的服务。可以从应用市场添加：{names}": "No service here offers it yet. You can add one from the app catalog: {names}"
 }

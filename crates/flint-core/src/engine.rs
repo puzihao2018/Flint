@@ -18,6 +18,7 @@ use std::{
 
 mod catalog;
 mod commands;
+mod connections;
 mod events;
 pub use commands::CommandSpec;
 pub use events::Event;
@@ -129,6 +130,18 @@ pub struct Config {
     /// `flint serve`) starts.
     #[serde(default)]
     pub auto_start: bool,
+    /// Other services this one uses, by what they provide (`openai-api`):
+    /// a built-in recipe declares what it can use (`uses`) and a catalog
+    /// entry what a package offers (`provides`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub connections: BTreeMap<String, Connection>,
+}
+/// A service this one uses: its ID, and the address it had when this
+/// service last started (a change is logged, never silent).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Connection {
+    pub service: String,
+    pub url: String,
 }
 fn legacy_release() -> String {
     recipes::mineru::LEGACY_VERSION.into()
@@ -572,9 +585,19 @@ sys.exit(p[0].load()())";
             return Err(msg!("stop_or_resolve_first"));
         }
         let removed = inner.remove(id).unwrap();
+        let before: Vec<_> = inner
+            .iter()
+            .map(|(k, e)| (k.clone(), e.view.config.connections.clone()))
+            .collect();
+        self.drop_connections_to(&mut inner, id);
         // Persist while holding the registry lock. If saving fails, leave the
         // service available in memory as well as in the previous on-disk list.
         if let Err(error) = self.save_entries(&inner) {
+            for (k, connections) in before {
+                if let Some(e) = inner.get_mut(&k) {
+                    e.view.config.connections = connections;
+                }
+            }
             inner.insert(id.to_owned(), removed);
             return Err(error);
         }

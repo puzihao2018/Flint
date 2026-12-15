@@ -106,6 +106,18 @@ enum Command {
     /// Clear the record left when Flint quit while a service was running.
     Acknowledge { id: String },
     /// Start a service whenever Flint (the app or `flint serve`) starts, or stop doing so.
+    /// Let a service use another one, e.g. `flint connect open-webui
+    /// llama-cpp`. Takes effect at its next start; `--off` disconnects.
+    Connect {
+        id: String,
+        #[arg(required_unless_present = "off")]
+        other: Option<String>,
+        /// What to use it for, when the other service offers several things.
+        #[arg(long)]
+        uses: Option<String>,
+        #[arg(long, conflicts_with = "other")]
+        off: bool,
+    },
     AutoStart {
         id: String,
         #[arg(value_parser = ["on", "off"])]
@@ -284,9 +296,10 @@ fn main() -> ExitCode {
         Command::Switch { .. } | Command::UpdatePolicy { .. } => Some(print_service),
         Command::Update { .. } => Some(print_updates),
         Command::Get { .. } | Command::Start { .. } | Command::Stop { .. } => Some(print_service),
-        Command::Install { .. } | Command::Acknowledge { .. } | Command::AutoStart { .. } => {
-            Some(print_service)
-        }
+        Command::Install { .. }
+        | Command::Acknowledge { .. }
+        | Command::AutoStart { .. }
+        | Command::Connect { .. } => Some(print_service),
         _ => None,
     };
     let result = match command {
@@ -458,6 +471,13 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             call(&mut client, "acknowledge", json!({ "id": id }))?;
             call(&mut client, "get", json!({ "id": id }))
         }
+        Command::Connect {
+            id, other, uses, ..
+        } => call(
+            &mut client,
+            "connect",
+            json!({ "id": id, "uses": uses, "to": other }),
+        ),
         Command::AutoStart { id, state } => call(
             &mut client,
             "set_auto_start",
@@ -1324,6 +1344,15 @@ fn print_service(s: &Value) {
             "  version:  {}",
             runtime.split_once('/').map_or(runtime, |(_, v)| v)
         );
+    }
+    if let Some(links) = s["config"]["connections"].as_object() {
+        for (what, link) in links {
+            println!(
+                "  uses:     {} for {what} ({})",
+                text(&link["service"]),
+                text(&link["url"])
+            );
+        }
     }
     if let Some(version) = s["update"]["version"].as_str() {
         println!(

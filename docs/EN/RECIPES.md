@@ -7,7 +7,7 @@ A built-in app that installs into a Python environment Flint manages, or that sh
 | File | What it holds |
 |---|---|
 | `<id>.recipe.yaml` | How to install and run it: launcher.yaml schema 0.3 with `environment.mode: managed` |
-| `<id>.json` | Its catalog entry: name, English description, upstream, license, `exposes`, categories, `support` platforms, releases (see [releases](RELEASES.md)), each with an optional `dataCompat` group when a release cannot read an older release's data folder, and `change` (patch, minor or breaking) relative to the release before it. Optional `translations` (`{"zh-CN": {"<English description or notes>": "<translation>"}}`) translate the entry without a Flint update. Optional `usage` says how to use a running service: `open` pages on the service (`[{"label": "API docs", "path": "/docs"}]`) and copyable `examples` (`[{"title": "…", "text": "curl ${baseUrl}/…"}]`, with `${baseUrl}`, `${endpoint}` and `${port}` filled in). MCP services get a client entry automatically |
+| `<id>.json` | Its catalog entry: name, English description, upstream, license, `exposes`, categories, `support` platforms, releases (see [releases](RELEASES.md)), each with an optional `dataCompat` group when a release cannot read an older release's data folder, and `change` (patch, minor or breaking) relative to the release before it. Optional `provides` lists what other services can use from it (`["openai-api"]`, see `uses` below). Optional `translations` (`{"zh-CN": {"<English description or notes>": "<translation>"}}`) translate the entry without a Flint update. Optional `usage` says how to use a running service: `open` pages on the service (`[{"label": "API docs", "path": "/docs"}]`) and copyable `examples` (`[{"title": "…", "text": "curl ${baseUrl}/…"}]`, with `${baseUrl}`, `${endpoint}` and `${port}` filled in). MCP services get a client entry automatically |
 | `<id>-<version>-<platform>[-<variant>].lock` | Pinned dependencies for each release and platform (`macos-arm64`, `linux-x64`, `windows-x64`), optionally per runtime variant |
 
 ## recipe.yaml
@@ -64,6 +64,17 @@ A command (`run` or an install step) names exactly one of:
 Arguments are data and never shell source. Placeholders: `${port}`, `${host}`, `${dataDir}` (the instance's data folder), `${cacheDir}` (its cache folder), and `${sourceDir}` for apps that run from their source tree. `${secret}` is a random secret Flint makes once per service and keeps (owner-only) in its instance folder, so it survives restarts and version switches; it may only appear in `env`, never in arguments, and is never shown in previews or logs. In `check`, `equals` may use `${version}`, the release being run.
 
 `files` (optional) maps a path inside the data folder to text that Flint writes there before the service first starts, such as a settings file the app reads through an `env` variable (`SEARXNG_SETTINGS_PATH: "${dataDir}/settings.yml"`). Flint never overwrites a file that already exists, so users can edit it; paths must stay inside the data folder.
+
+`uses` (optional) lets a service use another service that the person connects to it, such as a chat app using a llama.cpp server. Each key is something another package lists in its catalog `provides` (today `openai-api`), and its `env` says which variables receive the address:
+
+```yaml
+uses:
+  openai-api:
+    env:
+      OPENAI_API_BASE_URL: "${use.baseUrl}/v1"
+```
+
+`${use.baseUrl}` (`http://127.0.0.1:<port>`), `${use.endpoint}` and `${use.port}` are read from the other service each time this one starts, so a port change is picked up at the next start and noted in the log. Unconnected, these variables are not set and the app keeps its own defaults. People connect services on the service page or with `flint connect <id> <other>`.
 
 ## Locks
 

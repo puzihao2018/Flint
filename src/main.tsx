@@ -40,6 +40,7 @@ import {
   ArrowLeft,
   Trash2,
   ArrowUpCircle,
+  Link2,
 } from "lucide-react";
 import "./style.css";
 
@@ -94,6 +95,9 @@ type Config = {
   previousRuntime?: string | null;
   /** What it does about new releases (built-in services). */
   updatePolicy?: "notify" | "auto-patch" | "off";
+  /** Other services it uses, by what for (e.g. openai-api), with the
+   *  address it last started with. */
+  connections?: Record<string, { service: string; url: string }>;
 };
 type Change = "patch" | "minor" | "breaking";
 /** A newer release of a built-in service (`update` on its view). */
@@ -278,6 +282,10 @@ type Package = {
   installSteps?: string[];
   /** What the service offers: http-api, mcp, web-ui. */
   exposes?: string[];
+  /** What it offers other services, e.g. openai-api. */
+  provides?: string[];
+  /** What it can use from other services, e.g. openai-api. */
+  uses?: string[];
   /** A data:image URI; the first letter is shown when absent. */
   icon?: string;
   /** The port a new service asks for; Flint takes the next free one if busy. */
@@ -294,6 +302,10 @@ type Package = {
     /** This machine as a platform key, e.g. linux-x64. */
     platform: string;
   };
+};
+/** Names for what one service can use from another. */
+const capabilityLabel: Record<string, string> = {
+  "openai-api": "OpenAI 兼容的模型接口",
 };
 const exposesLabel: Record<string, string> = {
   "http-api": "本地 HTTP API",
@@ -586,6 +598,16 @@ function App() {
   const toggleLoginLaunch = async (enabled: boolean) => {
     try {
       setLoginLaunch(await invoke<boolean>("set_launch_at_login", { enabled }));
+    } catch (e) {
+      setError(shown(e));
+    }
+  };
+  /** Let `s` use service `to` for `what`, or disconnect it (`to` null). */
+  const connect = async (s: Service, what: string, to: string | null) => {
+    try {
+      await core("connect", { id: s.config.id, uses: what, to });
+      if (to && s.status === "running")
+        setNotice(t("重新启动 {name} 后生效", { name: s.config.name }));
     } catch (e) {
       setError(shown(e));
     }
@@ -2242,6 +2264,112 @@ function App() {
                       ))}
                     </div>
                   )}
+                {packageOf(current.config)?.uses?.map((what) => {
+                  const link = current.config.connections?.[what];
+                  const other = data?.services.find(
+                    (s) => s.config.id === link?.service,
+                  );
+                  const offers = (data?.services ?? []).filter(
+                    (s) =>
+                      s.config.id !== current.config.id &&
+                      packageOf(s.config)?.provides?.includes(what),
+                  );
+                  const makers = (data?.catalog ?? []).filter((p) =>
+                    p.provides?.includes(what),
+                  );
+                  const moved =
+                    other &&
+                    link?.url !== `http://127.0.0.1:${other.config.port}`;
+                  return (
+                    <div className="connect-box" key={what}>
+                      <span className="section-label">
+                        {t("使用 {thing}", {
+                          thing: t(capabilityLabel[what] ?? what),
+                        })}
+                      </span>
+                      {other ? (
+                        <>
+                          <div className="connect-row">
+                            <Link2 size={15} />
+                            <span>
+                              {t("已连接到 {name}", {
+                                name: other.config.name,
+                              })}
+                              <small>{link?.url}</small>
+                            </span>
+                            <button
+                              className="text-button"
+                              onClick={() => void connect(current, what, null)}
+                            >
+                              {t("断开")}
+                            </button>
+                          </div>
+                          {moved && (
+                            <p className="connect-note">
+                              {t(
+                                "{name} 已改用端口 {port}，{self} 下次启动时会使用新地址。",
+                                {
+                                  name: other.config.name,
+                                  port: String(other.config.port),
+                                  self: current.config.name,
+                                },
+                              )}
+                            </p>
+                          )}
+                          {other.status !== "running" &&
+                            other.status !== "starting" && (
+                              <p className="connect-note">
+                                {t("{name} 没有运行。", {
+                                  name: other.config.name,
+                                })}
+                                {other.config.installed && (
+                                  <button
+                                    className="text-button"
+                                    disabled={pending}
+                                    onClick={() => void action(other, "start")}
+                                  >
+                                    {t("启动 {name}", {
+                                      name: other.config.name,
+                                    })}
+                                  </button>
+                                )}
+                              </p>
+                            )}
+                        </>
+                      ) : offers.length ? (
+                        <div className="connect-row">
+                          {offers.map((o) => (
+                            <button
+                              key={o.config.id}
+                              className="button secondary small"
+                              onClick={() =>
+                                void connect(current, what, o.config.id)
+                              }
+                            >
+                              <Link2 size={14} />
+                              {t("连接到 {name}", { name: o.config.name })}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="connect-note">
+                          {t(
+                            "还没有提供它的服务。可以从应用市场添加：{names}",
+                            {
+                              names: makers.map((p) => p.name).join(", "),
+                            },
+                          )}
+                          <button
+                            className="text-button"
+                            onClick={() => setPage("market")}
+                          >
+                            {t("浏览应用市场")}
+                          </button>
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
                 {current.stage && (
                   <div className="progress">
                     <LoaderCircle className="spin" size={17} />

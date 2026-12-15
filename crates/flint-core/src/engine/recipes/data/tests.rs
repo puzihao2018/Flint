@@ -844,3 +844,102 @@ fn recipe_files_are_written_once_into_the_data_folder() {
     let _ = r.before_start(&engine, &c, &AtomicBool::new(false));
     assert_eq!(fs::read_to_string(&path).unwrap(), "a: 2\n");
 }
+
+#[test]
+fn a_service_uses_another_and_follows_its_port() {
+    let yaml = recipe_yaml("3.12")
+        .replace("id: fixture", "id: chatfront")
+        .replace("parameters: {port: {default: 18555}}", "parameters: {port: {default: 18556}}")
+        .replace(
+            "install:\n",
+            "uses:\n  openai-api:\n    env: {CHAT_BASE: \"${use.baseUrl}/v1\", CHAT_KEY: \"${secret}\"}\ninstall:\n",
+        );
+    let catalog = CATALOG.replace("\"id\":\"fixture\"", "\"id\":\"chatfront\"");
+    let bad = yaml.replace("  openai-api:", "  OpenAI:");
+    let error = DataRecipe::parse(&bad, &catalog, &[]).err().unwrap();
+    assert!(error.contains("lowercase name"), "{error}");
+    let bad_provides = catalog.replace("\"protocol\"", "\"provides\":[\"Open AI\"],\"protocol\"");
+    let error = DataRecipe::parse(&yaml, &bad_provides, &[]).err().unwrap();
+    assert!(error.contains("provides"), "{error}");
+
+    let r: &'static DataRecipe =
+        Box::leak(Box::new(DataRecipe::parse(&yaml, &catalog, &[]).unwrap()));
+    assert_eq!(r.catalog()["uses"], json!(["openai-api"]));
+    {
+        let mut list = crate::engine::recipes::TEST_RECIPES.lock().unwrap();
+        if !list.iter().any(|x| x.id() == "chatfront") {
+            list.push(r);
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let engine = Engine::new(root.path().join("data"), root.path().join("no-uv")).unwrap();
+    let front = engine.add_release("chatfront", "1.0").unwrap();
+    let llm = engine.add_release("llama-cpp", "1.1.1").unwrap();
+    let env = |name: &str| {
+        let c = engine.view(&front).unwrap().config;
+        let mut cmd = Command::new("true");
+        r.env(&engine, &c, &mut cmd);
+        cmd.get_envs()
+            .find(|(k, _)| *k == name)
+            .and_then(|(_, v)| v)
+            .map(|v| v.to_string_lossy().into_owned())
+    };
+    // Not connected: nothing is set.
+    assert_eq!(env("CHAT_BASE"), None);
+    // Only what the other service provides can be used, never itself.
+    assert!(engine.connect(&front, None, Some(&front)).is_err());
+    let other = engine.add_release("markitdown-mcp", "0.0.1a9").unwrap();
+    assert_eq!(
+        engine
+            .connect(&front, None, Some(&other))
+            .err()
+            .unwrap()
+            .code(),
+        "connect_unsupported"
+    );
+    let v = engine.connect(&front, None, Some(&llm)).unwrap();
+    let port = engine.view(&llm).unwrap().config.port;
+    assert_eq!(v.config.connections["openai-api"].service, llm);
+    assert_eq!(
+        env("CHAT_BASE").unwrap(),
+        format!("http://127.0.0.1:{port}/v1")
+    );
+    assert!(env("CHAT_KEY").unwrap().len() >= 32);
+    // The connection survives a restart of Flint.
+    drop(engine);
+    let engine = Engine::new(root.path().join("data"), root.path().join("no-uv")).unwrap();
+    assert_eq!(engine.view(&front).unwrap().config.connections.len(), 1);
+    // The other service moves: the next start uses the new port and says so.
+    let mut c = engine.view(&llm).unwrap().config;
+    c.port = port + 7;
+    engine.upsert(c).unwrap();
+    let c = engine.view(&front).unwrap().config;
+    let mut cmd = Command::new("true");
+    r.env(&engine, &c, &mut cmd);
+    let base = cmd
+        .get_envs()
+        .find(|(k, _)| *k == "CHAT_BASE")
+        .and_then(|(_, v)| v)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(base, format!("http://127.0.0.1:{}/v1", port + 7));
+    let log = engine.logs(&front).unwrap();
+    assert!(
+        log.contains(&format!("moved from http://127.0.0.1:{port}")),
+        "{log}"
+    );
+    assert_eq!(
+        engine.view(&front).unwrap().config.connections["openai-api"].url,
+        format!("http://127.0.0.1:{}", port + 7)
+    );
+    // Removing the other service removes the connection.
+    engine.remove(&llm).unwrap();
+    engine.remove(&other).unwrap();
+    assert!(engine.view(&front).unwrap().config.connections.is_empty());
+    // Disconnecting works too.
+    let llm = engine.add_release("llama-cpp", "1.1.1").unwrap();
+    engine.connect(&front, None, Some(&llm)).unwrap();
+    let v = engine.connect(&front, None, None).unwrap();
+    assert!(v.config.connections.is_empty());
+}
