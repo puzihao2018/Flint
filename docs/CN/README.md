@@ -26,67 +26,93 @@ MinerU、Docling、llama.cpp 这类优秀的本地 AI 工具，往往只提供�
 
 ## 可以运行什么
 
-<!-- catalog:start ref=v0.1.16 -->
+<!-- catalog:start ref=v0.1.17 -->
 | 工具 | 用途 | 接口 | 版本 | 磁盘占用 | 许可证 |
 | --- | --- | --- | --- | --- | --- |
 | [MinerU](https://github.com/opendatalab/MinerU) | 把 PDF、扫描件和图片解析为 Markdown 和结构化内容。独立环境，本地 HTTP API。 | HTTP API | 4.0.12, 4.1.2 | 约 0.7 GB | MinerU Open Source License (Apache-2.0 with additional terms) |
 | [Docling Serve](https://github.com/docling-project/docling-serve) | 通过本地 HTTP API 把 PDF、Word、PowerPoint、HTML 和图片转换为 Markdown、JSON 或 HTML。使用 CPU 运行。 | HTTP API | 1.42.0 | 约 3.9 GB | MIT |
 | [llama.cpp server](https://github.com/ggml-org/llama.cpp) | 在本地运行 GGUF 大语言模型，提供 OpenAI 兼容的 HTTP API 和自带的聊天页面。模型可选本地文件或 Hugging Face 仓库。*GPU 构建（CUDA 12、Metal、Vulkan）尚未在真实硬件上验证。* | HTTP API + 网页界面 | 1.1.1 | 约 0.1 GB | MIT |
 | [Playwright MCP](https://github.com/microsoft/playwright-mcp) | 让 AI Agent 使用真实浏览器：通过 MCP 打开网页、点击、输入、读取页面和截图。以无界面模式运行 Chromium。 | MCP（Streamable HTTP） | 0.0.87 | 约 1.0 GB | Apache-2.0 |
+| [Chroma](https://github.com/chroma-core/chroma) | 用 Chroma 向量数据库存储和检索向量，用于检索增强和 AI 记忆，通过本地 HTTP API 访问。数据保存在服务自己的目录中。 | HTTP API | 1.5.9 | — | Apache-2.0 |
+| [MarkItDown MCP](https://github.com/microsoft/markitdown) | 让 AI Agent 读取文档和网页：把 PDF、Word、PowerPoint、Excel、HTML 等文件或网址转换为 Markdown，以 Streamable HTTP 方式提供 MCP 服务。 | MCP（Streamable HTTP） | 0.0.1a9 | — | MIT |
+| [SearXNG](https://github.com/searxng/searxng) | 在浏览器中使用的私密元搜索引擎：同时搜索 Google、Bing、DuckDuckGo、Wikipedia 等，不追踪、不建立用户画像。*目前仅支持 macOS、Linux。* | HTTP API + 网页界面 | 2026.12.12 | — | AGPL-3.0-or-later |
+| [Speaches](https://github.com/speaches-ai/speaches) | 语音转文字（Whisper）和文字转语音（Kokoro、Piper 音色），提供 OpenAI 兼容的本地 HTTP API。使用 CPU 运行。 | HTTP API | 0.8.3 | — | MIT |
 
-所有工具均已在 macOS（Apple Silicon）、Windows x64 和 Linux x86-64 上测试安装并完成真实请求。磁盘占用为最新版本的环境加下载的模型，以实测最大值计。表格由 `scripts/render-catalog.py` 从 `registry/` 生成。
+每个工具都在其支持的平台（macOS Apple Silicon、Windows x64、Linux x86-64）上由 CI 测试安装并完成真实请求。磁盘占用为最新版本的环境加下载的模型，以实测最大值计。表格由 `scripts/render-catalog.py` 从 `registry/` 生成。
 <!-- catalog:end -->
 
 你也可以添加自己的 Web 应用、HTTP API 或 MCP 服务：选择项目目录并填写启动命令，或导入项目提供的 [`launcher.yaml`](#接入你的工具)。
 
 ## 为什么用 Flint
 
-- **安装不用终端。** 应用市场会告诉你这台电脑能否运行、占用多少磁盘、使用什么许可证。Flint 按固定、可复现的依赖锁定搭建独立环境，下载模型，确认 API 正常响应后才标记为就绪。
+- **一键安装。** 应用市场目前有八个工具，涵盖文档解析、语音、搜索和向量数据库，并告诉你这台电脑能否运行、占用多少磁盘、使用什么许可证。点击**安装**，Flint 按固定、可复现的依赖锁定搭建独立环境，下载模型，确认 API 正常响应后才标记为就绪。
+- **装好就能用。** 运行中的服务会显示**使用方法**：一段可直接复制运行的示例，例如 `curl` 命令、OpenAI 兼容的 Base URL 或 MCP 客户端配置，以及打开网页或 API 文档的按钮。`flint get --json` 也带有同样的示例，Agent 不仅知道工具在哪，还知道怎么调用。
 - **安全地切换版本。** 老客户端还在用 MinerU 旧版 API？在服务页换一个版本即可。Flint 会停止服务、按需安装该版本、启动并做健康检查；任何一步失败都会自动切回原版本。已安装的版本无需重新下载；也可以让两个版本用各自的端口并行运行。
 - **常驻后台，不打扰你。** 关闭窗口后服务继续运行。菜单栏（macOS）或托盘（Windows、Linux）可以查看状态、启停服务、复制地址。打开**登录时在后台启动 Flint**，并把服务设为**随 Flint 启动**，需要时它们已经就绪。
+- **应用市场持续更新。** 新工具和新版本无需更新 Flint 就会出现：Flint 在启动时和每天下载一次经过签名的应用目录，用发布密钥校验，离线时保留现有目录。你在用的工具有新版本时，服务页、侧边栏和托盘会提示**有可用更新**。更新对话框会显示发布说明，并在 API 有变化时提醒你；更新本质上是一次版本切换，失败会自动回滚。每个服务可以选择提醒（默认）、自动安装补丁更新或不提醒。
 
-<p align="center"><img src="../images/quick-panel-zh.png" width="320" alt="Flint 快捷面板，列出正在运行的服务及其本地地址。" /></p>
+<p align="center"><img src="../images/service-running-zh.png" width="640" alt="运行中的 Docling Serve 服务：本地地址和可复制的调用示例。" /> <img src="../images/quick-panel-zh.png" width="200" alt="Flint 快捷面板，列出正在运行的服务及其本地地址。" /></p>
 
 ## 给 Agent 用
 
-应用里的每个操作都有对应命令。`flint` 连接正在运行的应用（没有桌面环境时用 `flint serve`），等待健康检查通过，加 `--json` 输出 JSON。编程 Agent 和脚本拿到的是一个稳定的地址，而不是一个需要看管的进程。
+应用里的每个操作都有对应命令。`flint` 连接正在运行的应用（没有桌面环境时用 `flint serve`），等待健康检查通过，加 `--json` 输出 JSON。编程 Agent 和脚本拿到的是一个稳定的地址，而不是一个需要看管的进程。每个服务还会说明怎么调用（`use it`），以及是否有新版本（`update`）。
 
 ```console
 $ flint add-release playwright-mcp 0.0.87
-$ flint start playwright-mcp-0-0-87          # 等待 MCP 握手通过
-Playwright MCP 0.0.87 (playwright-mcp-0-0-87)
+{
+  "endpoint": "http://127.0.0.1:8931/mcp",
+  "id": "playwright-mcp",
+  "port": 8931
+}
+
+$ flint start playwright-mcp          # 等待 MCP 握手通过
+Playwright MCP (playwright-mcp)
   status:   running
   version:  0.0.87+cpu
   endpoint: http://127.0.0.1:8931/mcp
+  pid:      17289
+  command:  playwright-mcp --host 127.0.0.1 --port 8931 --browser chromium --headless --output-dir ${dataDir}
+  use it:   MCP client config
+            {
+              "mcpServers": {
+                "playwright-mcp": {
+                  "type": "http",
+                  "url": "http://127.0.0.1:8931/mcp"
+                }
+              }
+            }
 
 $ flint status
-ID                     NAME                   STATUS   PORT  ENDPOINT
-docling-1-42-0         Docling Serve 1.42.0   running  5001  http://127.0.0.1:5001
-mineru                 MinerU 4.1.2           stopped  8000
-playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:8931/mcp
+ID              NAME            STATUS   PORT  ENDPOINT
+docling         Docling Serve   running  5001  http://127.0.0.1:5001
+mineru          MinerU          stopped  8000
+playwright-mcp  Playwright MCP  running  8931  http://127.0.0.1:8931/mcp
 
-$ flint mcp-config playwright-mcp-0-0-87     # 粘贴到 Claude Code、Cursor、Codex 等客户端
-{
-  "mcpServers": {
-    "playwright-mcp": {
-      "type": "http",
-      "url": "http://127.0.0.1:8931/mcp"
-    }
-  }
-}
+$ flint switch mineru 4.0.12         # 停止、安装、启动并检查；失败自动回滚
+MinerU (mineru)
+  status:   running
+  version:  4.0.12+cpu
+  update:   4.1.2 available (breaking); `flint update mineru`
+  switch:   switched to 4.0.12+cpu, check passed
+  endpoint: http://127.0.0.1:8000
+  pid:      17627
+  command:  mineru-kit api-server --host 127.0.0.1 --port 8000 --tier standard
+  open:     API docs http://127.0.0.1:8000/docs
+  use it:   Check that it is ready
+            curl http://127.0.0.1:8000/v1/health
 ```
 
 MCP 服务通过 Streamable HTTP 提供，任何 MCP 客户端都能按 URL 连接。退出码和错误码的说明见[命令行指南](CLI.md)和[给编程 AI 的指南](AI-INTEGRATION.md)。
 
 ## 安装
 
-**Flint 0.1.16 · 测试版。** 校验文件见[发布页](https://github.com/puzihao2018/Flint/releases/tag/v0.1.16)。
+**Flint 0.1.17 · 测试版。** 校验文件见[发布页](https://github.com/puzihao2018/Flint/releases/tag/v0.1.17)。
 
 | 系统 | 下载 |
 | --- | --- |
-| macOS 13+，Apple Silicon | [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-macOS-arm64.dmg)：打开后将 Flint 拖入「应用程序」 |
-| Windows 10/11，x64 | [安装程序（.exe）](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-windows-x64-setup.exe)：为当前用户安装，无需管理员权限 |
-| Linux x86-64 | Debian/Ubuntu 用 [.deb](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-linux-amd64.deb)，或使用 [AppImage](https://github.com/puzihao2018/Flint/releases/download/v0.1.16/Flint-0.1.16-linux-amd64.AppImage)（`chmod +x` 后运行） |
+| macOS 13+，Apple Silicon | [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-macOS-arm64.dmg)：打开后将 Flint 拖入「应用程序」 |
+| Windows 10/11，x64 | [安装程序（.exe）](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-windows-x64-setup.exe)：为当前用户安装，无需管理员权限 |
+| Linux x86-64 | Debian/Ubuntu 用 [.deb](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.deb)，或使用 [AppImage](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.AppImage)（`chmod +x` 后运行） |
 
 每个版本都包含 [`flint` 命令行](CLI.md)，并可从 GitHub Release 自动更新，安装前会校验更新包签名。
 
@@ -99,20 +125,20 @@ Flint 可以和你已经在用的工具并存。
 
 | 如果你想要… | 可以选择 | Flint 的不同之处 |
 | --- | --- | --- |
-| 海量社区一键 AI 应用 | [Pinokio](https://github.com/pinokiocomputer/pinokio) | Flint 的应用市场更小、经过筛选：每个条目都有固定可复现的依赖锁定、健康检查，并在三个系统上由 CI 测试。每个工具都是常驻服务，地址固定，可切换版本并自动回滚，还提供给 Agent 用的命令行。 |
+| 海量社区一键 AI 应用 | [Pinokio](https://github.com/pinokiocomputer/pinokio) | Flint 的应用市场更小、经过审核：每个条目都有固定可复现的依赖锁定、健康检查，并在其支持的每个系统上每周由 CI 测试。每个工具都是常驻服务，地址固定，可切换版本并自动回滚，还提供给 Agent 用的命令行。 |
 | 与大模型聊天或提供模型服务 | [LM Studio](https://lmstudio.ai/)、[Ollama](https://ollama.com/) | 它们是出色的模型运行器。Flint 管理模型之外的本地工具，例如文档解析和 MCP 服务，也能把 llama.cpp server 作为其中一个服务运行。 |
 | 在容器里运行 MCP 服务 | [Docker MCP Toolkit](https://docs.docker.com/ai/mcp-catalog-and-toolkit/) | Flint 以原生进程运行工具：无需 Docker Desktop，Mac 上的工具可以直接使用 Apple Silicon。它同时管理 Web 应用和 HTTP API，不只是 MCP。 |
 
 ## 接入你的工具
 
-随项目提供一个 [`launcher.yaml`](../../examples/python-webapp/launcher.yaml)，任何人都能把它导入 Flint：启动命令、端口、安装步骤和健康检查都写在这个小文件里。内置应用也是数据文件（不需要写 Rust），见[编写内置配方](RECIPES.md)。欢迎在 [Issues](https://github.com/puzihao2018/Flint/issues) 中推荐想加入应用市场的工具。
+随项目提供一个 [`launcher.yaml`](../../examples/python-webapp/launcher.yaml)，任何人都能把它导入 Flint：启动命令、端口、安装步骤和健康检查都写在这个小文件里。应用市场的条目也是数据文件，不需要写 Rust，也不需要发布新版 Flint：`flint recipe init` 生成一份起步配方，`flint recipe lock` 锁定依赖，`flint recipe test` 会像 CI 一样安装、启动、检查并删除它。见[编写配方](RECIPES.md)和[贡献指南](CONTRIBUTING.md)。欢迎在 [Issues](https://github.com/puzihao2018/Flint/issues) 中推荐想加入应用市场的工具。
 
 [接入规范](COMMAND-CONTRACT.md) · [接入指南](AI-INTEGRATION.md) · [Node 示例](NODE-EXAMPLE.md) · [Python/uv 示例](PYTHON-EXAMPLE.md)
 
 ## 路线图
 
-- **更多应用：** 语音转文字、文字转语音、网页抓取和向量数据库。
-- **无需发布新版应用即可更新的应用市场**，配方经过签名，并开放社区提交。
+- **更多应用：** 接下来是图像生成（ComfyUI）和聊天前端（Open WebUI）。
+- 应用的**深色主题**。
 - **代码签名与 Apple 公证**，以及 Homebrew 安装。
 - **在真实硬件上验证 llama.cpp 的 GPU 构建**（CUDA、Vulkan、Metal）。
 

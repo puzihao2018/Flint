@@ -177,11 +177,18 @@ class Capture:
         self.shot("package-detail")
         self.click(".market-footer .button.primary")
         self.frame(1.0)
-        self.click(".actions .button.primary", "Install")
+        docling = self.sid("docling")
+        # Since 0.1.17 the catalog's Install button starts installing at once;
+        # before that, the service page had its own Install button.
+        if self.status_of(docling) != "installing" and self.d.js(
+                "return [...document.querySelectorAll('.actions .button.primary')]"
+                ".some((b) => b.textContent.includes('Install'))"):
+            self.click(".actions .button.primary", "Install")
         # The install downloads about 1.5 GB; keep a few frames of progress.
         started = time.time()
         last = 0.0
-        docling = self.sid("docling")
+        while self.status_of(docling) != "installing" and time.time() - started < 30:
+            time.sleep(1)
         while True:
             status = self.status_of(docling)
             if status not in ("installing", None):
@@ -194,12 +201,18 @@ class Capture:
             time.sleep(3)
         time.sleep(1)
         self.frame(1.0)
-        self.click(".actions [role=switch]")
+        # A switch until 0.1.16, a plain Start button since 0.1.17.
+        self.click(".actions [role=switch], .actions .button.primary")
         self.frame(0.8)
         self.d.wait("return document.querySelector('.heading-status .status.running')", 900, 1)
         time.sleep(1)
         self.frame(1.6)
         self.shot("service-running")
+        if self.d.js("return !!document.querySelector('.use-it')"):
+            self.d.js("document.querySelector('.use-it').scrollIntoView({block: 'center'})")
+            self.shot("use-it")
+            self.d.js("document.querySelector('.endpoint-card').scrollIntoView({block: 'center'})")
+            time.sleep(0.3)
         self.click(".endpoint-row .icon-button", pause=0.2)
         self.frame(2.4)
         self.recording = False
@@ -239,12 +252,18 @@ class Capture:
             time.sleep(2)
         self.service("MinerU")
         self.d.wait("return document.querySelector('.switch-note.done')", 60)
+        # Bring the version picker, "Update available" and the switch result into view.
+        self.d.js("document.querySelector('.switch-note.done').scrollIntoView({block: 'end'});")
+        time.sleep(0.5)
         self.shot("version-switch")
+        self.d.js("document.querySelector('main').scrollTo(0, 0); window.scrollTo(0, 0);")
 
     def settings(self, suffix=""):
         self.click(".sidebar-bottom button:last-child", pause=1.0)
-        # The "Window and background" card: launch at login.
-        self.d.js("const c = [...document.querySelectorAll('.settings-card')].pop(); c.scrollIntoView({block: 'end'});")
+        # The App catalog card (signed online catalog), or the last card on builds without it.
+        self.d.js("""const c = document.querySelector('.catalog-card') || [...document.querySelectorAll('.settings-card')].pop();
+                     c.scrollIntoView({block: c.classList.contains('catalog-card') ? 'center' : 'end'});""")
+        time.sleep(0.5)
         self.shot("settings" + suffix)
         self.d.js("document.querySelector('main').scrollTo(0, 0); window.scrollTo(0, 0);")
 

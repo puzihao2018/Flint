@@ -1250,6 +1250,9 @@ html[lang="zh-CN"] h2 em {
 .feature.reverse > div {
   order: 2;
 }
+.feature.reverse {
+  grid-template-columns: 1.2fr 0.8fr;
+}
 .shot.narrow {
   width: min(360px, 100%);
   justify-self: center;
@@ -1368,6 +1371,7 @@ html[lang="zh-CN"] h2 em {
 @media (max-width: 820px) {
   .hero,
   .feature,
+  .feature.reverse,
   .agents-grid {
     grid-template-columns: 1fr;
     gap: 32px;
