@@ -353,6 +353,39 @@ type Hardware = {
   gpus: { vendor: string; name: string; vramBytes: number | null }[];
   variants: string[];
 };
+/**
+ * Three tools to suggest on an empty Flint: available here, one per
+ * category, in an order that starts small; llama.cpp leads when this
+ * machine has a GPU runtime (it needs one to be pleasant).
+ */
+const suggestFor = (packages: Package[], hardware: Hardware | null) => {
+  const gpu = hardware?.variants.some((v) => v !== "cpu") ?? false;
+  const order = [
+    ...(gpu ? ["llama-cpp"] : []),
+    "markitdown-mcp",
+    "docling",
+    "searxng",
+    "playwright-mcp",
+    "chroma",
+    "speaches",
+    "mineru",
+    "llama-cpp",
+  ];
+  const rank = (p: Package) => {
+    const i = order.indexOf(p.id);
+    return i < 0 ? order.length : i;
+  };
+  const picked: Package[] = [];
+  for (const p of packages
+    .filter((p) => p.availability.available && p.releases.length > 0)
+    .sort((a, b) => rank(a) - rank(b)))
+    if (
+      picked.length < 3 &&
+      !picked.some((q) => q.categories[0] === p.categories[0])
+    )
+      picked.push(p);
+  return picked;
+};
 type Snapshot = {
   services: Service[];
   dataRoot: string;
@@ -534,6 +567,8 @@ function App() {
     }
   };
   const [hardware, setHardware] = useState<Hardware | null>(null);
+  /** The first service installed from an empty Flint, to point at "Use it". */
+  const [firstInstall, setFirstInstall] = useState<string | null>(null);
   useEffect(() => {
     if (tray) return;
     core<Hardware>("doctor")
@@ -857,6 +892,43 @@ function App() {
       setTimeout(() => setCopied(""), 1600);
     } catch {
       setError("复制失败，请手动复制地址");
+    }
+  };
+  /**
+   * One click from the catalog or the welcome page: add the release as a
+   * service, start installing it at once, and show its page (progress and
+   * the steps left). An existing service of that release just opens.
+   */
+  const installPackage = async (p: Package, version: string) => {
+    setPending(true);
+    try {
+      const { id } = await core<{ id: string }>("add_release", {
+        recipe: p.id,
+        version,
+      });
+      let added = await core<Service>("get", { id });
+      const isNew = !data?.services.some((s) => s.config.id === id);
+      if (isNew && !added.config.installed) {
+        await core("install", { id });
+        added = await core<Service>("get", { id });
+        if (!data?.services.length) setFirstInstall(id);
+      }
+      await refresh();
+      setSelected(id);
+      setPage("services");
+      setTab("overview");
+      setMarketPackage(null);
+      if (p.defaultPort && added.config.port !== p.defaultPort)
+        setNotice(
+          t("默认端口 {port} 已被占用，已改用 {actual}", {
+            port: p.defaultPort,
+            actual: added.config.port,
+          }),
+        );
+    } catch (e) {
+      setError(shown(e));
+    } finally {
+      setPending(false);
     }
   };
   const link = async (s: Service, target: string) => {
@@ -1478,43 +1550,9 @@ function App() {
                       !releaseVersion ||
                       !openPackage.availability.available
                     }
-                    onClick={async () => {
-                      setPending(true);
-                      try {
-                        const { id } = await core<{ id: string }>(
-                          "add_release",
-                          { recipe: openPackage.id, version: releaseVersion },
-                        );
-                        let added = await core<Service>("get", { id });
-                        // One click: a new service starts installing at once;
-                        // its page shows the progress and the steps left.
-                        const isNew = !data.services.some(
-                          (s) => s.config.id === id,
-                        );
-                        if (isNew && !added.config.installed) {
-                          await core("install", { id });
-                          added = await core<Service>("get", { id });
-                        }
-                        await refresh();
-                        setSelected(id);
-                        setPage("services");
-                        setMarketPackage(null);
-                        if (
-                          openPackage.defaultPort &&
-                          added.config.port !== openPackage.defaultPort
-                        )
-                          setNotice(
-                            t("默认端口 {port} 已被占用，已改用 {actual}", {
-                              port: openPackage.defaultPort,
-                              actual: added.config.port,
-                            }),
-                          );
-                      } catch (e) {
-                        setError(shown(e));
-                      } finally {
-                        setPending(false);
-                      }
-                    }}
+                    onClick={() =>
+                      void installPackage(openPackage, releaseVersion)
+                    }
                   >
                     {data.services.some(
                       (s) =>
@@ -1962,25 +2000,84 @@ function App() {
           </section>
         )}
         {data && page === "services" && !current && (
-          <section className="page-body">
-            <h1>{t("还没有服务")}</h1>
+          <section className="page-body welcome">
+            <h1>{t("欢迎使用 Flint")}</h1>
             <p className="lead">
-              {t("从应用市场添加工具，或管理已有项目的启动命令。")}
+              {t(
+                "Flint 在这台电脑上安装本地 AI 工具，并把它们作为服务运行，给你的应用和 Agent 一个可以直接调用的地址。",
+              )}
             </p>
+            <h3 className="section-label">{t("适合这台电脑")}</h3>
+            {hardware && (
+              <p className="welcome-machine">
+                {[
+                  { macos: "macOS", windows: "Windows", linux: "Linux" }[
+                    hardware.os
+                  ] ?? hardware.os,
+                  hardware.variants
+                    .filter((v) => v !== "cpu")
+                    .map(variantName)
+                    .join(", ") || "CPU",
+                  hardware.memoryBytes
+                    ? t("{size} 内存", {
+                        size: formatBytes(hardware.memoryBytes),
+                      })
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            <div className="welcome-grid">
+              {suggestFor(packages, hardware).map((p) => {
+                const latest = p.releases[p.releases.length - 1];
+                const size = measuredSizes(
+                  latest,
+                  p.availability.platform,
+                  p.availability.variant,
+                ).map((x) => x.bytes);
+                return (
+                  <div key={p.id} className="welcome-card">
+                    <span className="package-initial" style={tileStyle(p)}>
+                      <PackageIcon p={p} />
+                    </span>
+                    <strong>{p.name}</strong>
+                    <span className="package-description">
+                      {t(p.description)}
+                    </span>
+                    <span className="package-fit">
+                      {size.length
+                        ? t("约 {size}", {
+                            size: formatBytes(Math.min(...size)),
+                          })
+                        : variantName(p.availability.variant)}
+                    </span>
+                    <button
+                      className="button primary small"
+                      disabled={pending || !latest}
+                      onClick={() => void installPackage(p, latest.version)}
+                    >
+                      <Download size={14} />
+                      {t("安装")}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
             <div className="actions">
               <button
-                className="button primary"
+                className="button secondary"
                 onClick={() => setPage("market")}
               >
                 <Package size={16} />
                 {t("浏览应用市场")}
               </button>
               <button
-                className="button secondary"
+                className="button quiet"
                 onClick={() => setModal(fresh())}
               >
                 <Plus size={16} />
-                {t("添加已有服务")}
+                {t("添加我自己的应用")}
               </button>
             </div>
           </section>
@@ -2086,7 +2183,32 @@ function App() {
                 </div>
                 {!!current.usage?.examples.length &&
                   current.config.installed && (
-                    <div className="use-it">
+                    <div
+                      className={
+                        firstInstall === current.config.id
+                          ? "use-it first"
+                          : "use-it"
+                      }
+                    >
+                      {firstInstall === current.config.id && (
+                        <div className="first-hint" role="status">
+                          <Check size={15} />
+                          <span>
+                            {current.status === "running"
+                              ? t("它已在运行。复制下面的示例即可开始使用。")
+                              : t(
+                                  "安装完成。点击“启动服务”，然后复制下面的示例即可开始使用。",
+                                )}
+                          </span>
+                          <button
+                            className="icon-button"
+                            title={t("知道了")}
+                            onClick={() => setFirstInstall(null)}
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      )}
                       <span className="section-label">{t("如何使用")}</span>
                       {current.status !== "running" && (
                         <p>{t("启动服务后，可以这样使用它：")}</p>

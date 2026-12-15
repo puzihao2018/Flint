@@ -57,10 +57,7 @@
   "明确退出会停止受管服务。进程意外中断时保留诊断记录，不接管其他应用。": "Quitting stops managed services. Unexpected exits leave diagnostic records; Flint does not take over other applications.",
   "停止服务并退出": "Stop services and quit",
   "· 预览版 · macOS、Windows、Linux": "· Preview · macOS, Windows, Linux",
-  "还没有服务": "No services yet",
-  "从应用市场添加工具，或管理已有项目的启动命令。": "Add a tool from the catalog or manage an existing project's startup command.",
   "浏览应用市场": "Browse app catalog",
-  "添加已有服务": "Add existing service",
   "把文档解析留在本地。一个服务，随时可用。": "Keep document parsing local. One service, ready when you need it.",
   "你的命令，你的环境。运行状态，在这里一目了然。": "Your commands, your environment. See their status in one place.",
   "概览": "Overview",
@@ -326,5 +323,13 @@
   "打开{label}": "Open {label}",
   "如何使用": "Use it",
   "启动服务后，可以这样使用它：": "Once it is running, use it like this:",
-  "复制": "Copy"
+  "复制": "Copy",
+  "欢迎使用 Flint": "Welcome to Flint",
+  "Flint 在这台电脑上安装本地 AI 工具，并把它们作为服务运行，给你的应用和 Agent 一个可以直接调用的地址。": "Flint installs local AI tools on this computer and runs them as services, with an address your apps and agents can call.",
+  "适合这台电脑": "Suggested for this computer",
+  "{size} 内存": "{size} memory",
+  "添加我自己的应用": "Add my own app",
+  "它已在运行。复制下面的示例即可开始使用。": "It's running. Copy an example below to start using it.",
+  "安装完成。点击“启动服务”，然后复制下面的示例即可开始使用。": "Installed. Click Start service, then copy an example below to start using it.",
+  "知道了": "Got it"
 }

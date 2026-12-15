@@ -168,6 +168,9 @@ class Capture:
     def hero(self):
         """Catalog -> Docling -> install -> start -> copy address."""
         self.recording = True
+        # A clean data folder opens on the welcome page (since 0.1.18).
+        if self.d.js("return !!document.querySelector('.welcome')"):
+            self.shot("welcome")
         self.frame(1.2)
         self.nav("App catalog")
         self.frame(1.6)
@@ -243,6 +246,8 @@ class Capture:
 
     def version_switch(self):
         """Install MinerU 4.1.2, switch it to 4.0.12; Flint checks it and offers the way back."""
+        # Since 0.1.18 a new data folder has no MinerU service until one is added.
+        self.flint("add-release", "mineru", "4.1.2", record=False)
         self.flint("install", "mineru", record=False)
         self.flint("switch", "mineru", "4.0.12", timeout=5400)
         self.flint("versions", "mineru")
@@ -309,6 +314,9 @@ class Capture:
             if self.args.quick:
                 self.recording = True
                 self.frame(1.0)
+                if self.d.js("return !!document.querySelector('.welcome')"):
+                    self.shot("welcome")
+                self.flint("add-release", "mineru", "4.1.2", record=False)
                 self.nav("App catalog")
                 self.shot("catalog")
                 self.click(".package-card", "Docling")

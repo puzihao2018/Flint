@@ -35,6 +35,9 @@ fn runtime(version: &str, file: &str) -> String {
 fn engine() -> (tempfile::TempDir, Engine) {
     let root = tempfile::tempdir().unwrap();
     let e = Engine::new(root.path().to_path_buf(), PathBuf::from("/missing-uv")).unwrap();
+    // A new data folder starts empty; most tests work on one MinerU service.
+    assert!(e.views().is_empty());
+    assert_eq!(e.add_release("mineru", "4.1.2").unwrap(), "mineru");
     (root, e)
 }
 fn add(e: &Engine, dir: &std::path::Path, mode: &str) -> String {
@@ -293,6 +296,7 @@ fn install_cancellation_cleans_its_process_group() {
     fs::write(&fake, "#!/bin/sh\nsleep 60\n").unwrap();
     fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
     let e = Engine::new(root.path().join("data"), fake).unwrap();
+    e.add_release("mineru", "4.1.2").unwrap();
     e.install("mineru").unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
     while e.view("mineru").unwrap().pid.is_none() && Instant::now() < deadline {
