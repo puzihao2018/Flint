@@ -399,6 +399,37 @@ pub const CATEGORIES: [&str; 8] = [
     "developer",
 ];
 
+/// What a package provides or a recipe uses: `openai-api`.
+pub(crate) fn capability_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+}
+
+/// What a package provides to other services (catalog `provides`).
+pub(crate) fn provides(catalog: &Value) -> Vec<String> {
+    catalog["provides"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// A catalog's `provides` must be a list of capability names.
+pub(crate) fn check_provides(catalog: &Value) -> std::result::Result<(), String> {
+    match catalog.get("provides") {
+        None => Ok(()),
+        Some(Value::Array(list))
+            if list.iter().all(|v| v.as_str().is_some_and(capability_name)) =>
+        {
+            Ok(())
+        }
+        Some(_) => Err("`provides` must be a list of names like `openai-api`".into()),
+    }
+}
+
 /// A catalog's `usage` must be {open: [{label, path "/..."}], examples:
 /// [{title, text}]}, all strings, paths on the service itself.
 pub(crate) fn check_usage(catalog: &Value) -> std::result::Result<(), String> {
@@ -512,6 +543,13 @@ mod tests {
             let id = p["id"].as_str().unwrap();
             assert_eq!(id, recipe.id());
             check_usage(&p).unwrap_or_else(|e| panic!("{id}: {e}"));
+            check_provides(&p).unwrap_or_else(|e| panic!("{id}: {e}"));
+            assert!(
+                p.get("provides").is_none_or(|v| v
+                    .as_array()
+                    .is_some_and(|a| a.iter().all(|x| x.as_str().is_some_and(capability_name)))),
+                "{id}: provides must be a list of names"
+            );
             assert!(ids.insert(id.to_owned()), "duplicate package {id}");
             assert!(std::ptr::eq(
                 find(id).unwrap() as *const dyn Recipe as *const u8,

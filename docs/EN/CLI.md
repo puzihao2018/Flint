@@ -43,6 +43,7 @@ The app ships `flint` next to itself:
 | `flint model <id> <path-or-repo>` | Choose the model a built-in service loads (llama.cpp): an absolute path to a `.gguf` file or a Hugging Face repository id; `--clear` removes it |
 | `flint port <id> <port>` | Move a stopped service to another port. When a start fails because its port is taken, the error carries a free `suggestedPort` (in `--json` output under `error.params`) |
 | `flint mcp-config <id>` | Print a paste-ready MCP client entry (`mcpServers` with the service URL) for an MCP service |
+| `flint connect <id> <other>` | Let a service use another, e.g. `flint connect open-webui llama-cpp` (`--uses <what>` when several fit, `--off` to disconnect). Used from its next start; the other service's current address is read at every start |
 | `flint auto-start <id> on\|off` | Start it whenever Flint (the app or `flint serve`) starts, or stop doing so |
 | `flint events` | Print every change as it happens |
 | `flint call <method> [json]` | Send a raw request (see below) |

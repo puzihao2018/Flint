@@ -41,6 +41,16 @@ pub(crate) struct RecipeFile {
     /// Flint never overwrites one that exists.
     #[serde(default)]
     files: BTreeMap<String, String>,
+    /// What this app can use from other services, by what they provide
+    /// (`openai-api`): environment variables that receive that service's
+    /// address (`${use.baseUrl}`, `${use.endpoint}`, `${use.port}`).
+    #[serde(default)]
+    uses: BTreeMap<String, Uses>,
+}
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Uses {
+    env: BTreeMap<String, String>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -499,6 +509,35 @@ impl DataRecipe {
         }
         .validate()
         .map_err(|e| invalid(id, e))?;
+        for (what, u) in &file.uses {
+            if !super::capability_name(what) || u.env.is_empty() {
+                return Err(invalid(
+                    id,
+                    format!("uses.{what}: needs a lowercase name and env"),
+                ));
+            }
+            crate::engine::CommandSpec {
+                program: "env".into(),
+                args: Vec::new(),
+                env: u
+                    .env
+                    .iter()
+                    .map(|(k, v)| {
+                        let v = v
+                            .replace("${use.baseUrl}", "${port}")
+                            .replace("${use.endpoint}", "${port}")
+                            .replace("${use.port}", "${port}")
+                            .replace("${secret}", "${port}");
+                        (k.clone(), v)
+                    })
+                    .collect(),
+            }
+            .validate()
+            .map_err(|e| invalid(id, format!("uses.{what}: {e}")))?;
+        }
+        if !file.uses.is_empty() {
+            catalog["uses"] = json!(file.uses.keys().collect::<Vec<_>>());
+        }
         // The catalog shows what installing will run, and which variants exist.
         if catalog["unverifiedVariants"]
             .as_array()
@@ -565,6 +604,7 @@ impl DataRecipe {
             Some(_) => return Err(invalid(id, "tier must be verified or community")),
         }
         super::check_usage(&catalog).map_err(|e| invalid(id, e))?;
+        super::check_provides(&catalog).map_err(|e| invalid(id, e))?;
         // Its own translations: {"zh-CN": {"<English text>": "<text>"}}.
         if let Some(t) = catalog.get("translations") {
             let ok = t.as_object().is_some_and(|locales| {
@@ -983,6 +1023,7 @@ impl Recipe for DataRecipe {
             model: None,
             previous_runtime: None,
             update_policy: Default::default(),
+            connections: Default::default(),
         })
     }
     fn validate(&self, c: &Config) -> Result<()> {
@@ -1042,6 +1083,18 @@ impl Recipe for DataRecipe {
         }
         for (k, v) in &self.file.env {
             cmd.env(k, engine.expand(c, v));
+        }
+        for (what, u) in &self.file.uses {
+            let Some(used) = engine.connected(c, what) else {
+                continue;
+            };
+            for (k, v) in &u.env {
+                let v = v
+                    .replace("${use.baseUrl}", &used.url)
+                    .replace("${use.endpoint}", &used.endpoint)
+                    .replace("${use.port}", &used.port.to_string());
+                cmd.env(k, engine.expand(c, &v));
+            }
         }
     }
     fn install(&self, engine: &Engine, c: &Config, cancel: &AtomicBool) -> Result<()> {

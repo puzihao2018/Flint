@@ -638,5 +638,25 @@
   "recipe_invalid": {
     "zh-CN": "配方无效：{error}",
     "en": "The recipe is not valid: {error}"
+  },
+  "connect_self": {
+    "zh-CN": "服务不能连接到自己",
+    "en": "A service can't use itself"
+  },
+  "connect_unsupported": {
+    "zh-CN": "{name} 不能使用 {other}",
+    "en": "{name} can't use {other}"
+  },
+  "connection_missing": {
+    "zh-CN": "已连接的服务 {id} 不存在了，本次启动不使用它",
+    "en": "The connected service {id} is gone; starting without it"
+  },
+  "connection_moved": {
+    "zh-CN": "{name} 的地址已从 {from} 变为 {to}，本次启动使用新地址",
+    "en": "{name} moved from {from} to {to}; using the new address from this start"
+  },
+  "connection_using": {
+    "zh-CN": "使用 {name}：{url}",
+    "en": "Using {name} at {url}"
   }
 }

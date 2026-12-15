@@ -78,6 +78,7 @@ pub fn default_config() -> Config {
         model: None,
         previous_runtime: None,
         update_policy: Default::default(),
+        connections: Default::default(),
     }
 }
 

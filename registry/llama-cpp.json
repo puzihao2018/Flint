@@ -12,6 +12,9 @@
     "http-api",
     "web-ui"
   ],
+  "provides": [
+    "openai-api"
+  ],
   "upstream": "https://github.com/ggml-org/llama.cpp",
   "license": "MIT",
   "licenseUrl": "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE",

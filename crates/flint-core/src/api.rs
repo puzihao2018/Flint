@@ -115,6 +115,17 @@ pub enum Request {
         id: String,
         policy: crate::engine::UpdatePolicy,
     },
+    /// Let service `id` use service `to` (e.g. Open WebUI chatting through a
+    /// llama.cpp server) for `uses` (default: the first thing `to` provides
+    /// that `id` can use). Without `to`, remove that connection (all of
+    /// them without `uses`). Takes effect at the service's next start.
+    Connect {
+        id: String,
+        #[serde(default)]
+        uses: Option<String>,
+        #[serde(default)]
+        to: Option<String>,
+    },
     /// Start (or stop starting) a service whenever Flint starts.
     SetAutoStart {
         id: String,
@@ -204,6 +215,9 @@ impl Engine {
             Request::Updates => ok(self.updates()),
             Request::Update { id, allow_breaking } => ok(self.apply_update(&id, allow_breaking)?),
             Request::SetUpdatePolicy { id, policy } => ok(self.set_update_policy(&id, policy)?),
+            Request::Connect { id, uses, to } => {
+                ok(self.connect(&id, uses.as_deref(), to.as_deref())?)
+            }
             Request::SetAutoStart { id, enabled } => ok(self.set_auto_start(&id, enabled)?),
             Request::Acknowledge { id } => ok(self.acknowledge(&id)?),
             Request::RemovalPreview { id } => ok(self.removal_preview(&id)?),
