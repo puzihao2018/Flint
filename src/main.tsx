@@ -333,6 +333,7 @@ const tileColours: Record<string, [string, string]> = {
   browser: ["#f2dccf", "#7a3b1c"],
   search: ["#d5ebe6", "#1f5a4f"],
   speech: ["#f0d8e0", "#73304a"],
+  image: ["#dde3f3", "#2f3f78"],
 };
 /** Set by App on every render from the colour setting. */
 let darkTiles = false;

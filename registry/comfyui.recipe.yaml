@@ -1,0 +1,39 @@
+# ComfyUI: node-based image (and video, audio) generation with diffusion
+# models, in the browser. See docs/EN/RECIPES.md.
+# Locks: flint recipe lock comfyui   Test: flint recipe test comfyui
+schemaVersion: "0.3"
+id: comfyui
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  # ComfyUI runs from its source tree (main.py, comfy/, ...). Not on PyPI.
+  source:
+    url: "https://github.com/comfyanonymous/ComfyUI/archive/refs/tags/v${version}.tar.gz"
+  packages: ["-r requirements.txt"]
+  # Just after v0.49.1's pinned frontend and templates were published.
+  lockedAt: "2026-12-15T12:00:00Z"
+  indexes:
+    # PyPI's Linux torch wheels bundle CUDA (several GB); use the CPU build.
+    linux-x64: ["https://download.pytorch.org/whl/cpu"]
+# metal: Apple GPU (PyTorch's MPS backend, found by ComfyUI itself).
+variants: [metal, cpu]
+env:
+  # The source tree is read-only; ComfyUI imports its own packages from it.
+  PYTHONPATH: "${sourceDir}"
+parameters:
+  port:
+    default: 8188
+service:
+  protocol: http-api
+  run:
+    module: main
+    # Models, custom nodes, inputs, outputs and the user folder (settings,
+    # workflows, database) all live in the service's data folder.
+    args: [--listen, "${host}", --port, "${port}", --base-directory, "${dataDir}", --disable-auto-launch]
+  variantArgs:
+    cpu: [--cpu]
+  healthPath: /system_stats
+  check:
+    - path: system.comfyui_version
+      equals: "${version}"

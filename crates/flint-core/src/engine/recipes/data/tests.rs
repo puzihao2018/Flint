@@ -1009,3 +1009,19 @@ fn options_switch_environment_per_service() {
     let engine = Engine::new(root.path().join("data"), root.path().join("no-uv")).unwrap();
     assert_eq!(keep(&engine).as_deref(), Some("True"));
 }
+
+#[test]
+fn variant_args_follow_the_runtime_variant() {
+    let yaml = recipe_yaml("3.12").replace(
+        "  healthPath: /health\n",
+        "  healthPath: /health\n  variantArgs: {cpu: [--cpu]}\n",
+    );
+    let r = parse(&yaml).unwrap();
+    let mut c = r.new_instance("1.0").unwrap();
+    c.runtime = Some("fixture/1.0+cpu".into());
+    assert_eq!(r.command_preview(&c), "fixture-serve --port 18555 --cpu");
+    c.runtime = Some("fixture/1.0+cuda12".into());
+    assert_eq!(r.command_preview(&c), "fixture-serve --port 18555");
+    let error = parse(&yaml.replace("{cpu:", "{metal:")).err().unwrap();
+    assert!(error.contains("not in variants"), "{error}");
+}

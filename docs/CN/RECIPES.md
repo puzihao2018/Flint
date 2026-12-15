@@ -75,6 +75,8 @@ uses:
 
 `${use.baseUrl}`（`http://127.0.0.1:<端口>`）、`${use.endpoint}` 和 `${use.port}` 在本服务每次启动时从另一个服务读取，因此端口变化会在下次启动时生效，并写入日志。未连接时不设置这些变量，应用使用自己的默认值。用户可以在服务页或用 `flint connect <id> <other>` 连接服务。
 
+`service.variantArgs`（可选）在服务以某个变体运行时追加普通参数，例如对默认需要 GPU 的应用使用 `{cpu: [--cpu]}`。
+
 `options`（可选）是用户可以按服务在服务页或用 `flint option <id> <name> on|off` 切换的开关。每项有 `label`（英文，在目录的 `translations` 中翻译）、可选的一行 `help`、`default`，以及开启（`on`）或关闭（`off`）时设置的 `env`：
 
 ```yaml

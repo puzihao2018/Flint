@@ -196,6 +196,10 @@ struct Service {
     /// Checks on the JSON body of the health response, all of which must hold.
     #[serde(default)]
     check: Vec<Check>,
+    /// Arguments added after `run.args` when the service runs on a given
+    /// runtime variant, e.g. `{cpu: [--cpu]}`.
+    #[serde(default)]
+    variant_args: BTreeMap<String, Vec<String>>,
 }
 /// `path` is dotted (`a.b.0.c`); `equals` may use `${version}`.
 #[derive(Debug, Deserialize)]
@@ -500,6 +504,17 @@ impl DataRecipe {
             return Err(invalid(id, "${sourceDir} needs environment.source"));
         }
         file.service.run.validate(id, &e.kind)?;
+        for (variant, args) in &file.service.variant_args {
+            if !file.variants.contains(variant) {
+                return Err(invalid(
+                    id,
+                    format!("service.variantArgs: {variant} is not in variants"),
+                ));
+            }
+            if args.iter().any(|a| a.contains("${")) {
+                return Err(invalid(id, "service.variantArgs: plain arguments only"));
+            }
+        }
         for step in &file.install {
             step.validate(id, &e.kind)?;
         }
@@ -1002,6 +1017,15 @@ impl DataRecipe {
         Ok(cmd)
     }
 
+    /// The service's extra arguments for the variant it runs on.
+    fn variant_args(&self, c: &Config) -> &[String] {
+        c.runtime
+            .as_deref()
+            .and_then(crate::engine::runtimes::parse)
+            .and_then(|(_, _, variant)| self.file.service.variant_args.get(variant))
+            .map_or(&[], Vec::as_slice)
+    }
+
     /// The value at dotted `path` (`a.b.0`) in `body`.
     fn lookup<'a>(body: &'a Value, path: &str) -> Option<&'a Value> {
         path.split('.').try_fold(body, |v, key| match v {
@@ -1118,10 +1142,8 @@ impl Recipe for DataRecipe {
         }
     }
     fn command_preview(&self, c: &Config) -> String {
-        self.file
-            .service
-            .run
-            .preview()
+        let extra = self.variant_args(c).join(" ");
+        format!("{} {extra}", self.file.service.run.preview())
             .replace("${model}", &self.model_args(c).join(" "))
             .replace("${port}", &c.port.to_string())
             .replace("${host}", "127.0.0.1")
@@ -1261,8 +1283,11 @@ impl Recipe for DataRecipe {
         // before_start checked this; if files vanished since, spawning the
         // bare name fails with "not found".
         let run = &self.file.service.run;
-        self.command(engine, c, run)
-            .unwrap_or_else(|_| Command::new(run.binary.as_deref().unwrap_or("missing-command")))
+        let mut cmd = self
+            .command(engine, c, run)
+            .unwrap_or_else(|_| Command::new(run.binary.as_deref().unwrap_or("missing-command")));
+        cmd.args(self.variant_args(c));
+        cmd
     }
     fn verify_api(
         &self,

@@ -76,6 +76,8 @@ uses:
 
 `${use.baseUrl}` (`http://127.0.0.1:<port>`), `${use.endpoint}` and `${use.port}` are read from the other service each time this one starts, so a port change is picked up at the next start and noted in the log. Unconnected, these variables are not set and the app keeps its own defaults. People connect services on the service page or with `flint connect <id> <other>`.
 
+`service.variantArgs` (optional) adds plain arguments when the service runs on a given variant, e.g. `{cpu: [--cpu]}` for an app that otherwise expects a GPU.
+
 `options` (optional) are on/off settings a person changes per service on its page or with `flint option <id> <name> on|off`. Each has a `label` (English, translated in the catalog's `translations`), an optional `help` line, a `default`, and the `env` it sets when `on` or `off`:
 
 ```yaml

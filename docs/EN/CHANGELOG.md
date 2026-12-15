@@ -10,6 +10,8 @@ Services can use other services. An app that can talk to a language model offers
 
 New app: **Open WebUI** 0.14.0, a chat web page for language models (CPU; macOS 14+, Windows, Linux; Community). Connect it to a llama.cpp server with one click. It runs for one person without a sign-in page (anyone using this computer account can open it; it listens on this computer only). Flint sets its settings at every start, so a moved model server is always found; turn on **Keep changes made in Open WebUI's admin settings** to keep your own instead. Chats and documents are always kept. Recipes can now offer such on/off settings (`options`, `flint option`). Its licence is BSD-3-Clause plus one condition, shown on its page: the "Open WebUI" name and logo may not be removed or changed unless fewer than 50 people use a deployment in any 30 days or the authors agree. Catalog entries can now carry such a `licenseNote`.
 
+New app: **ComfyUI** 0.49.1, the node-based image generation editor (CPU, or the Apple GPU on Apple Silicon; macOS 14+, Windows, Linux; Community). Models, workflows, outputs and settings live in the service's data folder (`--base-directory`); custom nodes are not supported yet, and NVIDIA builds come later. Recipes can add arguments per runtime variant (`service.variantArgs`, e.g. `--cpu`).
+
 A dark theme. Flint follows the system's light or dark setting, or choose **Light** or **Dark** in Settings → Appearance; the main window, the quick panel and the title bar all follow.
 
 ## 0.1.17 — 2026-12-15
