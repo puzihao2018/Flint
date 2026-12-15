@@ -1405,3 +1405,54 @@ html[lang="en"] .sidebar {
   border-radius: 50%;
   border: 1px solid #c3c9b4;
 }
+.welcome .lead {
+  max-width: 560px;
+}
+.welcome h3.section-label {
+  margin: 28px 0 4px;
+}
+.welcome-machine {
+  font-size: 11px;
+  color: #8b947c;
+  margin: 0 0 12px;
+}
+.welcome-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+}
+.welcome-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+  border: 1px solid #e2e5d8;
+  border-radius: 12px;
+  padding: 18px;
+  background: #fffef9;
+}
+.welcome-card strong {
+  font-size: 14px;
+}
+.welcome-card .button {
+  margin-top: auto;
+}
+.use-it.first {
+  border-color: #b9c99f;
+  box-shadow: 0 0 0 3px #e7efd9;
+}
+.first-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #eef4e3;
+  color: #3d5230;
+  font-size: 12px;
+}
+.first-hint span {
+  flex: 1;
+}

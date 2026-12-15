@@ -285,7 +285,7 @@ impl Engine {
             serde_json::from_slice(&fs::read(root.join("services.json")).map_err(err)?)
                 .map_err(|e| msg!("config_corrupt", error = e.to_string()))?
         } else {
-            vec![Config::mineru()]
+            Vec::new()
         };
         let engine = Self {
             root,

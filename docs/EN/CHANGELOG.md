@@ -2,6 +2,10 @@
 
 [简体中文](../CN/CHANGELOG.md)
 
+## Unreleased
+
+A first-run welcome. With no services, Flint opens on a short welcome: what it does, three tools suggested for this computer (from the hardware check) with one-click **Install**, and **Add my own app**. When that first install finishes, the service page points at **Use it**. A new data folder no longer starts with a MinerU service already added.
+
 ## 0.1.17 — 2026-12-15
 
 Easier first steps. **Install** in the app catalog adds the service and starts installing at once, with progress and the steps left on the service page; the release picker only appears when an app has several releases. A running service shows **Use it**: a copyable example (a `curl` command, an OpenAI-compatible base URL, or an MCP client entry) and buttons that open its web page or API docs; `flint get` and `flint get --json` (`usage`) carry the same. New services are named without the version ("Docling Serve", version shown beside it; a second one is "Docling Serve 2", ID `docling-2`), since versions can switch; existing services keep their names. Plainer wording: "Runs on this computer · CPU / Apple GPU / NVIDIA GPU", sizes in GB, one Start/Stop button, and the catalog cards show disk space and a letter tile coloured by category.
