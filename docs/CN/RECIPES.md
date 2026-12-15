@@ -7,7 +7,7 @@
 | 文件 | 内容 |
 |---|---|
 | `<id>.recipe.yaml` | 如何安装和运行：launcher.yaml schema 0.3，`environment.mode: managed` |
-| `<id>.json` | 目录条目：名称、英文描述、上游地址、许可证、`exposes`、分类、`support` 平台和各版本（见[版本配方](RELEASES.md)）；某个版本无法读取旧版本的数据文件夹时，为它设置 `dataCompat` 组；`change`（patch、minor 或 breaking）说明相对上一个版本的变化。可选的 `provides` 列出其他服务可以使用它的能力（`["openai-api"]`，见下文 `uses`）。可选的 `translations`（`{"zh-CN": {"<英文描述或说明>": "<译文>"}}`）无需更新 Flint 即可翻译该条目。可选的 `usage` 说明运行中的服务如何使用：`open` 为服务上可打开的页面（`[{"label": "API docs", "path": "/docs"}]`），`examples` 为可复制的示例（`[{"title": "…", "text": "curl ${baseUrl}/…"}]`，会填入 `${baseUrl}`、`${endpoint}` 和 `${port}`）。MCP 服务会自动附带客户端配置 |
+| `<id>.json` | 目录条目：名称、英文描述、上游地址、许可证、`exposes`、分类、`support` 平台和各版本（见[版本配方](RELEASES.md)）；某个版本无法读取旧版本的数据文件夹时，为它设置 `dataCompat` 组；`change`（patch、minor 或 breaking）说明相对上一个版本的变化。可选的 `licenseNote` 用一句直白的话说明许可证中的特殊条款（显示在许可证下方，可在 `translations` 中翻译）。可选的 `provides` 列出其他服务可以使用它的能力（`["openai-api"]`，见下文 `uses`）。可选的 `translations`（`{"zh-CN": {"<英文描述或说明>": "<译文>"}}`）无需更新 Flint 即可翻译该条目。可选的 `usage` 说明运行中的服务如何使用：`open` 为服务上可打开的页面（`[{"label": "API docs", "path": "/docs"}]`），`examples` 为可复制的示例（`[{"title": "…", "text": "curl ${baseUrl}/…"}]`，会填入 `${baseUrl}`、`${endpoint}` 和 `${port}`）。MCP 服务会自动附带客户端配置 |
 | `<id>-<版本>-<平台>[-<变体>].lock` | 每个版本和平台（`macos-arm64`、`linux-x64`、`windows-x64`）的锁定依赖，可按运行时变体分别提供 |
 
 ## recipe.yaml
@@ -74,6 +74,19 @@ uses:
 ```
 
 `${use.baseUrl}`（`http://127.0.0.1:<端口>`）、`${use.endpoint}` 和 `${use.port}` 在本服务每次启动时从另一个服务读取，因此端口变化会在下次启动时生效，并写入日志。未连接时不设置这些变量，应用使用自己的默认值。用户可以在服务页或用 `flint connect <id> <other>` 连接服务。
+
+`options`（可选）是用户可以按服务在服务页或用 `flint option <id> <name> on|off` 切换的开关。每项有 `label`（英文，在目录的 `translations` 中翻译）、可选的一行 `help`、`default`，以及开启（`on`）或关闭（`off`）时设置的 `env`：
+
+```yaml
+options:
+  keep-admin-settings:
+    label: Keep changes made in Open WebUI's admin settings
+    help: When this is on, a changed llama.cpp server address must be updated in Open WebUI's settings by hand.
+    default: false
+    env:
+      on: {ENABLE_PERSISTENT_CONFIG: "True"}
+      off: {ENABLE_PERSISTENT_CONFIG: "False"}
+```
 
 ## 锁文件
 

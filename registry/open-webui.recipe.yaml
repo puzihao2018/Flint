@@ -1,0 +1,60 @@
+# Open WebUI: a chat web app for local and remote language models.
+# See docs/EN/RECIPES.md.
+# Locks: flint recipe lock open-webui   Test: flint recipe test open-webui
+schemaVersion: "0.3"
+id: open-webui
+environment:
+  mode: managed
+  kind: python-uv
+  # Open WebUI supports Python 3.11 and 3.12.
+  python: "3.12"
+  packages: ["open-webui==${version}"]
+  lockedAt: "2026-12-14T00:00:00Z"
+  indexes:
+    # PyPI's Linux torch wheels bundle CUDA (several GB); use the CPU build.
+    linux-x64: ["https://download.pytorch.org/whl/cpu"]
+env:
+  DATA_DIR: "${dataDir}"
+  WEBUI_SECRET_KEY: "${secret}"
+  # Its embedding model downloads on first start into this service's cache.
+  HF_HOME: "${cacheDir}/huggingface"
+  SENTENCE_TRANSFORMERS_HOME: "${cacheDir}/sentence-transformers"
+  # One person on this computer: no sign-in page.
+  WEBUI_AUTH: "False"
+  ENABLE_OLLAMA_API: "False"
+  # Flint handles updates; no analytics.
+  ENABLE_VERSION_UPDATE_CHECK: "False"
+  ANONYMIZED_TELEMETRY: "False"
+  SCARF_NO_ANALYTICS: "true"
+  DO_NOT_TRACK: "true"
+uses:
+  openai-api:
+    env:
+      OPENAI_API_BASE_URL: "${use.baseUrl}/v1"
+      OPENAI_API_KEY: "none"
+options:
+  # Off: settings come from Flint at every start, so a connected model
+  # server's new address always takes effect. Chats and documents are kept
+  # either way.
+  keep-admin-settings:
+    label: Keep changes made in Open WebUI's admin settings
+    help: When this is on, a changed llama.cpp server address must be updated in Open WebUI's settings by hand.
+    default: false
+    env:
+      on: {ENABLE_PERSISTENT_CONFIG: "True"}
+      off: {ENABLE_PERSISTENT_CONFIG: "False"}
+variants: [cpu]
+parameters:
+  port:
+    default: 3000
+service:
+  protocol: http-api
+  run:
+    script: open-webui
+    args: [serve, --host, "${host}", --port, "${port}"]
+  # The first start downloads a small embedding model and builds its database.
+  startupTimeout: 900
+  healthPath: /health
+  check:
+    - path: status
+      equals: true

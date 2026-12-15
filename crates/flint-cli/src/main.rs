@@ -118,6 +118,15 @@ enum Command {
         #[arg(long, conflicts_with = "other")]
         off: bool,
     },
+    /// Turn one of a service's settings on or off (see `flint catalog` for
+    /// a package's settings), e.g. `flint option open-webui
+    /// keep-admin-settings on`. Used from its next start.
+    Option {
+        id: String,
+        name: String,
+        #[arg(value_parser = ["on", "off"])]
+        state: String,
+    },
     AutoStart {
         id: String,
         #[arg(value_parser = ["on", "off"])]
@@ -299,7 +308,8 @@ fn main() -> ExitCode {
         Command::Install { .. }
         | Command::Acknowledge { .. }
         | Command::AutoStart { .. }
-        | Command::Connect { .. } => Some(print_service),
+        | Command::Connect { .. }
+        | Command::Option { .. } => Some(print_service),
         _ => None,
     };
     let result = match command {
@@ -477,6 +487,11 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             &mut client,
             "connect",
             json!({ "id": id, "uses": uses, "to": other }),
+        ),
+        Command::Option { id, name, state } => call(
+            &mut client,
+            "set_option",
+            json!({ "id": id, "name": name, "enabled": state == "on" }),
         ),
         Command::AutoStart { id, state } => call(
             &mut client,
@@ -1083,6 +1098,21 @@ fn print_catalog(packages: &Value) {
         if let Some(license) = p["license"].as_str() {
             println!("  license: {license}");
         }
+        if let Some(note) = p["licenseNote"].as_str() {
+            println!("           {note}");
+        }
+        for o in p["options"].as_array().into_iter().flatten() {
+            println!(
+                "  setting: {} ({}, default {})",
+                text(&o["name"]),
+                text(&o["label"]),
+                if o["default"] == true { "on" } else { "off" }
+            );
+        }
+        if let Some(uses) = p["uses"].as_array() {
+            let uses: Vec<&str> = uses.iter().filter_map(Value::as_str).collect();
+            println!("  can use: {} (`flint connect`)", uses.join(", "));
+        }
         for r in p["releases"].as_array().into_iter().flatten() {
             let services: Vec<String> = r["services"]
                 .as_array()
@@ -1344,6 +1374,14 @@ fn print_service(s: &Value) {
             "  version:  {}",
             runtime.split_once('/').map_or(runtime, |(_, v)| v)
         );
+    }
+    if let Some(options) = s["config"]["options"].as_object() {
+        for (name, on) in options {
+            println!(
+                "  setting:  {name} {}",
+                if on == true { "on" } else { "off" }
+            );
+        }
     }
     if let Some(links) = s["config"]["connections"].as_object() {
         for (what, link) in links {

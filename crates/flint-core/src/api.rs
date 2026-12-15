@@ -126,6 +126,13 @@ pub enum Request {
         #[serde(default)]
         to: Option<String>,
     },
+    /// Turn one of a built-in service's on/off settings (its catalog
+    /// `options`) on or off; used from its next start.
+    SetOption {
+        id: String,
+        name: String,
+        enabled: bool,
+    },
     /// Start (or stop starting) a service whenever Flint starts.
     SetAutoStart {
         id: String,
@@ -218,6 +225,7 @@ impl Engine {
             Request::Connect { id, uses, to } => {
                 ok(self.connect(&id, uses.as_deref(), to.as_deref())?)
             }
+            Request::SetOption { id, name, enabled } => ok(self.set_option(&id, &name, enabled)?),
             Request::SetAutoStart { id, enabled } => ok(self.set_auto_start(&id, enabled)?),
             Request::Acknowledge { id } => ok(self.acknowledge(&id)?),
             Request::RemovalPreview { id } => ok(self.removal_preview(&id)?),

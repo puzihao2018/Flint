@@ -658,5 +658,9 @@
   "connection_using": {
     "zh-CN": "使用 {name}：{url}",
     "en": "Using {name} at {url}"
+  },
+  "option_unknown": {
+    "zh-CN": "此服务没有设置 {name}",
+    "en": "This service has no setting {name}"
   }
 }

@@ -1,0 +1,62 @@
+{
+  "schemaVersion": "0.1",
+  "id": "open-webui",
+  "name": "Open WebUI",
+  "category": "service",
+  "tier": "community",
+  "categories": [
+    "llm"
+  ],
+  "protocol": "http-api",
+  "exposes": [
+    "web-ui",
+    "http-api"
+  ],
+  "upstream": "https://github.com/open-webui/open-webui",
+  "license": "Open WebUI License",
+  "licenseUrl": "https://github.com/open-webui/open-webui/blob/main/LICENSE",
+  "licenseNote": "BSD-3-Clause terms plus one condition: you may not remove or change the \"Open WebUI\" name and logo, unless fewer than 50 people use your deployment in any 30 days or you have the authors' permission.",
+  "description": "A chat web page for language models, with chat history, documents and prompts. Connect it to a llama.cpp server here, or to any OpenAI-compatible API.",
+  "usage": {
+    "open": [
+      {
+        "label": "Chat page",
+        "path": "/"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Open in your browser",
+        "text": "${baseUrl}"
+      }
+    ]
+  },
+  "defaultPort": 3000,
+  "support": {
+    "macos-arm64": "ci-installs-and-serves",
+    "linux-x64": "ci-installs-and-serves",
+    "windows-x64": "ci-installs-and-serves"
+  },
+  "requires": {
+    "glibc": "2.28",
+    "macos": "14.0"
+  },
+  "releases": [
+    {
+      "label": "0.14.0",
+      "notes": "Chat with the models of a connected llama.cpp server or another OpenAI-compatible API. One user and no sign-in: anyone using this computer account can open it (it listens on this computer only). Its admin settings are set by Flint at every start unless you choose to keep them; chats and documents are always kept.",
+      "version": "0.14.0",
+      "releaseUrl": "https://github.com/open-webui/open-webui/releases/tag/v0.14.0"
+    }
+  ],
+  "translations": {
+    "zh-CN": {
+      "A chat web page for language models, with chat history, documents and prompts. Connect it to a llama.cpp server here, or to any OpenAI-compatible API.": "语言模型的聊天网页，支持聊天记录、文档和提示词。可连接到这里的 llama.cpp server，或任何兼容 OpenAI 的 API。",
+      "BSD-3-Clause terms plus one condition: you may not remove or change the \"Open WebUI\" name and logo, unless fewer than 50 people use your deployment in any 30 days or you have the authors' permission.": "BSD-3-Clause 条款外加一项条件：不得移除或更改 “Open WebUI” 名称和标志，除非你的部署在任意 30 天内用户少于 50 人，或已获得作者许可。",
+      "Chat with the models of a connected llama.cpp server or another OpenAI-compatible API. One user and no sign-in: anyone using this computer account can open it (it listens on this computer only). Its admin settings are set by Flint at every start unless you choose to keep them; chats and documents are always kept.": "使用已连接的 llama.cpp server 或其他兼容 OpenAI 的 API 中的模型聊天。单用户，无需登录：使用这台电脑当前账户的任何人都能打开它（只在本机监听）。除非选择保留，管理设置会在每次启动时由 Flint 设定；聊天记录和文档始终保留。",
+      "Open in your browser": "在浏览器中打开",
+      "Keep changes made in Open WebUI's admin settings": "保留在 Open WebUI 管理设置中所做的更改",
+      "When this is on, a changed llama.cpp server address must be updated in Open WebUI's settings by hand.": "开启后，如果 llama.cpp server 的地址变了，需要在 Open WebUI 的设置中手动更新。"
+    }
+  }
+}

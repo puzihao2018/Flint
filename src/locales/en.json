@@ -341,5 +341,7 @@
   "{name} 没有运行。": "{name} is not running.",
   "启动 {name}": "Start {name}",
   "连接到 {name}": "Connect to {name}",
-  "还没有提供它的服务。可以从应用市场添加：{names}": "No service here offers it yet. You can add one from the app catalog: {names}"
+  "还没有提供它的服务。可以从应用市场添加：{names}": "No service here offers it yet. You can add one from the app catalog: {names}",
+  "可连接": "Can use",
+  "{thing}（{names}）": "{thing} ({names})"
 }

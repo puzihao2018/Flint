@@ -1490,3 +1490,8 @@ html[lang="en"] .sidebar {
   font-size: 11px;
   color: #8a6d2e;
 }
+.license-note {
+  display: block;
+  margin-top: 4px;
+  color: #8a6d2e;
+}

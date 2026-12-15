@@ -67,11 +67,18 @@ for (const [code, texts] of Object.entries(engineCatalog)) {
 // are keys the UI translates, and every category has a label.
 const packages=fs.readdirSync('registry').filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(`registry/${f}`,'utf8'))).filter(p=>p.releases); // node.json holds Node pins, not a package
 assert.ok(packages.length>0, 'No catalog packages');
+// The label and help of each on/off setting in a recipe's `options` block.
+function recipeOptionText(id) {
+  const file=`registry/${id}.recipe.yaml`;
+  if(!fs.existsSync(file)) return [];
+  const block=fs.readFileSync(file,'utf8').split(/^options:\n/m)[1]?.split(/^\S/m)[0] ?? '';
+  return [...block.matchAll(/^\s+(?:label|help):\s*(.+)$/gm)].map(m=>m[1].trim().replace(/^"(.*)"$/,'$1'));
+}
 for(const p of packages) {
   for(const value of [p.name,p.description,...p.releases.flatMap(r=>[r.label,r.notes])]) {
     assert.ok(!/\p{Script=Han}/u.test(value), `Catalog text must be English: ${value}`);
   }
-  for(const value of [p.description,...p.releases.map(r=>r.notes)]) {
+  for(const value of [p.description,...(p.licenseNote?[p.licenseNote]:[]),...recipeOptionText(p.id),...p.releases.map(r=>r.notes)]) {
     // Built-in translations, or the package's own (`translations`).
     assert.ok(Object.hasOwn(zh,value) || Object.hasOwn(p.translations?.['zh-CN'] ?? {},value), `Untranslated catalog: ${value}`);
   }

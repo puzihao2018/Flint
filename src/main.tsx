@@ -98,6 +98,8 @@ type Config = {
   /** Other services it uses, by what for (e.g. openai-api), with the
    *  address it last started with. */
   connections?: Record<string, { service: string; url: string }>;
+  /** On/off settings that differ from the recipe's defaults. */
+  options?: Record<string, boolean>;
 };
 type Change = "patch" | "minor" | "breaking";
 /** A newer release of a built-in service (`update` on its view). */
@@ -278,6 +280,8 @@ type Package = {
   indexSerial?: number;
   license?: string;
   licenseUrl?: string;
+  /** The licence's unusual terms in one plain sentence. */
+  licenseNote?: string;
   /** What installing does, in order (data recipes). */
   installSteps?: string[];
   /** What the service offers: http-api, mcp, web-ui. */
@@ -286,6 +290,13 @@ type Package = {
   provides?: string[];
   /** What it can use from other services, e.g. openai-api. */
   uses?: string[];
+  /** On/off settings of each service (recipe `options`). */
+  options?: {
+    name: string;
+    label: string;
+    help?: string | null;
+    default: boolean;
+  }[];
   /** A data:image URI; the first letter is shown when absent. */
   icon?: string;
   /** The port a new service asks for; Flint takes the next free one if busy. */
@@ -607,6 +618,15 @@ function App() {
     try {
       await core("connect", { id: s.config.id, uses: what, to });
       if (to && s.status === "running")
+        setNotice(t("重新启动 {name} 后生效", { name: s.config.name }));
+    } catch (e) {
+      setError(shown(e));
+    }
+  };
+  const setOption = async (s: Service, name: string, enabled: boolean) => {
+    try {
+      await core("set_option", { id: s.config.id, name, enabled });
+      if (s.status === "running")
         setNotice(t("重新启动 {name} 后生效", { name: s.config.name }));
     } catch (e) {
       setError(shown(e));
@@ -1492,6 +1512,24 @@ function App() {
                       </dd>
                     </>
                   )}
+                  {!!openPackage.uses?.length && (
+                    <>
+                      <dt>{t("可连接")}</dt>
+                      <dd>
+                        {openPackage.uses
+                          .map((what) =>
+                            t("{thing}（{names}）", {
+                              thing: t(capabilityLabel[what] ?? what),
+                              names: data.catalog
+                                .filter((p) => p.provides?.includes(what))
+                                .map((p) => p.name)
+                                .join(", "),
+                            }),
+                          )
+                          .join("; ")}
+                      </dd>
+                    </>
+                  )}
                   {sizes.length > 0 && (
                     <>
                       <dt>{t("占用空间")}</dt>
@@ -1512,7 +1550,14 @@ function App() {
                   {openPackage.license && (
                     <>
                       <dt>{t("许可证")}</dt>
-                      <dd>{openPackage.license}</dd>
+                      <dd>
+                        {openPackage.license}
+                        {openPackage.licenseNote && (
+                          <small className="license-note">
+                            {t(openPackage.licenseNote)}
+                          </small>
+                        )}
+                      </dd>
                     </>
                   )}
                 </dl>
@@ -2614,6 +2659,23 @@ function App() {
                       <div>{d(current.switch.error)}</div>
                     </div>
                   )}
+                {packageOf(current.config)?.options?.map((o) => (
+                  <label
+                    className="update-toggle auto-start-toggle"
+                    key={o.name}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={current.config.options?.[o.name] ?? o.default}
+                      disabled={current.status === "removing"}
+                      onChange={(event) =>
+                        void setOption(current, o.name, event.target.checked)
+                      }
+                    />
+                    {t(o.label)}
+                    {o.help && <small>{t(o.help)}</small>}
+                  </label>
+                ))}
                 <label className="update-toggle auto-start-toggle">
                   <input
                     type="checkbox"

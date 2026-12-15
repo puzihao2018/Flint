@@ -7,7 +7,7 @@ A built-in app that installs into a Python environment Flint manages, or that sh
 | File | What it holds |
 |---|---|
 | `<id>.recipe.yaml` | How to install and run it: launcher.yaml schema 0.3 with `environment.mode: managed` |
-| `<id>.json` | Its catalog entry: name, English description, upstream, license, `exposes`, categories, `support` platforms, releases (see [releases](RELEASES.md)), each with an optional `dataCompat` group when a release cannot read an older release's data folder, and `change` (patch, minor or breaking) relative to the release before it. Optional `provides` lists what other services can use from it (`["openai-api"]`, see `uses` below). Optional `translations` (`{"zh-CN": {"<English description or notes>": "<translation>"}}`) translate the entry without a Flint update. Optional `usage` says how to use a running service: `open` pages on the service (`[{"label": "API docs", "path": "/docs"}]`) and copyable `examples` (`[{"title": "…", "text": "curl ${baseUrl}/…"}]`, with `${baseUrl}`, `${endpoint}` and `${port}` filled in). MCP services get a client entry automatically |
+| `<id>.json` | Its catalog entry: name, English description, upstream, license, `exposes`, categories, `support` platforms, releases (see [releases](RELEASES.md)), each with an optional `dataCompat` group when a release cannot read an older release's data folder, and `change` (patch, minor or breaking) relative to the release before it. Optional `licenseNote` states unusual licence terms in one plain sentence (shown under the licence; translate it in `translations`). Optional `provides` lists what other services can use from it (`["openai-api"]`, see `uses` below). Optional `translations` (`{"zh-CN": {"<English description or notes>": "<translation>"}}`) translate the entry without a Flint update. Optional `usage` says how to use a running service: `open` pages on the service (`[{"label": "API docs", "path": "/docs"}]`) and copyable `examples` (`[{"title": "…", "text": "curl ${baseUrl}/…"}]`, with `${baseUrl}`, `${endpoint}` and `${port}` filled in). MCP services get a client entry automatically |
 | `<id>-<version>-<platform>[-<variant>].lock` | Pinned dependencies for each release and platform (`macos-arm64`, `linux-x64`, `windows-x64`), optionally per runtime variant |
 
 ## recipe.yaml
@@ -75,6 +75,19 @@ uses:
 ```
 
 `${use.baseUrl}` (`http://127.0.0.1:<port>`), `${use.endpoint}` and `${use.port}` are read from the other service each time this one starts, so a port change is picked up at the next start and noted in the log. Unconnected, these variables are not set and the app keeps its own defaults. People connect services on the service page or with `flint connect <id> <other>`.
+
+`options` (optional) are on/off settings a person changes per service on its page or with `flint option <id> <name> on|off`. Each has a `label` (English, translated in the catalog's `translations`), an optional `help` line, a `default`, and the `env` it sets when `on` or `off`:
+
+```yaml
+options:
+  keep-admin-settings:
+    label: Keep changes made in Open WebUI's admin settings
+    help: When this is on, a changed llama.cpp server address must be updated in Open WebUI's settings by hand.
+    default: false
+    env:
+      on: {ENABLE_PERSISTENT_CONFIG: "True"}
+      off: {ENABLE_PERSISTENT_CONFIG: "False"}
+```
 
 ## Locks
 

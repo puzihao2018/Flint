@@ -44,6 +44,7 @@
 | `flint port <id> <端口>` | 把已停止的服务改到另一个端口。端口被占用导致启动失败时，错误中会带有一个空闲的 `suggestedPort`（`--json` 输出中位于 `error.params`） |
 | `flint mcp-config <id>` | 输出可直接粘贴的 MCP 客户端配置（含服务地址的 `mcpServers`） |
 | `flint connect <id> <other>` | 让一个服务使用另一个服务，例如 `flint connect open-webui llama-cpp`（有多种可用时加 `--uses <what>`，`--off` 断开）。下次启动起生效，每次启动都会读取另一个服务的当前地址 |
+| `flint option <id> <name> on\|off` | 修改内置服务的某项设置（`flint catalog` 会列出），例如 `flint option open-webui keep-admin-settings on`。下次启动起生效 |
 | `flint auto-start <id> on\|off` | 设置 Flint（应用或 `flint serve`）启动时是否自动启动它 |
 | `flint events` | 实时输出每一次变化 |
 | `flint call <方法> [json]` | 发送原始请求（见下文） |
