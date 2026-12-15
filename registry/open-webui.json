@@ -46,7 +46,21 @@
       "label": "0.14.0",
       "notes": "Chat with the models of a connected llama.cpp server or another OpenAI-compatible API. One user and no sign-in: anyone using this computer account can open it (it listens on this computer only). Its admin settings are set by Flint at every start unless you choose to keep them; chats and documents are always kept.",
       "version": "0.14.0",
-      "releaseUrl": "https://github.com/open-webui/open-webui/releases/tag/v0.14.0"
+      "releaseUrl": "https://github.com/open-webui/open-webui/releases/tag/v0.14.0",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 2075789733,
+          "downloads": 931189403
+        },
+        "windows-x64": {
+          "environment": 2029624356,
+          "downloads": 930904807
+        },
+        "linux-x64": {
+          "environment": 2588141361,
+          "downloads": 931184254
+        }
+      }
     }
   ],
   "translations": {
