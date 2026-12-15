@@ -61,6 +61,11 @@ pub(crate) enum RecipeCommand {
         /// Give up on install or start after this many seconds each.
         #[arg(long, default_value_t = 3600, value_name = "SECONDS")]
         timeout: u64,
+        /// Install this runtime variant even if this machine cannot run it
+        /// (e.g. cuda12 on a runner without a GPU), then check it with
+        /// scripts/smoke/<id>-<variant>.py instead of starting it.
+        #[arg(long)]
+        variant: Option<String>,
     },
     /// Write the dependency locks (python-uv, node) or archive pins (binary)
     /// for every release and platform, with scripts/ from a Flint checkout.
@@ -106,7 +111,8 @@ pub(crate) fn run(command: RecipeCommand, data_dir: Option<PathBuf>, json: bool)
             version,
             keep,
             timeout,
-        } => test(&target, version, keep, timeout, data_dir, json),
+            variant,
+        } => test(&target, version, keep, timeout, variant, data_dir, json),
         RecipeCommand::Lock { id, check } => lock(&id, check),
     }
 }
@@ -369,6 +375,7 @@ fn test(
     version: Option<String>,
     keep: bool,
     timeout: u64,
+    variant: Option<String>,
     data_dir: Option<PathBuf>,
     json: bool,
 ) -> Outcome {
@@ -410,6 +417,7 @@ fn test(
             .args(["serve", "--no-auto-start", "--recipe-dir"])
             .arg(&recipe_file)
             .env("FLINT_UV", uv())
+            .env("FLINT_TEST_VARIANT", variant.as_deref().unwrap_or_default())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log)
@@ -439,6 +447,7 @@ fn test(
         &id,
         &service,
         timeout,
+        variant.as_deref(),
         json,
         &mut client,
         &mut report,
@@ -492,6 +501,7 @@ fn steps(
     id: &str,
     service: &str,
     timeout: u64,
+    variant: Option<&str>,
     json: bool,
     client: &mut flint_core::host::Client,
     report: &mut Value,
@@ -531,6 +541,48 @@ fn steps(
     say(json, "Install…");
     act(root, client, "install", service, &wait)?;
     report["installSeconds"] = json!(t.elapsed().as_secs());
+    if let Some(variant) = variant {
+        // A build this machine cannot run: prove it installed, and that it
+        // is the build asked for, without starting it.
+        let runtimes = call(client, "runtimes", Value::Null)?;
+        let runtime = runtimes
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|r| {
+                r["services"]
+                    .as_array()
+                    .is_some_and(|s| s.iter().any(|x| x == service))
+            })
+            .cloned()
+            .unwrap_or_default();
+        if runtime["variant"] != variant || runtime["installed"] != true {
+            return Err(Failure::Other(format!(
+                "expected an installed {variant} runtime, got {runtime}"
+            )));
+        }
+        let script = smoke.join(format!("{id}-{variant}.py"));
+        if script.exists() {
+            say(json, &format!("Check the build: {}", script.display()));
+            let python = if cfg!(windows) { "python" } else { "python3" };
+            let mut cmd = Command::new(python);
+            cmd.arg(&script)
+                .arg("--runtime")
+                .arg(text_of(&runtime["path"]));
+            script_env(&mut cmd);
+            if !cmd.status()?.success() {
+                return Err(Failure::Other(format!("{} failed", script.display())));
+            }
+        }
+        say(
+            json,
+            &format!(
+                "MEASURED {}",
+                json!({"id": runtime["id"], "environment": runtime["sizeBytes"]})
+            ),
+        );
+        return Ok(());
+    }
     let t = Instant::now();
     say(json, "Start and pass the health checks…");
     let view = act(root, client, "start", service, &wait)?;
@@ -576,6 +628,10 @@ fn steps(
         report["measured"] = measured;
     }
     Ok(())
+}
+
+fn text_of(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_owned()
 }
 
 fn lock(id: &str, check: bool) -> Outcome {

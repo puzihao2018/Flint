@@ -72,7 +72,18 @@ static HARDWARE: std::sync::OnceLock<flint_platform::hardware::Hardware> =
 
 /// This machine's hardware, probed once per process (a few seconds at most).
 pub fn hardware() -> &'static flint_platform::hardware::Hardware {
-    HARDWARE.get_or_init(flint_platform::hardware::probe)
+    HARDWARE.get_or_init(|| {
+        let mut h = flint_platform::hardware::probe();
+        // `flint recipe test --variant` (CI) installs a build this machine
+        // cannot run, e.g. CUDA on a runner without a GPU, to prove it
+        // resolves and installs.
+        if let Ok(extra) = std::env::var("FLINT_TEST_VARIANT") {
+            if !extra.is_empty() && !h.variants.contains(&extra) {
+                h.variants.insert(0, extra);
+            }
+        }
+        h
+    })
 }
 
 /// What `flint doctor` reports: the hardware probe, plus the runtime variant

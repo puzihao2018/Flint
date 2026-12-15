@@ -119,6 +119,12 @@ pub(crate) struct Environment {
     /// locks and to install from them, e.g. PyTorch's CPU wheels on Linux.
     #[serde(default)]
     indexes: BTreeMap<String, Vec<String>>,
+    /// python-uv: variants with their own builds (e.g. CUDA PyTorch), by
+    /// variant and platform key: the indexes to use instead of `indexes`.
+    /// Such a variant gets its own lock (`<id>-<version>-<platform>-<variant>.lock`)
+    /// and is only offered on the platforms listed here.
+    #[serde(default)]
+    variant_indexes: BTreeMap<String, BTreeMap<String, Vec<String>>>,
     /// python-uv: an app that runs from its own source tree. The release
     /// archive (pinned by SHA-256 in each catalog release's `source`) is
     /// unpacked into the runtime, the service runs inside it, and the lock
@@ -440,10 +446,30 @@ impl DataRecipe {
         }
         if e.indexes
             .values()
+            .chain(e.variant_indexes.values().flat_map(|m| m.values()))
             .flatten()
             .any(|url| !url.starts_with("https://"))
         {
             return Err(invalid(id, "indexes must be https URLs"));
+        }
+        if !e.variant_indexes.is_empty() && e.kind != "python-uv" {
+            return Err(invalid(id, "variantIndexes needs kind python-uv"));
+        }
+        for (variant, platforms) in &e.variant_indexes {
+            if !file.variants.contains(variant) || platforms.is_empty() {
+                return Err(invalid(
+                    id,
+                    format!("variantIndexes.{variant}: not in variants, or no platforms"),
+                ));
+            }
+            for platform in platforms.keys() {
+                if catalog["support"].get(platform).is_none() {
+                    return Err(invalid(
+                        id,
+                        format!("variantIndexes.{variant}: {platform} is not supported"),
+                    ));
+                }
+            }
         }
         if file.variants.is_empty()
             || file
@@ -620,6 +646,20 @@ impl DataRecipe {
             })
         {
             return Err(invalid(id, "unverifiedVariants must be some of variants"));
+        }
+        // ciVariants: unverified builds that CI installs (and starts where it
+        // can), which the package page says.
+        if catalog["ciVariants"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|v| {
+                !catalog["unverifiedVariants"]
+                    .as_array()
+                    .is_some_and(|u| u.contains(v))
+            })
+        {
+            return Err(invalid(id, "ciVariants must be some of unverifiedVariants"));
         }
         catalog["variants"] = json!(file.variants);
         let first = if e.kind == "binary" {
@@ -842,10 +882,13 @@ impl DataRecipe {
     /// install any variant from the platform's lock; binary ones need an
     /// archive for it in the newest release (catalogs list oldest first).
     fn has_variant(&self, variant: &str) -> bool {
+        let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
+        if let Some(platforms) = self.file.environment.variant_indexes.get(variant) {
+            return platforms.contains_key(&platform);
+        }
         if self.file.environment.kind != "binary" {
             return true;
         }
-        let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
         self.catalog["releases"]
             .as_array()
             .and_then(|r| r.last())
@@ -907,9 +950,14 @@ impl DataRecipe {
     /// `--extra-index-url` arguments for this platform's extra indexes. The
     /// locks pin exact versions, so taking the best match across indexes is
     /// safe and lets e.g. `torch==2.x+cpu` come from PyTorch's index.
-    fn index_args(&self) -> Vec<String> {
+    fn index_args(&self, variant: &str) -> Vec<String> {
         let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
-        let urls = self.file.environment.indexes.get(&platform);
+        let env = &self.file.environment;
+        let urls = env
+            .variant_indexes
+            .get(variant)
+            .and_then(|p| p.get(&platform))
+            .or_else(|| env.indexes.get(&platform));
         let mut args: Vec<String> = urls
             .into_iter()
             .flatten()
@@ -1352,7 +1400,7 @@ impl DataRecipe {
             Command::new(&engine.uv)
                 .args(["pip", "sync", "--python"])
                 .arg(engine.bin(c, "python"))
-                .args(self.index_args())
+                .args(self.index_args(variant))
                 .arg(&lock),
         )
     }

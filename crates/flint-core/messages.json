@@ -662,5 +662,13 @@
   "option_unknown": {
     "zh-CN": "此服务没有设置 {name}",
     "en": "This service has no setting {name}"
+  },
+  "variant_untested_ci": {
+    "zh-CN": "在 CI 中可以安装，但尚未在真实的 {hardware} 上测试",
+    "en": "Installs in CI, but not yet tested on a real {hardware}"
+  },
+  "variant_untested": {
+    "zh-CN": "尚未在真实的 {hardware} 上测试",
+    "en": "Not yet tested on a real {hardware}"
   }
 }

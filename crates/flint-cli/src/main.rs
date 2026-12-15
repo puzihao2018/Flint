@@ -1083,10 +1083,10 @@ fn print_catalog(packages: &Value) {
         }
         let a = &p["availability"];
         if a["available"] == true {
-            let unverified = if a["verified"] == false {
-                " (not yet verified on real hardware)"
-            } else {
-                ""
+            let unverified = match a["note"]["message"].as_str() {
+                Some(note) if a["verified"] == false => format!(" ({note})"),
+                _ if a["verified"] == false => " (not yet tested on real hardware)".into(),
+                _ => String::new(),
             };
             println!(
                 "  runs here with the {} runtime{unverified}",

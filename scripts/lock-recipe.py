@@ -7,7 +7,8 @@ For every release in registry/<id>.json and every platform it supports,
 writes registry/<id>-<version>-<platform>.lock from the recipe's
 environment.packages, its Python, its extra indexes for that platform and
 environment.lockedAt (packages published later are ignored, so the result is
-reproducible). --check compiles into memory and fails if a lock differs,
+reproducible). Variants with their own builds (environment.variantIndexes,
+e.g. CUDA PyTorch) also get registry/<id>-<version>-<platform>-<variant>.lock. --check compiles into memory and fails if a lock differs,
 printing the expected file so CI shows what to commit.
 
 A recipe with environment.source (an app that runs from its source tree)
@@ -63,7 +64,7 @@ def source_tree(recipe, release):
     return _trees[url]
 
 
-def compile_lock(recipe, catalog, release, platform):
+def compile_lock(recipe, catalog, release, platform, variant=None):
     version = release["version"]
     env = recipe["environment"]
     requires = catalog.get("requires", {})
@@ -84,6 +85,9 @@ def compile_lock(recipe, catalog, release, platform):
         "--exclude-newer", env["lockedAt"],
     ]
     indexes = env.get("indexes", {}).get(platform, [])
+    if variant:
+        # A variant with its own build (e.g. CUDA PyTorch) uses its indexes.
+        indexes = env["variantIndexes"][variant][platform]
     for url in indexes:
         command += ["--extra-index-url", url]
     if indexes:
@@ -210,13 +214,19 @@ def main():
         sys.exit(1 if failed else 0)
     for release in catalog["releases"]:
         version = release["version"]
-        for platform in catalog["support"]:
+        # One lock per platform, plus one per platform for each variant
+        # with its own indexes (environment.variantIndexes).
+        targets = [(platform, None) for platform in catalog["support"]]
+        for variant, platforms in recipe["environment"].get("variantIndexes", {}).items():
+            targets += [(platform, variant) for platform in platforms]
+        for platform, variant in targets:
             if args.platform and platform not in args.platform:
                 continue
-            path = REGISTRY / f"{args.id}-{version}-{platform}.lock"
+            suffix = f"-{variant}" if variant else ""
+            path = REGISTRY / f"{args.id}-{version}-{platform}{suffix}.lock"
             sys.stdout.flush()
             try:
-                text = compile_lock(recipe, catalog, release, platform)
+                text = compile_lock(recipe, catalog, release, platform, variant)
             except subprocess.CalledProcessError:
                 # uv printed why; carry on so every other platform is locked.
                 sys.stderr.flush()

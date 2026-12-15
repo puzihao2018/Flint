@@ -310,6 +310,8 @@ type Package = {
     variant: string | null;
     /** False for a variant nobody has run on real hardware yet. */
     verified?: boolean;
+    /** What has been checked for such a variant (e.g. installs in CI). */
+    note?: EngineMessage | null;
     reason: EngineMessage | null;
     /** This machine as a platform key, e.g. linux-x64. */
     platform: string;
@@ -1532,7 +1534,12 @@ function App() {
                     {openPackage.availability.verified === false && (
                       <small className="unverified">
                         {t(
-                          "此变体尚未在真实硬件上验证；如遇问题，可在设置中查看硬件信息并反馈。",
+                          "{note}。如遇问题，可改用 CPU 版本，并在设置中查看硬件信息后反馈。",
+                          {
+                            note: openPackage.availability.note
+                              ? d(openPackage.availability.note)
+                              : t("此版本尚未在真实硬件上测试"),
+                          },
                         )}
                       </small>
                     )}
@@ -2589,7 +2596,7 @@ function App() {
                           >
                             {versions.map((v) => (
                               <option key={v.runtime} value={v.runtime}>
-                                {v.version} · {v.variant.toUpperCase()}
+                                {v.version} · {variantName(v.variant)}
                                 {v.installed ? t(" · 已安装") : ""}
                                 {v.previous ? t(" · 上一个版本") : ""}
                               </option>
@@ -2633,6 +2640,26 @@ function App() {
                           ? variantName(runtimeVariant(current.config))
                           : t("由你提供启动命令")}
                     </small>
+                    {(() => {
+                      // Falling back to the CPU build is always one click.
+                      const cpu = versions.find(
+                        (v) =>
+                          v.variant === "cpu" &&
+                          v.version === current.config.version &&
+                          !v.current,
+                      );
+                      return cpu &&
+                        runtimeVariant(current.config) !== "cpu" &&
+                        current.switch?.state !== "switching" ? (
+                        <button
+                          className="text-button"
+                          disabled={pending}
+                          onClick={() => setSwitchTarget(cpu)}
+                        >
+                          {t("改用 CPU 版本")}
+                        </button>
+                      ) : null;
+                    })()}
                   </div>
                 </div>
                 {current.update && current.switch?.state !== "switching" && (

@@ -136,6 +136,18 @@ impl Engine {
                 );
             }
         }
+        // The current release on every other build this machine can run
+        // (e.g. CPU next to NVIDIA), so changing build is one switch.
+        if let Some(r) = releases.iter().find(|r| r["version"] == c.version.as_str()) {
+            for variant in recipe.variants() {
+                push(
+                    &c.version,
+                    variant,
+                    r["label"].as_str().unwrap_or(&c.version),
+                    true,
+                );
+            }
+        }
         for (version, variant) in &installed {
             let available = releases.iter().any(|x| x["version"] == version.as_str());
             push(version, variant, version, available);

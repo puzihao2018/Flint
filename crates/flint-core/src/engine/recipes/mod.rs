@@ -274,11 +274,30 @@ pub(crate) fn availability(
             .as_array()
             .is_some_and(|u| u.iter().any(|x| x == v))
     });
+    // Says what has been checked: a build CI installs (`ciVariants`) or
+    // nothing beyond the archive existing.
+    let note = variant.filter(|_| !verified).map(|v| {
+        let hardware = match v {
+            "cuda12" => "NVIDIA GPU",
+            "rocm" => "AMD GPU",
+            "metal" => "Apple GPU",
+            _ => "GPU",
+        };
+        let in_ci = package["ciVariants"]
+            .as_array()
+            .is_some_and(|u| u.iter().any(|x| x == v));
+        if in_ci {
+            msg!("variant_untested_ci", hardware = hardware)
+        } else {
+            msg!("variant_untested", hardware = hardware)
+        }
+    });
     serde_json::json!({
         "platform": platform,
         "available": reason.is_none(),
         "variant": variant,
         "verified": verified,
+        "note": note,
         "reason": reason,
     })
 }

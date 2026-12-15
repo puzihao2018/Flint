@@ -16,8 +16,14 @@ environment:
   indexes:
     # PyPI's Linux torch wheels bundle CUDA (several GB); use the CPU build.
     linux-x64: ["https://download.pytorch.org/whl/cpu"]
-# metal: Apple GPU (PyTorch's MPS backend, found by ComfyUI itself).
-variants: [metal, cpu]
+  # The NVIDIA build: PyTorch for CUDA 12.8 (NVIDIA driver 570 or newer).
+  variantIndexes:
+    cuda12:
+      linux-x64: ["https://download.pytorch.org/whl/cu128"]
+      windows-x64: ["https://download.pytorch.org/whl/cu128"]
+# cuda12: NVIDIA GPU; metal: Apple GPU (PyTorch's MPS backend, found by
+# ComfyUI itself); cpu: --cpu (below).
+variants: [cuda12, metal, cpu]
 env:
   # The source tree is read-only; ComfyUI imports its own packages from it.
   PYTHONPATH: "${sourceDir}"

@@ -55,11 +55,42 @@ def touched(base: str, ids: list[str]) -> list[str]:
 RUNNERS = {"macos-arm64": "macos-15", "linux-x64": "ubuntu-24.04", "windows-x64": "windows-2025"}
 
 
+def variant_platforms(recipe_id: str) -> list[tuple[str, str]]:
+    """(variant, platform) for each build with its own lock
+    (environment.variantIndexes), read without a YAML library."""
+    text = (ROOT / "registry" / f"{recipe_id}.recipe.yaml").read_text()
+    found, variant, inside = [], None, False
+    for line in text.splitlines():
+        if line.strip().startswith("#") or not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip())
+        if line.strip() == "variantIndexes:":
+            inside, base = True, indent
+            continue
+        if inside and indent <= base:
+            inside = False
+        if inside and line.rstrip().endswith(":"):
+            key = line.strip()[:-1]
+            if indent == base + 2:
+                variant = key
+            elif variant:
+                found.append((variant, key))
+        elif inside and indent == base + 4 and ":" in line and variant:
+            found.append((variant, line.strip().split(":")[0]))
+    return found
+
+
 def matrix(ids: list[str]) -> dict:
     include = []
     for i in ids:
         support = json.loads((ROOT / "registry" / f"{i}.json").read_text())["support"]
-        include += [{"os": RUNNERS[p], "recipe": i} for p in RUNNERS if p in support]
+        include += [{"os": RUNNERS[p], "recipe": i, "variant": ""} for p in RUNNERS if p in support]
+        # Builds a runner cannot run (CUDA without a GPU) are installed and checked.
+        include += [
+            {"os": RUNNERS[p], "recipe": i, "variant": v}
+            for v, p in variant_platforms(i)
+            if p in RUNNERS
+        ]
     return {"include": include}
 
 
