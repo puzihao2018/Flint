@@ -355,20 +355,21 @@ type Hardware = {
 };
 /**
  * Three tools to suggest on an empty Flint: available here, one per
- * category, in an order that starts small; llama.cpp leads when this
- * machine has a GPU runtime (it needs one to be pleasant).
+ * category. MinerU, Flint's first app, comes first where it runs;
+ * llama.cpp leads when this machine has a GPU runtime (it needs one to
+ * be pleasant).
  */
 const suggestFor = (packages: Package[], hardware: Hardware | null) => {
   const gpu = hardware?.variants.some((v) => v !== "cpu") ?? false;
   const order = [
     ...(gpu ? ["llama-cpp"] : []),
+    "mineru",
     "markitdown-mcp",
     "docling",
     "searxng",
     "playwright-mcp",
     "chroma",
     "speaches",
-    "mineru",
     "llama-cpp",
   ];
   const rank = (p: Package) => {
