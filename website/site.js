@@ -1,11 +1,43 @@
 const zh = {
   skip: "跳到正文",
-  navDevelopers: "开发者",
-  alpha: "测试版 · macOS、Windows、Linux",
-  heroTitle: "启动和管理<br><em>本地服务。</em>",
+  navCatalog: "应用市场",
+  navAgents: "给 Agent 用",
+  navFaq: "常见问题",
+  navInstall: "下载",
+  alpha: "0.1.16 测试版 · macOS、Windows、Linux · 免费开源",
+  heroTitle: "本地 AI 工具，<br><em>一键就绪。</em>",
   heroDescription:
-    "从菜单栏或托盘启停 Web App、HTTP API 和 MCP 服务，在 Flint 中设置端口、查看日志，也可以让脚本和编程 Agent 通过 flint 命令控制。",
-  getFlint: "获取 Flint",
+    "从应用市场安装 MinerU、Docling、llama.cpp 等工具。打开开关即可运行，安全切换版本，任何 Agent 都能通过固定的本地地址调用。不用终端，不用 Docker。",
+  getFlint: "下载 Flint",
+  seeHow: "看看效果",
+  heroOther:
+    '也支持<a href="#download">其他系统</a>。安装包暂未代码签名：<a href="#faq-signing">打开时会看到什么</a>。',
+  heroAlt: "在 Flint 应用市场打开 Docling Serve，安装、启动并复制本地地址。",
+  heroCaption: "真实录屏：从应用市场安装 Docling Serve，启动后复制地址。",
+  catalogTitle: "可以运行什么",
+  catalogBody:
+    "每个工具都按固定、可复现的依赖锁定安装到独立环境，用真实请求检查，并在 macOS、Windows 和 Linux 上测试。",
+  catalogFoot:
+    '也可以添加你自己的工具：任何带启动命令的 Web 应用、HTTP API 或 MCP 服务，或附带 <a href="#developers">launcher.yaml</a> 的项目。',
+  f1Title: "安装不用终端",
+  f1Body:
+    "应用市场会告诉你这台电脑能否运行、占用多少磁盘、使用什么许可证。Flint 搭建环境、下载模型，确认 API 正常响应后才标记为就绪。",
+  f1Alt: "Flint 应用市场中的 Docling Serve：可运行、磁盘占用和许可证。",
+  f2Title: "切换版本，随时可退",
+  f2Body:
+    "在服务页选择其他版本。Flint 会停止服务、按需安装、启动并检查；任何一步失败都会自动切回原版本。也可以让两个版本用各自的端口并行运行。",
+  f2Alt: "MinerU 服务已切换到 4.0.12，检查通过，并提供切回按钮。",
+  f3Title: "常驻后台，不打扰你",
+  f3Body:
+    "关闭窗口后服务继续运行。菜单栏或托盘显示状态、复制地址。设置登录时启动 Flint，并让服务随 Flint 启动，需要时它们已经就绪。",
+  f3Alt: "Flint 快捷面板，列出正在运行的服务及其地址。",
+  agentsTitle: "也为 Agent 而生",
+  agentsBody:
+    "应用里的每个操作都有对应的 flint 命令：等待健康检查通过，加 --json 输出 JSON，让编程 Agent 拿到稳定的地址，而不是一个要看管的进程。MCP 服务通过 Streamable HTTP 提供，任何 MCP 客户端都能按 URL 连接。",
+  cliGuide: "命令行指南",
+  aiGuide: "给编程 AI 的指南",
+  demoTitle: "在这里试试",
+  demoBody: "应用的简化模拟。拨动开关，或打开菜单栏看看。",
   previewHeading: "你的本地工作空间",
   demoLabel: "交互演示",
   services: "我的服务",
@@ -13,42 +45,75 @@ const zh = {
   running: "运行中",
   stopped: "已停止",
   mineruKind: "文档解析 · HTTP API",
-  webappKind: "你的项目 · HTTP API",
-  mcpKind: "工具服务 · Streamable HTTP",
+  doclingKind: "文档转换 · HTTP API",
+  mcpKind: "浏览器工具 · MCP（Streamable HTTP）",
   endpoint: "服务端点",
   healthy: "✓ API 检查通过",
   mcpHealthy: "✓ MCP 初始化通过",
   stoppedHealth: "启动后即可使用此地址",
   port: "端口",
   environment: "运行环境",
-  existing: "已有项目",
   stopService: "停止服务",
   startService: "启动服务",
   menuBar: "菜单栏",
   trayNote: "关闭主窗口，服务继续运行。",
   demoCaption: "试试开关。此演示不会启动真实服务。",
-  developerTitle: "接入你的项目",
-  developerBody:
-    "填写项目目录和启动命令，或用 launcher.yaml 分享安装步骤、端口和健康检查设置。",
-  aiGuide: "给 AI 的接入指南",
-  examples: "查看示例项目",
-  copy: "复制",
-  copied: "已复制",
-  copyFailed: "复制失败，请选中文本复制",
-  downloadTitle: "安装 Flint",
+  compareTitle: "与其他工具的区别",
+  compareBody: "Flint 可以和你已经在用的工具并存。",
+  cWant: "如果你想要…",
+  cReach: "可以选择",
+  cFlint: "Flint 的不同之处",
+  c1Want: "海量社区一键 AI 应用",
+  c1Flint:
+    "更小、经过筛选的应用市场：每个条目都有固定的依赖锁定、健康检查，并在三个系统上由 CI 测试。每个工具都是常驻服务，地址固定，可切换版本并自动回滚，还有给 Agent 用的命令行。",
+  c2Want: "与大模型聊天或提供模型服务",
+  c2Flint:
+    "它们是出色的模型运行器。Flint 管理模型之外的本地工具，例如文档解析和 MCP 服务，也能把 llama.cpp server 作为其中一个服务运行。",
+  c3Want: "在容器里运行 MCP 服务",
+  c3Flint:
+    "原生进程：无需 Docker Desktop，Mac 上的工具可以直接使用 Apple Silicon。也管理 Web 应用和 HTTP API，不只是 MCP。",
+  downloadTitle: "下载 Flint",
   downloadVersion:
-    "0.1.15 测试版 · macOS 13+（Apple Silicon）· Windows 10/11 x64 · Linux x86-64",
-  downloadNote: "每个版本都包含 flint 命令行，并可从 GitHub Release 一键更新。",
+    "0.1.16 测试版 · macOS 13+（Apple Silicon）· Windows 10/11 x64 · Linux x86-64",
+  downloadNote:
+    "免费开源。每个版本都包含 flint 命令行，并可从 GitHub Release 自动更新，安装前校验更新包签名。",
   downloadMac: "macOS · DMG",
   downloadWindows: "Windows · 安装程序",
   downloadLinux: "Linux · .deb",
   downloadAppImage: "Linux AppImage",
   releasePage: "发布说明与校验值",
   installationGuide: "使用指南",
+  faqTitle: "常见问题",
+  q1: "为什么打开 Flint 时系统会警告？",
+  a1: "Flint 的安装包暂未代码签名。macOS 版尚未经过 Apple 公证，首次打开会被拦截：请在<strong>系统设置 → 隐私与安全性</strong>中点击<strong>仍要打开</strong>。Windows 上 SmartScreen 可能提示风险，选择<strong>更多信息 → 仍要运行</strong>。每个版本都附带 SHA-256 校验值，应用内更新会校验签名。代码签名和公证已在路线图中。",
+  q2: "会占用多少磁盘空间？",
+  a2: "Flint 本身很小。每个工具的环境和模型占用的空间见应用市场，从几百 MB 到几 GB 不等。删除服务时可以一并删除其环境和模型，设置页会显示 Flint 使用的数据目录。",
+  q3: "会用到我的显卡吗？",
+  a3: "Flint 会按你的硬件选择构建（见 flint doctor）。MinerU 已在 Apple Silicon Mac 上测试。llama.cpp server 会在可用时安装 Metal、CUDA 或 Vulkan 构建，但这些 GPU 构建目前只在 CI 中测试过，尚未在真实显卡上验证。在 Windows 和 Linux 上，MinerU 和 Docling 目前使用 CPU 运行。",
+  q4: "会把数据发送到外部吗？",
+  a4: "没有账号，没有遥测。服务监听 127.0.0.1，在你的电脑上运行。Flint 只在安装工具时下载工具和模型，以及从 GitHub 检查 Flint 更新时联网，后者可以在设置中关闭。",
+  q5: "可以添加应用市场以外的工具吗？",
+  a5: '可以。填写目录和启动命令即可添加任何 Web 应用、HTTP API 或 MCP 服务，也可以导入 <a href="#developers">launcher.yaml</a>。内置条目同样是数据文件，欢迎在 <a href="https://github.com/puzihao2018/Flint/issues">GitHub Issues</a> 中推荐。',
+  q6: "支持 stdio 方式的 MCP 服务吗？",
+  a6: "Flint 管理的是常驻服务，因此通过 Streamable HTTP 运行 MCP 服务，任何 MCP 客户端都能按 URL 连接。不支持 stdio 和旧式 SSE。",
+  developerTitle: "接入你的项目",
+  developerBody:
+    "填写项目目录和启动命令，或用 launcher.yaml 分享安装步骤、端口和健康检查设置。",
+  examples: "查看示例项目",
+  copy: "复制",
+  copied: "已复制",
+  copyFailed: "复制失败，请选中文本复制",
+  exampleTitle: "Python 示例 · launcher.yaml",
   issues: "问题反馈",
   changelog: "更新记录",
-  navInstall: "安装",
-  exampleTitle: "Python 示例 · launcher.yaml",
+  mit: "MIT 许可证",
+/* catalog:start ref=v0.1.16 */
+  "cat-mineru": "把 PDF、扫描件和图片解析为 Markdown 和结构化内容。独立环境，本地 HTTP API。",
+  "cat-docling": "通过本地 HTTP API 把 PDF、Word、PowerPoint、HTML 和图片转换为 Markdown、JSON 或 HTML。使用 CPU 运行。",
+  "cat-llama-cpp": "在本地运行 GGUF 大语言模型，提供 OpenAI 兼容的 HTTP API 和自带的聊天页面。模型可选本地文件或 Hugging Face 仓库。",
+  "cat-llama-cpp-gpu": "GPU 构建（CUDA 12、Metal、Vulkan）尚未在真实硬件上验证。",
+  "cat-playwright-mcp": "让 AI Agent 使用真实浏览器：通过 MCP 打开网页、点击、输入、读取页面和截图。以无界面模式运行 Chromium。",
+/* catalog:end */
 };
 const nodes = [...document.querySelectorAll("[data-i18n], [data-i18n-html]")];
 const en = Object.fromEntries(
@@ -59,11 +124,10 @@ const en = Object.fromEntries(
 );
 Object.assign(en, {
   stopped: "Stopped",
-  webappKind: "Your project · HTTP API",
-  mcpKind: "Tools · Streamable HTTP",
+  doclingKind: "Document conversion · HTTP API",
+  mcpKind: "Browser tools · MCP (Streamable HTTP)",
   mcpHealthy: "✓ MCP initialization passed",
   stoppedHealth: "Start the service to use this address",
-  existing: "Existing project",
   startService: "Start service",
   copied: "Copied",
   copyFailed: "Copy failed. Select the text to copy it.",
@@ -77,27 +141,27 @@ if (requestedLanguage === "en" || requestedLanguage === "zh-CN") locale = reques
 let selected = "mineru";
 const serviceData = {
   mineru: {
-    name: "MinerU 4.0.12",
+    name: "MinerU 4.1.2",
     short: "MinerU",
     icon: "M",
-    port: 8001,
+    port: 8000,
     environment: "Python 3.12",
     running: true,
   },
-  webapp: {
-    name: "My Web App",
-    short: "Web App",
-    icon: "↗",
-    port: 3000,
-    environment: "Node.js",
+  docling: {
+    name: "Docling Serve 1.42.0",
+    short: "Docling",
+    icon: "D",
+    port: 5001,
+    environment: "Python 3.12",
     running: false,
   },
   mcp: {
-    name: "MCP Server",
-    short: "MCP Server",
-    icon: "⌘",
-    port: 8080,
-    environment: "existing",
+    name: "Playwright MCP 0.0.87",
+    short: "Playwright MCP",
+    icon: "P",
+    port: 8931,
+    environment: "Node.js",
     running: false,
   },
 };
@@ -122,8 +186,7 @@ function renderService(announce = false) {
   $("demo-url").textContent =
     "127.0.0.1:" + service.port + (selected === "mcp" ? "/mcp" : "");
   $("demo-port").textContent = service.port;
-  $("demo-environment").textContent =
-    service.environment === "existing" ? t("existing") : service.environment;
+  $("demo-environment").textContent = service.environment;
   const state = t(service.running ? "running" : "stopped");
   $("demo-state").classList.toggle("stopped", !service.running);
   $("demo-state").querySelector("span").textContent = state;
@@ -149,8 +212,8 @@ function setLanguage(language) {
   document.documentElement.lang = locale;
   document.title =
     locale === "zh-CN"
-      ? "Flint — 本地服务启动器"
-      : "Flint — Local service launcher";
+      ? "Flint — 把本地 AI 工具变成一键启动的服务"
+      : "Flint — Local AI tools as one-click services";
   nodes.forEach((node) => {
     const key = node.dataset.i18n || node.dataset.i18nHtml;
     if (node.dataset.i18nHtml) node.innerHTML = t(key);
@@ -178,6 +241,15 @@ function setLanguage(language) {
   document.querySelectorAll("a[data-doc]").forEach((link) => {
     link.href = `https://github.com/puzihao2018/Flint/blob/main/docs/${folder}/${link.dataset.doc}`;
   });
+  document.querySelectorAll("[data-i18n-alt]").forEach((img) => {
+    img.dataset.enAlt ??= img.alt;
+    img.alt = locale === "zh-CN" ? zh[img.dataset.i18nAlt] : img.dataset.enAlt;
+  });
+  document.querySelectorAll("img[data-zh-src]").forEach((img) => {
+    img.dataset.enSrc ??= img.getAttribute("src");
+    img.src = locale === "zh-CN" ? img.dataset.zhSrc : img.dataset.enSrc;
+  });
+  renderPlatform();
   renderService();
   try {
     localStorage.setItem("flint-site-language", locale);
@@ -236,14 +308,32 @@ $("copy-manifest").addEventListener("click", async () => {
     $("copy-manifest").textContent = t("copyFailed");
   }
 });
-setLanguage(locale);
-// Highlight the download for the visitor's system; macOS stays first otherwise.
+// Point the hero button at the download for the visitor's system.
 const platform = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
-const visitor = platform.includes("win") ? "windows" : platform.includes("linux") ? "linux" : null;
+const agent = navigator.userAgent.toLowerCase();
+const visitor = platform.includes("win")
+  ? "windows"
+  : platform.includes("mac")
+    ? "mac"
+    : platform.includes("linux") && !agent.includes("android")
+      ? "linux"
+      : null;
+const platformNames = {
+  mac: ["Download for macOS", "下载 macOS 版"],
+  windows: ["Download for Windows", "下载 Windows 版"],
+  linux: ["Download for Linux", "下载 Linux 版"],
+};
+function renderPlatform() {
+  if (!visitor) return;
+  $("hero-download-label").textContent = platformNames[visitor][locale === "zh-CN" ? 1 : 0];
+}
 if (visitor) {
-  document.querySelectorAll(".downloads [data-platform]").forEach((link) => {
-    const mine = link.dataset.platform === visitor;
-    link.classList.toggle("primary", mine);
-    link.classList.toggle("light", !mine);
+  const link = document.querySelector(`.downloads [data-platform="${visitor}"]`);
+  $("hero-download").href = link.href;
+  document.querySelectorAll(".downloads [data-platform]").forEach((other) => {
+    const mine = other === link;
+    other.classList.toggle("primary", mine);
+    other.classList.toggle("light", !mine);
   });
 }
+setLanguage(locale);

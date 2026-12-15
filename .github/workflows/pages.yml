@@ -11,6 +11,8 @@ on:
       - "examples/**"
       - "scripts/check-docs.py"
       - "scripts/build-website.py"
+      - "scripts/render-catalog.py"
+      - "registry/*.json"
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
@@ -22,6 +24,8 @@ on:
       - "examples/**"
       - "scripts/check-docs.py"
       - "scripts/build-website.py"
+      - "scripts/render-catalog.py"
+      - "registry/*.json"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 permissions:
@@ -34,11 +38,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The catalog check reads registry/ at the release tag the pages describe.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Check documentation links and translations
         run: python3 scripts/check-docs.py
+      - name: Check the generated catalog
+        run: python3 scripts/render-catalog.py --check
       - name: Validate and build website
         run: python3 scripts/build-website.py
       - name: Check JavaScript syntax

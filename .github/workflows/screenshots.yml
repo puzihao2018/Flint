@@ -1,0 +1,89 @@
+name: Screenshots
+# Regenerates the README and website screenshots and the hero GIF from a real
+# build on a clean data folder: the app installs and starts Docling Serve,
+# Playwright MCP and two MinerU versions for real. Run it once a release is
+# tagged (Actions -> Screenshots -> Run workflow) and commit the `screenshots`
+# artifact into docs/images/, or run scripts/screenshots/fetch.py <run-id>.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag or commit to build the app from (default: the newest v* tag, so pictures match the released build)"
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # The capture scripts come from this checkout; the app is built from the
+      # release so the pictures show what people download.
+      - name: Check out the app version to capture
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          ref="${REF:-$(git tag --list 'v*' --sort=-v:refname | head -n1)}"
+          echo "Capturing the app at $ref"
+          git worktree add app "$ref"
+      - name: Install webview, WebDriver, fonts and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev webkit2gtk-driver xvfb ffmpeg fonts-noto-cjk fonts-inter
+      - name: Use Inter and Noto Sans CJK as the default sans-serif fonts
+        run: |
+          mkdir -p ~/.config/fontconfig
+          cat > ~/.config/fontconfig/fonts.conf <<'XML'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+          <fontconfig>
+            <alias><family>sans-serif</family><prefer><family>Inter</family><family>Noto Sans CJK SC</family></prefer></alias>
+            <alias><family>system-ui</family><prefer><family>Inter</family><family>Noto Sans CJK SC</family></prefer></alias>
+          </fontconfig>
+          XML
+          fc-cache -f >/dev/null
+          fc-match sans-serif
+      - name: Set up pinned Rust toolchain
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the app, the flint command and tauri-driver
+        working-directory: app
+        run: |
+          npm ci
+          npx tauri build --no-bundle
+          cargo build --release --locked -p flint-cli
+          cargo install tauri-driver --locked
+      - name: Capture
+        env:
+          GDK_SCALE: "2"
+        run: |
+          xvfb-run -a -s "-screen 0 2800x1900x24" \
+            python3 scripts/screenshots/capture.py \
+            --app app/target/release/service-launcher --flint app/target/release/flint --out shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots/
+      # Some environments can read job logs but not artifact storage; the
+      # same files, as a base64 tarball between markers, for
+      # scripts/screenshots/fetch.py.
+      - name: Print the results into the log
+        run: |
+          echo "BEGIN FLINT SCREENSHOTS"
+          tar -C shots -czf - . | base64 -w 4000
+          echo "END FLINT SCREENSHOTS"

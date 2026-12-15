@@ -1,0 +1,50 @@
+$ flint add-release playwright-mcp 0.0.87
+{
+  "endpoint": "http://127.0.0.1:8931/mcp",
+  "id": "playwright-mcp-0-0-87",
+  "port": 8931
+}
+
+$ flint install playwright-mcp-0-0-87
+Playwright MCP 0.0.87 (playwright-mcp-0-0-87)
+  status:   stopped
+  version:  0.0.87+cpu
+  endpoint: http://127.0.0.1:8931/mcp
+  command:  playwright-mcp --host 127.0.0.1 --port 8931 --browser chromium --headless --output-dir ${dataDir}
+
+$ flint start playwright-mcp-0-0-87
+Playwright MCP 0.0.87 (playwright-mcp-0-0-87)
+  status:   running
+  version:  0.0.87+cpu
+  endpoint: http://127.0.0.1:8931/mcp
+  pid:      17027
+  command:  playwright-mcp --host 127.0.0.1 --port 8931 --browser chromium --headless --output-dir ${dataDir}
+
+$ flint status
+ID                     NAME                   STATUS   PORT  ENDPOINT
+docling-1-42-0         Docling Serve 1.42.0   running  5001  http://127.0.0.1:5001
+mineru                 MinerU 4.1.2           stopped  8000
+playwright-mcp-0-0-87  Playwright MCP 0.0.87  running  8931  http://127.0.0.1:8931/mcp
+
+$ flint mcp-config playwright-mcp-0-0-87
+{
+  "mcpServers": {
+    "playwright-mcp": {
+      "type": "http",
+      "url": "http://127.0.0.1:8931/mcp"
+    }
+  }
+}
+
+$ flint switch mineru 4.0.12
+MinerU 4.0.12 (mineru)
+  status:   running
+  version:  4.0.12+cpu
+  switch:   switched to 4.0.12+cpu, check passed
+  endpoint: http://127.0.0.1:8000
+  pid:      17341
+  command:  mineru-kit api-server --host 127.0.0.1 --port 8000 --tier standard
+
+$ flint versions mineru
+4.0.12+cpu                current, installed
+4.1.2+cpu                 previous, installed, new data folder

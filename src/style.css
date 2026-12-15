@@ -1159,6 +1159,9 @@ html[lang="en"] .sidebar {
   color: #405437;
   word-break: break-word;
 }
+.hardware + .form-hint {
+  margin-top: 14px;
+}
 .package-initial img,
 .giant-m img {
   width: 100%;

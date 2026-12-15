@@ -9,6 +9,8 @@ import shutil
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'website'
 DESTINATION = ROOT / 'dist-site'
+# Screenshots live in docs/images (shared with the READMEs) and are served at screens/.
+SCREENS = ROOT / 'docs' / 'images'
 
 class Page(HTMLParser):
     def __init__(self):
@@ -27,7 +29,9 @@ class Page(HTMLParser):
         for key in ('href', 'src'):
             if key in attrs:
                 self.links.append(attrs[key])
-        for key in ('data-i18n', 'data-i18n-html'):
+        if 'data-zh-src' in attrs:
+            self.links.append(attrs['data-zh-src'])
+        for key in ('data-i18n', 'data-i18n-html', 'data-i18n-alt'):
             if key in attrs:
                 self.keys.append(attrs[key])
         if tag == 'code' and attrs.get('id') == 'manifest-code':
@@ -46,10 +50,13 @@ page.feed((SOURCE / 'index.html').read_text())
 for link in page.links:
     if link.startswith('#'):
         assert link == '#' or link[1:] in page.ids, f'Missing anchor: {link}'
+    elif link.startswith('screens/'):
+        assert (SCREENS / link.removeprefix('screens/')).is_file(), f'Missing screenshot: {link}'
     elif not re.match(r'\w+://', link):
         assert (SOURCE / link).is_file(), f'Missing asset: {link}'
 script = (SOURCE / 'site.js').read_text()
-zh_keys = set(re.findall(r'(\w+):\s*[\x27"]', script.split('const nodes')[0]))
+zh_keys = set(re.findall(r'^\s*"?([\w-]+)"?:\s*$|^\s*"?([\w-]+)"?:\s*[\x27"]', script.split('const nodes')[0], re.M))
+zh_keys = {a or b for a, b in zh_keys}
 assert set(page.keys) <= zh_keys, f'Missing Chinese strings: {set(page.keys) - zh_keys}'
 # Publish an explicit allowlist. Repository files, local data and build tools stay out.
 if DESTINATION.exists():
@@ -62,6 +69,9 @@ for name in ('style.css', 'site.js'):
     html = html.replace(f'"{name}"', f'"{name}?v={digest}"')
 (DESTINATION / 'index.html').write_text(html)
 shutil.copytree(SOURCE / 'assets', DESTINATION / 'assets')
+(DESTINATION / 'screens').mkdir()
+for link in sorted({l for l in page.links if l.startswith('screens/')}):
+    shutil.copy2(SCREENS / link.removeprefix('screens/'), DESTINATION / link)
 (DESTINATION / '.nojekyll').touch()
 (DESTINATION / 'launcher-example.yaml').write_text(page.manifest + '\n')
 (DESTINATION / 'robots.txt').write_text('User-agent: *\nAllow: /\nSitemap: https://zihaopu.cn/Flint/sitemap.xml\n')
