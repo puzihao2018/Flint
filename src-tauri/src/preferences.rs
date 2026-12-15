@@ -10,6 +10,15 @@ pub enum Language {
     #[serde(rename = "en")]
     English,
 }
+/// Light or dark colours; `system` follows the operating system.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Preferences {
     pub language: Language,
@@ -17,6 +26,8 @@ pub struct Preferences {
     /// Look for a newer Flint release on GitHub at launch and twice a day.
     #[serde(default = "enabled", rename = "checkUpdates")]
     pub check_updates: bool,
+    #[serde(default)]
+    pub theme: Theme,
 }
 fn enabled() -> bool {
     true
@@ -27,6 +38,7 @@ impl Default for Preferences {
             language: Language::System,
             locale: "en".into(),
             check_updates: true,
+            theme: Theme::System,
         }
     }
 }
@@ -68,6 +80,12 @@ impl PreferenceStore {
                 language,
                 ..current.clone()
             }
+        })
+    }
+    pub fn set_theme(&self, theme: Theme) -> Result<Preferences, String> {
+        self.update(|current| Preferences {
+            theme,
+            ..current.clone()
         })
     }
     pub fn set_check_updates(&self, check_updates: bool) -> Result<Preferences, String> {
@@ -132,6 +150,17 @@ mod tests {
         let legacy: Preferences =
             serde_json::from_str(r#"{"language":"en","locale":"en"}"#).unwrap();
         assert!(legacy.check_updates);
+        assert_eq!(legacy.theme, Theme::System);
+        assert_eq!(store.set_theme(Theme::Dark).unwrap().theme, Theme::Dark);
+        assert_eq!(
+            PreferenceStore::new(root.path().into())
+                .unwrap()
+                .get()
+                .theme,
+            Theme::Dark
+        );
+        assert!(serde_json::from_str::<Theme>("\"dark\"").is_ok());
+        store.set_theme(Theme::System).unwrap();
         assert!(!store.set_check_updates(false).unwrap().check_updates);
         assert!(
             !store

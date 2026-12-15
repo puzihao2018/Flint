@@ -8,7 +8,10 @@ export type Preferences = {
   language: LanguagePreference;
   locale: Locale;
   checkUpdates?: boolean;
+  /** Light or dark colours; "system" follows the operating system. */
+  theme?: ThemePreference;
 };
+export type ThemePreference = "system" | "light" | "dark";
 export const locales: Record<Locale, Record<string, string>> = {
   "zh-CN": zh,
   en,

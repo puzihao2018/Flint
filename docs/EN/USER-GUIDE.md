@@ -52,6 +52,10 @@ New apps and new versions of apps reach Flint without a Flint update. Flint down
 
 Under **Settings & storage → Language**, choose Follow system, 简体中文, or English. Changes apply immediately to the main window and menu bar and are saved in `preferences.json` in the data directory. Chinese system locales use Simplified Chinese; other locales fall back to English. Service names, commands, and raw logs remain unchanged. See [localization maintenance](LOCALIZATION.md) to add a language.
 
+### Light and dark colours
+
+Under **Settings & storage → Appearance**, choose Follow system, Light or Dark. The main window, the quick panel and the title bar change at once, and the choice is saved in `preferences.json`.
+
 ### Removing a service
 
 Click **Remove service** on the service detail page. You can separately select the isolated environment, models for that version, and service data/logs/dedicated cache for removal. Leave all options unchecked to remove only the registration. Running services or installation tasks are stopped first.

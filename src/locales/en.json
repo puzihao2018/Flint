@@ -343,5 +343,10 @@
   "连接到 {name}": "Connect to {name}",
   "还没有提供它的服务。可以从应用市场添加：{names}": "No service here offers it yet. You can add one from the app catalog: {names}",
   "可连接": "Can use",
-  "{thing}（{names}）": "{thing} ({names})"
+  "{thing}（{names}）": "{thing} ({names})",
+  "外观": "Appearance",
+  "颜色": "Colours",
+  "浅色": "Light",
+  "深色": "Dark",
+  "主窗口和快捷面板都会使用这个设置。": "Used by the main window and the quick panel."
 }

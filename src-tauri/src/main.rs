@@ -8,7 +8,7 @@ use flint_core::{
 };
 mod preferences;
 mod updates;
-use preferences::{Language, PreferenceStore, Preferences};
+use preferences::{Language, PreferenceStore, Preferences, Theme};
 use std::{
     path::PathBuf,
     sync::{
@@ -113,6 +113,17 @@ fn set_check_updates(
     enabled: bool,
 ) -> Result<Preferences, Message> {
     let prefs = store.set_check_updates(enabled).map_err(Message::raw)?;
+    app.emit("preferences-changed", &prefs)
+        .map_err(Message::raw)?;
+    Ok(prefs)
+}
+#[tauri::command]
+fn set_theme(
+    app: tauri::AppHandle,
+    store: State<PreferenceStore>,
+    theme: Theme,
+) -> Result<Preferences, Message> {
+    let prefs = store.set_theme(theme).map_err(Message::raw)?;
     app.emit("preferences-changed", &prefs)
         .map_err(Message::raw)?;
     Ok(prefs)
@@ -486,6 +497,7 @@ fn main() {
             quit_app,
             toggle_quick_controls,
             set_check_updates,
+            set_theme,
             launch_at_login,
             set_launch_at_login,
             update_status,
