@@ -6,6 +6,7 @@ import {
   translate,
   type LanguagePreference,
   type Preferences,
+  type ThemePreference,
 } from "./i18n";
 import { listen } from "@tauri-apps/api/event";
 import { version } from "../package.json";
@@ -333,11 +334,16 @@ const tileColours: Record<string, [string, string]> = {
   search: ["#d5ebe6", "#1f5a4f"],
   speech: ["#f0d8e0", "#73304a"],
 };
+/** Set by App on every render from the colour setting. */
+let darkTiles = false;
 /** Background and letter colour for a package's tile, by its first category. */
 const tileStyle = (p?: Package) => {
-  const [background, color] =
+  const [light, deep] =
     tileColours[p?.categories[0] ?? ""] ?? tileColours.documents;
-  return { background, color };
+  // In the dark theme the pair swaps: same contrast, dark tile.
+  return darkTiles
+    ? { background: deep, color: light }
+    : { background: light, color: deep };
 };
 /** The package's icon, or its first letter. */
 const PackageIcon = ({ p }: { p: Package }) =>
@@ -499,6 +505,34 @@ function App() {
       window.removeEventListener("languagechange", sync);
     };
   }, []);
+  // Colours follow the setting, or the system while it is "system".
+  const [systemDark, setSystemDark] = useState(
+    () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false,
+  );
+  useEffect(() => {
+    const query = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!query) return;
+    const change = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    query.addEventListener("change", change);
+    return () => query.removeEventListener("change", change);
+  }, []);
+  const theme = preferences.theme ?? "system";
+  const dark = theme === "dark" || (theme === "system" && systemDark);
+  darkTiles = dark;
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    // The native title bar follows too (null: follow the system).
+    void getCurrentWindow()
+      .setTheme(theme === "system" ? null : theme)
+      .catch(() => {});
+  }, [dark, theme]);
+  const changeTheme = async (theme: ThemePreference) => {
+    try {
+      setPreferences(await invoke<Preferences>("set_theme", { theme }));
+    } catch (error) {
+      setError(shown(error));
+    }
+  };
   useEffect(() => {
     document.documentElement.lang = preferences.locale;
     document.title = translate(preferences.locale, "Flint · 本地服务");
@@ -1671,6 +1705,23 @@ function App() {
               </label>
               <p>{t("立即应用到主窗口和菜单栏，下次启动时保留。")}</p>
               {languagePending && <p role="status">{t("正在保存语言设置…")}</p>}
+            </div>
+            <div className="settings-card">
+              <h3>{t("外观")}</h3>
+              <label className="language-setting">
+                {t("颜色")}
+                <select
+                  value={theme}
+                  onChange={(event) =>
+                    void changeTheme(event.target.value as ThemePreference)
+                  }
+                >
+                  <option value="system">{t("跟随系统")}</option>
+                  <option value="light">{t("浅色")}</option>
+                  <option value="dark">{t("深色")}</option>
+                </select>
+              </label>
+              <p>{t("主窗口和快捷面板都会使用这个设置。")}</p>
             </div>
             <div className="settings-card update-card">
               <h3>{t("更新")}</h3>
