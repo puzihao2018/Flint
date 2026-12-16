@@ -203,7 +203,7 @@ tokenizers==0.23.3
     #   transformers
 tomlkit==0.15.3
     # via kernels
-torch==2.15.0
+torch==2.15.0+cu132
     # via
     #   -r requirements.txt
     #   kornia
@@ -212,7 +212,7 @@ torch==2.15.0
     #   torchvision
 torchsde==0.2.6
     # via -r requirements.txt
-torchvision==0.29.2
+torchvision==0.29.2+cu132
     # via
     #   -r requirements.txt
     #   spandrel
