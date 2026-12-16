@@ -678,5 +678,21 @@
   "group_starting": {
     "zh-CN": "正在启动（全部启动）",
     "en": "Starting (Start all)"
+  },
+  "restarting": {
+    "zh-CN": "服务意外停止，{seconds} 秒后重新启动（第 {attempt} 次，最多 {limit} 次）",
+    "en": "Stopped unexpectedly; restarting in {seconds} s (attempt {attempt} of {limit})"
+  },
+  "restart_gave_up": {
+    "zh-CN": "{minutes} 分钟内意外停止了 {count} 次，已不再自动重启。最后一次错误：{error}",
+    "en": "Stopped unexpectedly {count} times in {minutes} minutes, so Flint stopped restarting it. Last error: {error}"
+  },
+  "unhealthy_because": {
+    "zh-CN": "进程仍在运行，但服务检查连续失败：{error}",
+    "en": "The process is running, but service checks keep failing: {error}"
+  },
+  "port_not_owned": {
+    "zh-CN": "端口 {port} 不再由该服务的进程占用",
+    "en": "Port {port} is no longer held by the service's process"
   }
 }

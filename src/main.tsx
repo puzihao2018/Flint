@@ -94,6 +94,8 @@ type Config = {
   autoStart?: boolean;
   /** Left out of "Start all". */
   skipStartAll?: boolean;
+  /** Restart after an unexpected stop; unset: on for catalog tools. */
+  restartOnFailure?: boolean | null;
   /** The runtime before the last version switch, for switching back. */
   previousRuntime?: string | null;
   /** What it does about new releases (built-in services). */
@@ -673,6 +675,13 @@ function App() {
       await core("set_option", { id: s.config.id, name, enabled });
       if (s.status === "running")
         setNotice(t("重新启动 {name} 后生效", { name: s.config.name }));
+    } catch (e) {
+      setError(shown(e));
+    }
+  };
+  const toggleRestart = async (s: Service, enabled: boolean) => {
+    try {
+      await core("set_restart", { id: s.config.id, enabled });
     } catch (e) {
       setError(shown(e));
     }
@@ -2853,6 +2862,25 @@ function App() {
                   {t("随 Flint 启动")}
                   <small>
                     {t("Flint 启动时（包括登录后在后台启动）自动启动此服务")}
+                  </small>
+                </label>
+                <label className="update-toggle auto-start-toggle">
+                  <input
+                    type="checkbox"
+                    checked={
+                      current.config.restartOnFailure ??
+                      current.config.recipe !== "custom"
+                    }
+                    disabled={current.status === "removing"}
+                    onChange={(event) =>
+                      void toggleRestart(current, event.target.checked)
+                    }
+                  />
+                  {t("意外停止时自动重启")}
+                  <small>
+                    {t(
+                      "运行中的服务意外退出时自动重新启动；短时间内反复失败时会停止重试并说明原因",
+                    )}
                   </small>
                 </label>
                 <label className="update-toggle auto-start-toggle">

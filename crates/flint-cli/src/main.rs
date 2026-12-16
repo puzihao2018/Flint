@@ -140,6 +140,13 @@ enum Command {
         #[arg(value_parser = ["on", "off"])]
         state: String,
     },
+    /// Restart a service when it stops unexpectedly (`on` by default for
+    /// catalog tools, `off` for your own apps).
+    AutoRestart {
+        id: String,
+        #[arg(value_parser = ["on", "off"])]
+        state: String,
+    },
     /// Put a service in Start all (`on`, the default) or leave it out.
     InStartAll {
         id: String,
@@ -324,6 +331,7 @@ fn main() -> ExitCode {
         | Command::Acknowledge { .. }
         | Command::AutoStart { .. }
         | Command::InStartAll { .. }
+        | Command::AutoRestart { .. }
         | Command::Connect { .. }
         | Command::Option { .. } => Some(print_service),
         _ => None,
@@ -518,6 +526,11 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
         Command::AutoStart { id, state } => call(
             &mut client,
             "set_auto_start",
+            json!({ "id": id, "enabled": state == "on" }),
+        ),
+        Command::AutoRestart { id, state } => call(
+            &mut client,
+            "set_restart",
             json!({ "id": id, "enabled": state == "on" }),
         ),
         Command::InStartAll { id, state } => call(
@@ -1535,6 +1548,13 @@ fn print_service(s: &Value) {
     if s["config"]["autoStart"] == true {
         println!("  starts with Flint: yes");
     }
+    let restarts = s["config"]["restartOnFailure"]
+        .as_bool()
+        .unwrap_or(s["config"]["recipe"] != "custom");
+    println!(
+        "  restarts if it stops: {}",
+        if restarts { "yes" } else { "no" }
+    );
     if s["config"]["skipStartAll"] == true {
         println!("  in Start all: no");
     }
