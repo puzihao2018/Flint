@@ -162,6 +162,8 @@ type VersionChoice = {
   installed: boolean;
   available: boolean;
   sameData: boolean;
+  /** Why this machine can't run it; shown greyed out, not selectable. */
+  unavailable?: EngineMessage;
   /** Measured disk use of this build here. */
   bytes?: number;
   /** The installed runtime, when there is one. */
@@ -250,6 +252,8 @@ type Release = {
   releaseUrl: string;
   /** Services registered for this release. */
   services: string[];
+  /** Why this machine can't run it (e.g. it needs a newer macOS). */
+  unavailable?: EngineMessage;
   /**
    * Disk space measured by CI, per platform: the environment, plus models
    * per tier for recipes that have tiers. Absent where nothing was measured.
@@ -279,6 +283,9 @@ const measuredSizes = (r: Release | undefined) => {
         bytes: s.environment + models,
       }));
 };
+/** The newest release this machine can run (the default to install). */
+const newestRunnable = (p: { releases: Release[] }) =>
+  p.releases.filter((r) => !r.unavailable).at(-1);
 /** A built-in package in the market. */
 type Package = {
   id: string;
@@ -1609,7 +1616,7 @@ function App() {
             ) : (
               <div className="market-grid">
                 {shownPackages.map((p) => {
-                  const latest = p.releases[p.releases.length - 1];
+                  const latest = newestRunnable(p);
                   const added = p.releases.some((r) => r.services.length > 0);
                   return (
                     <button
@@ -1753,7 +1760,7 @@ function App() {
                     )}
                   </dd>
                   {(() => {
-                    const newest = openPackage.releases.at(-1)?.version ?? "";
+                    const newest = newestRunnable(openPackage)?.version ?? "";
                     const check = openPackage.checked?.releases[newest];
                     return check?.message ? (
                       <>
@@ -1868,8 +1875,13 @@ function App() {
                       onChange={(e) => setReleaseVersion(e.target.value)}
                     >
                       {openPackage.releases.map((r) => (
-                        <option key={r.version} value={r.version}>
+                        <option
+                          key={r.version}
+                          value={r.version}
+                          disabled={!!r.unavailable}
+                        >
                           {t(r.label)}
+                          {r.unavailable ? ` · ${d(r.unavailable)}` : ""}
                           {data.services.some(
                             (s) =>
                               s.config.recipe === openPackage.id &&
@@ -2509,7 +2521,7 @@ function App() {
             )}
             <div className="welcome-grid">
               {suggestFor(packages, hardware).map((p) => {
-                const latest = p.releases[p.releases.length - 1];
+                const latest = newestRunnable(p);
                 const size = measuredSizes(latest).map((x) => x.bytes);
                 return (
                   <div key={p.id} className="welcome-card">
@@ -2530,7 +2542,9 @@ function App() {
                     <button
                       className="button primary small"
                       disabled={pending || !latest}
-                      onClick={() => void installPackage(p, latest.version)}
+                      onClick={() =>
+                        latest && void installPackage(p, latest.version)
+                      }
                     >
                       <Download size={14} />
                       {t("安装")}
@@ -3031,8 +3045,13 @@ function App() {
                             }}
                           >
                             {versions.map((v) => (
-                              <option key={v.runtime} value={v.runtime}>
+                              <option
+                                key={v.runtime}
+                                value={v.runtime}
+                                disabled={!!v.unavailable}
+                              >
                                 {v.version} · {variantName(v.variant)}
+                                {v.unavailable ? ` · ${d(v.unavailable)}` : ""}
                                 {v.bytes
                                   ? ` · ${t("约 {size}", { size: formatBytes(v.bytes) })}`
                                   : ""}
@@ -3325,9 +3344,11 @@ function App() {
                           setMarketPackage(current.config.recipe);
                           setReleaseVersion(
                             p?.releases.find(
-                              (r) => r.version !== current.config.version,
+                              (r) =>
+                                r.version !== current.config.version &&
+                                !r.unavailable,
                             )?.version ??
-                              p?.releases[p.releases.length - 1]?.version ??
+                              (p && newestRunnable(p)?.version) ??
                               "",
                           );
                         }}

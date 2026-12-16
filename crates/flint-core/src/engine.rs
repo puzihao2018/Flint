@@ -74,6 +74,11 @@ pub fn catalog() -> Vec<Value> {
             for release in p["releases"].as_array_mut().into_iter().flatten() {
                 release["size"] = recipes::measured_size(release, &platform, variant.as_deref())
                     .unwrap_or(Value::Null);
+                // A release this machine can't run although the package can
+                // (it needs a newer OS): listed, with the reason, never the default.
+                if let Some(why) = recipes::release_requires(release, hardware()) {
+                    release["unavailable"] = serde_json::to_value(why).unwrap_or(Value::Null);
+                }
             }
             recipes::annotate_checks(&mut p, &platform, recipes::today());
             p
@@ -578,6 +583,9 @@ sys.exit(p[0].load()())";
     /// Select an adapted release without replacing another installed version.
     pub fn add_release(&self, recipe: &str, version: &str) -> Result<String> {
         let package = recipes::find(recipe).ok_or_else(|| msg!("recipe_unknown"))?;
+        if let Some(why) = recipes::release_blocked(package, version, hardware()) {
+            return Err(why);
+        }
         let mut c = package.new_instance(version)?;
         let variant = package.variant().ok_or_else(|| {
             msg!(
