@@ -5,6 +5,7 @@
 //! need `cfg(target_os)` for anything covered here.
 pub mod cli;
 pub mod dirs;
+pub mod disk;
 pub mod hardware;
 pub mod install;
 pub mod ports;

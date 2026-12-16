@@ -24,6 +24,7 @@ mod groups;
 pub use commands::CommandSpec;
 pub use events::Event;
 pub use groups::GroupResult;
+mod failures;
 mod ports;
 pub(crate) mod recipes;
 mod removal;
@@ -323,6 +324,9 @@ pub(crate) struct Entry {
     cancel: Arc<AtomicBool>,
     busy: bool,
     removing: bool,
+    /// Length of the service log when the current operation began, so a
+    /// failure is explained from this attempt's output only.
+    log_mark: u64,
 }
 #[derive(Clone)]
 pub struct Engine {
@@ -376,6 +380,7 @@ impl Engine {
                     cancel: Arc::new(AtomicBool::new(false)),
                     busy: false,
                     removing: false,
+                    log_mark: 0,
                 },
             );
         }
@@ -562,6 +567,7 @@ sys.exit(p[0].load()())";
                     cancel: Arc::new(AtomicBool::new(false)),
                     busy: false,
                     removing: false,
+                    log_mark: 0,
                 },
             );
         }
@@ -617,6 +623,7 @@ sys.exit(p[0].load()())";
                 cancel: Arc::new(AtomicBool::new(false)),
                 busy: false,
                 removing: false,
+                log_mark: 0,
             },
         );
         drop(inner);
@@ -781,6 +788,7 @@ sys.exit(p[0].load()())";
         }
         e.busy = true;
         e.cancel = Arc::new(AtomicBool::new(false));
+        e.log_mark = fs::metadata(self.instance_dir(id).join("service.log")).map_or(0, |m| m.len());
         e.view.status = status;
         e.view.error = None;
         e.view.stage = None;
@@ -789,6 +797,12 @@ sys.exit(p[0].load()())";
     fn finish(&self, id: &str, result: Result<()>, cancelled: bool) {
         // Keep the operation reserved until its marker is removed.
         let _ = fs::remove_file(self.instance_dir(id).join("active.json"));
+        // Say what went wrong in plain words when the log shows a common cause.
+        let since = self.state().get(id).map_or(0, |e| e.log_mark);
+        let result = match (result, self.view(id)) {
+            (Err(error), Ok(view)) if !cancelled => Err(self.explain(&view.config, error, since)),
+            (result, _) => result,
+        };
         self.update(id, |e| {
             e.busy = false;
             e.view.pid = None;

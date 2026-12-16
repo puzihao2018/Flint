@@ -68,6 +68,10 @@ Under **Settings & storage → Language**, choose Follow system, 简体中文, o
 
 Under **Settings & storage → Appearance**, choose Follow system, Light or Dark. The main window, the quick panel and the title bar change at once, and the choice is saved in `preferences.json`.
 
+### When something fails
+
+For the most common install and start failures, the service says what happened and what to do, with a **Retry** button: no internet connection, a download that broke off, a full disk (with a link to the space used by versions under **Runtimes**), and a missing system library (named, with the command to install it, such as `sudo apt install libgl1`). Retry continues where it stopped: finished package, archive and model downloads are kept. A taken port offers **Use port N and start**.
+
 ### Removing a service
 
 Click **Remove service** on the service detail page. You can separately select the isolated environment, models for that version, and service data/logs/dedicated cache for removal. Leave all options unchecked to remove only the registration. Running services or installation tasks are stopped first.

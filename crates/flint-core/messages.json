@@ -702,5 +702,25 @@
   "host_gone": {
     "zh-CN": "管理这些服务的 Flint（flint serve）已退出，正在接管。请稍后重试。",
     "en": "The Flint that managed these services (flint serve) has exited; taking over. Try again in a moment."
+  },
+  "fail_no_network": {
+    "en": "Flint could not reach the internet to download what this app needs. Check your connection (and any proxy or VPN), then choose Retry: downloads that finished are kept. Details: {error}",
+    "zh-CN": "Flint 无法连接网络来下载此应用需要的文件。请检查网络连接（以及代理或 VPN），然后点击“重试”：已完成的下载会保留。详情：{error}"
+  },
+  "fail_download_interrupted": {
+    "en": "A download was interrupted. Choose Retry to continue where it stopped. Details: {error}",
+    "zh-CN": "下载中断了。点击“重试”会从中断处继续。详情：{error}"
+  },
+  "fail_disk_full": {
+    "en": "The disk is full ({free} free where Flint keeps its data, {folder}). Free some space, for example by removing versions you no longer use under Settings & storage → Runtimes, then choose Retry. Details: {error}",
+    "zh-CN": "磁盘空间不足（Flint 数据目录 {folder} 所在磁盘剩余 {free}）。请释放一些空间，例如在“设置与存储 → 运行时”中删除不再使用的版本，然后点击“重试”。详情：{error}"
+  },
+  "fail_missing_library": {
+    "en": "A system library this app needs is missing: {library}. Install it ({hint}), then choose Retry. Details: {error}",
+    "zh-CN": "缺少此应用需要的系统库：{library}。请先安装（{hint}），然后点击“重试”。详情：{error}"
+  },
+  "download_resumed": {
+    "en": "Continuing the download of {name} from {done} MB",
+    "zh-CN": "从 {done} MB 处继续下载 {name}"
   }
 }

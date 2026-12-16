@@ -386,5 +386,7 @@
   "先停止 {services}": "Stop {services} first",
   "删除版本和服务": "Remove version and service",
   "由服务“{services}”使用。": "Used by the service “{services}”.",
-  "这些服务由 flint serve 管理（进程 {pid}）。退出 Flint 不会停止它们；flint serve 退出后，Flint 会自动接管。": "These services are managed by flint serve (process {pid}). Quitting Flint leaves them running; when flint serve exits, Flint takes over."
+  "这些服务由 flint serve 管理（进程 {pid}）。退出 Flint 不会停止它们；flint serve 退出后，Flint 会自动接管。": "These services are managed by flint serve (process {pid}). Quitting Flint leaves them running; when flint serve exits, Flint takes over.",
+  "查看运行时占用": "See what uses space",
+  "重试": "Retry"
 }

@@ -15,7 +15,8 @@ fn mb(bytes: u64) -> String {
 }
 
 /// Download `a` to `to`, showing progress, and refuse it unless its SHA-256
-/// matches the pin. A file already there with the right hash is kept.
+/// matches the pin. A file already there with the right hash is kept, and an
+/// interrupted download (`<to>.part`) continues where it stopped.
 pub(super) fn download(
     engine: &Engine,
     c: &Config,
@@ -41,21 +42,40 @@ pub(super) fn download(
         .user_agent("Flint")
         .build()
         .map_err(err)?;
-    let mut response = http
-        .get(&a.url)
+    // Continue an interrupted download where it stopped.
+    let part = to.with_extension("part");
+    let have = fs::metadata(&part).map_or(0, |m| m.len());
+    let mut request = http.get(&a.url);
+    if have > 0 && have < a.size {
+        request = request.header(reqwest::header::RANGE, format!("bytes={have}-"));
+    }
+    let mut response = request
         .send()
         .and_then(|r| r.error_for_status())
         .map_err(|e| msg!("download_failed", name = &a.name, error = e.to_string()))?;
-    let total = response.content_length().unwrap_or(a.size);
-    let part = to.with_extension("part");
-    let mut file = fs::File::create(&part).map_err(err)?;
+    let resumed = have > 0 && response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
     let mut hash = Sha256::new();
+    let mut done = 0u64;
+    let mut file = if resumed {
+        io::copy(&mut fs::File::open(&part).map_err(err)?, &mut hash).map_err(err)?;
+        done = have;
+        engine.log(
+            &c.id,
+            msg!("download_resumed", name = &a.name, done = mb(have)),
+        );
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&part)
+            .map_err(err)?
+    } else {
+        fs::File::create(&part).map_err(err)?
+    };
+    let total = response.content_length().map_or(a.size, |n| n + done);
     let mut buf = vec![0u8; 256 * 1024];
-    let (mut done, mut shown) = (0u64, Instant::now());
+    let mut shown = Instant::now();
     loop {
         if cancel.load(Ordering::SeqCst) {
-            drop(file);
-            let _ = fs::remove_file(&part);
+            // The part stays, so the next attempt continues from here.
             return Err(msg!("task_cancelled"));
         }
         let n = response
