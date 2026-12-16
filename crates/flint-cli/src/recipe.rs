@@ -417,7 +417,14 @@ fn test(
             .args(["serve", "--no-auto-start", "--recipe-dir"])
             .arg(&recipe_file)
             .env("FLINT_UV", uv())
-            .env("FLINT_TEST_VARIANT", variant.as_deref().unwrap_or_default())
+            // --variant, else the variant CI asked for (a catalog's smokeVariant).
+            .env(
+                "FLINT_TEST_VARIANT",
+                variant
+                    .clone()
+                    .or_else(|| std::env::var("FLINT_TEST_VARIANT").ok())
+                    .unwrap_or_default(),
+            )
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log)
