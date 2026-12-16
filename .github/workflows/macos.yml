@@ -185,6 +185,50 @@ jobs:
               apt-get install -y -qq python3 gpg gpgv apt-utils curl wget ca-certificates >/dev/null
               bash /src/scripts/smoke/apt-channel.sh "$DEB" /work/apt-key/key.asc
             '
+  # Drive the real app built above through its main screens and fail on a
+  # broken layout: dropped CSS rules, missing or covered controls, sideways
+  # scrolling, unreadable text, in light and dark (scripts/ui-smoke/smoke.py).
+  ui-smoke:
+    if: inputs.tag == '' && !startsWith(github.ref, 'refs/tags/v')
+    needs: desktop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Flint-linux-amd64
+          path: ${{ runner.temp }}/linux
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Build the web assets the app embeds (for the stylesheet check)
+        run: |
+          npm ci
+          npx vite build --logLevel warn
+      - uses: actions/cache@v4
+        id: tauri-driver
+        with:
+          path: ~/.cargo/bin/tauri-driver
+          key: tauri-driver-2.2.0-${{ runner.os }}
+      - name: Install tauri-driver
+        if: steps.tauri-driver.outputs.cache-hit != 'true'
+        run: cargo install tauri-driver --version 2.2.0 --locked
+      - name: Install the app, WebKit's WebDriver and a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y webkit2gtk-driver xvfb "$RUNNER_TEMP"/linux/*.deb
+      - name: UI smoke test
+        run: |
+          xvfb-run -a -s "-screen 0 1600x1100x24" \
+            python3 scripts/ui-smoke/smoke.py --app /usr/bin/service-launcher \
+            --flint /usr/bin/flint --dist dist --out ui-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-smoke
+          path: ui-smoke/
   draft-release:
     if: inputs.tag != '' || startsWith(github.ref, 'refs/tags/v')
     needs: [macos, desktop]

@@ -1,0 +1,21 @@
+# A tiny local recipe for the UI smoke test (scripts/ui-smoke/smoke.py):
+# Python's built-in web server in a managed environment that pins one small
+# package, so two releases install in seconds and can be switched and removed.
+schemaVersion: "0.3"
+id: ui-smoke
+environment:
+  mode: managed
+  kind: python-uv
+  python: "3.12"
+  packages: ["six==${version}"]
+  lockedAt: "2026-12-01T00:00:00Z"
+variants: [cpu]
+parameters:
+  port:
+    default: 8790
+service:
+  protocol: http-api
+  run:
+    module: http.server
+    args: [--bind, "${host}", "${port}"]
+  healthPath: /

@@ -2,7 +2,7 @@
 
 [English](../EN/CONTRIBUTING.md)
 
-请先阅读 README 的开发说明和 [使用指南](USER-GUIDE.md)。PR 描述具体问题、最终行为和实际验证；涉及服务生命周期时运行 `npm test`，涉及界面时运行 `npm run build` 并做相关 UI 检查。构建和打包使用锁定依赖，不随手升级无关包。
+请先阅读 README 的开发说明和 [使用指南](USER-GUIDE.md)。PR 描述具体问题、最终行为和实际验证；涉及服务生命周期时运行 `npm test`，涉及界面时运行 `npm run build` 并做相关 UI 检查。CI 还会驱动构建好的应用走一遍主要界面（`scripts/ui-smoke/smoke.py`，`ui-smoke` 任务），在 CSS 规则被丢弃、控件缺失或被遮挡、页面横向滚动、文字看不清时失败，浅色和深色主题都检查；截图在该任务的 `ui-smoke` 制品中。构建和打包使用锁定依赖，不随手升级无关包。
 
 增加服务配方时给出官方来源、准确版本、安装和启动命令、端口参数、退出方式、健康检查及验证平台。AI 生成的配方需要真实运行验证，不能直接标记为支持。见 [版本配方](RELEASES.md)和[接入规范](COMMAND-CONTRACT.md)。运行在受管 Python 环境中的内置应用无需编写 Rust，见[编写内置配方](RECIPES.md)。否则，代码上内置配方是 `crates/flint-core/src/engine/recipes/` 下实现 `Recipe` trait 的一个文件（目录、安装、启动命令、额外健康检查、所属文件），并在 `recipes::all` 中登记，同时添加 registry/<应用包>.json 目录文件。引擎本身不出现具体工具名。
 
