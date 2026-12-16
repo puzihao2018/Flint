@@ -205,7 +205,21 @@
           ]
         }
       },
-      "buildTag": "b13368"
+      "buildTag": "b13368",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 45629534,
+          "variant": "metal"
+        },
+        "linux-x64": {
+          "environment": 76175791,
+          "variant": "vulkan"
+        },
+        "windows-x64": {
+          "environment": 79746070,
+          "variant": "vulkan"
+        }
+      }
     }
   ],
   "translations": {
