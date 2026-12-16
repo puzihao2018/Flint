@@ -126,7 +126,7 @@ printf 'Types: deb\nURIs: https://puzihao2018.github.io/Flint/apt\nSuites: stabl
 sudo apt update && sudo apt install flint
 ```
 
-手动安装 .deb 的效果相同：从 0.1.18 起，软件包会自行添加这个软件源，`sudo apt remove flint` 会将其一并移除。
+手动安装 .deb 的效果相同：从 0.1.18 起，软件包会自行添加这个软件源，`sudo apt remove flint` 会将其一并移除。如果从 0.1.17 或更早版本的应用内更新失败，请下载并安装一次 0.1.18 的 .deb，之后由 apt 保持 Flint 为最新。
 
 > [!NOTE]
 > **安装包暂未进行代码签名。** Mac 版采用 ad-hoc 签名，尚未经过 Apple 公证，首次打开会被拦截：请在「系统设置 → 隐私与安全性」中点击「仍要打开」。Windows 上 SmartScreen 可能提示风险，选择「更多信息 → 仍要运行」。如需确认文件完整，可对照发布页的 SHA-256 校验值。暂不支持 Intel Mac。安装、兼容性与卸载说明见[使用指南](USER-GUIDE.md)。
