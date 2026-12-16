@@ -361,7 +361,7 @@ fn main() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(Updates::default())
+        .manage(Updates::new())
         .setup(|app| {
             let root = std::env::var_os("FLINT_DATA_DIR")
                 .map(PathBuf::from)

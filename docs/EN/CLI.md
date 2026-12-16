@@ -12,7 +12,7 @@ The app ships `flint` next to itself. To put it on your PATH, use **Settings →
 
 - **macOS:** `/Applications/Flint.app/Contents/MacOS/flint`.
 - **Windows:** `%LOCALAPPDATA%\Flint\flint.exe` (the install folder).
-- **Linux:** `/usr/bin/flint` with the .deb package. With the AppImage, build `flint` from source (`cargo install --path crates/flint-cli`).
+- **Linux:** `/usr/bin/flint` with the .deb package or apt. With the AppImage, build `flint` from source (`cargo install --path crates/flint-cli`).
 
 ## Commands
 

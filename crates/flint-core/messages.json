@@ -391,6 +391,10 @@
     "zh-CN": "下载更新失败：{error}",
     "en": "Update download failed: {error}"
   },
+  "update.managed_by_apt": {
+    "zh-CN": "这个 Flint 由 apt 更新。请在终端运行：{command}",
+    "en": "apt updates this copy of Flint. In a terminal, run: {command}"
+  },
   "update.install_failed": {
     "zh-CN": "安装更新失败：{error}",
     "en": "Update install failed: {error}"

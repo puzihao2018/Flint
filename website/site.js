@@ -84,11 +84,14 @@ const zh = {
   downloadVersion:
     "0.1.17 测试版 · macOS 13+（Apple Silicon）· Windows 10/11 x64 · Linux x86-64",
   downloadNote:
-    "免费开源。每个版本都包含 flint 命令行，并可从 GitHub Release 自动更新，安装前校验更新包签名。",
+    "免费开源。每个版本都包含 flint 命令行。Mac、Windows 和 AppImage 版在校验签名后自动更新；在 Debian 和 Ubuntu 上，由 apt 保持 Flint 为最新。",
   downloadMac: "macOS · DMG",
   downloadWindows: "Windows · 安装程序",
   downloadLinux: "Linux · .deb",
   downloadAppImage: "Linux AppImage",
+  downloadApt: "通过 apt 安装",
+  downloadAptFallback:
+    "Linux：如果从 0.1.17 或更早版本的应用内更新失败，请下载并安装一次 0.1.18 的 .deb，之后由 apt 保持 Flint 为最新。",
   releasePage: "发布说明与校验值",
   installationGuide: "使用指南",
   faqTitle: "常见问题",

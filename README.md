@@ -156,9 +156,21 @@ MCP servers are served over Streamable HTTP, so any MCP client connects by URL. 
 | --- | --- |
 | macOS 13+, Apple Silicon | [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-macOS-arm64.dmg): open it and drag Flint into Applications |
 | Windows 10/11, x64 | [Installer (.exe)](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-windows-x64-setup.exe): installs for the current user, no admin rights |
-| Linux x86-64 | [.deb](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.deb) for Debian/Ubuntu, or [AppImage](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.AppImage) (`chmod +x`, then run) |
+| Linux x86-64 | Debian/Ubuntu: [with apt](#linux-install-with-apt) (recommended) or the [.deb](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.deb). Other distributions: [AppImage](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.AppImage) (`chmod +x`, then run) |
 
-Every build includes the [`flint` command line](docs/EN/CLI.md) and updates itself from GitHub releases, checking the update's signature first.
+Every build includes the [`flint` command line](docs/EN/CLI.md). The Mac, Windows and AppImage builds update themselves from GitHub releases, checking the update's signature first; on Debian and Ubuntu, apt updates Flint along with the rest of your system.
+
+### Linux: install with apt
+
+On Debian, Ubuntu and their derivatives, add Flint's signed apt repository once, and new versions arrive with your regular system updates:
+
+```sh
+sudo wget -qO /usr/share/keyrings/flint-archive-keyring.gpg https://puzihao2018.github.io/Flint/apt/flint.gpg
+printf 'Types: deb\nURIs: https://puzihao2018.github.io/Flint/apt\nSuites: stable\nComponents: main\nArchitectures: amd64\nSigned-By: /usr/share/keyrings/flint-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/flint.sources >/dev/null
+sudo apt update && sudo apt install flint
+```
+
+Installing the .deb by hand does the same: from 0.1.18 on, the package adds this repository itself, and `sudo apt remove flint` removes it again. If the in-app update from 0.1.17 or earlier fails, download and install the 0.1.18 .deb once; after that apt keeps Flint updated.
 
 > [!NOTE]
 > **Builds are not code-signed yet.** The Mac app is ad-hoc signed and not Apple-notarized, so macOS blocks the first launch: open **System Settings → Privacy & Security** and choose **Open Anyway**. Windows SmartScreen may warn; choose **More info → Run anyway**. Compare the download with the release's SHA-256 checksums if you want to be sure. Intel Macs are not supported yet. See the [user guide](docs/EN/USER-GUIDE.md) for details and removal.

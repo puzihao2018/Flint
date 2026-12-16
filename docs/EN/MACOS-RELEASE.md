@@ -45,6 +45,12 @@ One-time setup by the repository owner:
 
 Only tag builds receive the secrets, and they fail without them. `scripts/updater-manifest.py` refuses archives signed by another key or bound to another version. To sign a local build, export the two variables before `npm run release:mac`.
 
+### apt repository (Linux)
+
+Debian and Ubuntu installs are updated by apt, not by the in-app updater. `.github/workflows/pages.yml` builds a signed apt repository from the .debs of the newest three published releases (`scripts/build-apt-repo.py`) and serves it at https://puzihao2018.github.io/Flint/apt with the public key at `/apt/flint.gpg`. Publishing a release reruns that workflow on main (`apt-release.yml`). Release .debs install the matching apt source and key themselves. Both use the `APT_GPG_PRIVATE_KEY` secret: an ASCII-armoured GPG key without a passphrase, separate from the updater key (`gpg --quick-gen-key "Flint apt repository" ed25519 sign never`, then `gpg --armor --export-secret-keys <id> | gh secret set APT_GPG_PRIVATE_KEY`). Keep a backup: a new key would need every apt user to fetch it again. Without the secret, the repository is not published and release .debs do not add the source, but releases still build. Pull requests build every .deb with a throwaway key and test install, upgrade and removal through apt in a clean Ubuntu container (`scripts/smoke/apt-channel.sh`).
+
+The release `latest.json` still lists the signed .deb (`linux-x86_64-deb`), so .deb installs from before the apt repository (0.1.15 to 0.1.17) can update in the app once; the new version adds the apt source, and apt takes over from there.
+
 The updater downloads with its own HTTP client, so macOS does not quarantine the new app and Gatekeeper does not prompt again after an update. Each ad-hoc build has a new code signature, so macOS may ask again for any privacy permission Flint was granted. Replacing an app in `/Applications` that the user can't write to prompts for an administrator password.
 
 ## Developer ID and notarization

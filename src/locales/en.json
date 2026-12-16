@@ -359,6 +359,8 @@
   "“全部启动”会启动所有已安装的服务，它所使用的服务会先启动": "Start all starts every installed service; the services it uses start first",
   "意外停止时自动重启": "Restart if it stops unexpectedly",
   "运行中的服务意外退出时自动重新启动；短时间内反复失败时会停止重试并说明原因": "Starts it again when it exits on its own while running; after repeated failures in a short time, Flint stops retrying and says why",
+  "在终端运行以下命令安装新版本：": "To install it, run this in a terminal:",
+  "这个 Flint 通过 apt 安装，更新会随系统的其他更新一起通过 apt 送达。": "This copy of Flint was installed with apt, so its updates arrive through apt with your system's other updates.",
   "命令行": "Command line",
   "新的终端窗口可以直接运行 flint：{path}": "New terminal windows can run flint: {path}",
   "安装后，可以在终端中运行 flint，脚本和编程助手也可以用它管理服务。不需要管理员权限。": "Install it to run flint in a terminal, so scripts and coding agents can manage your services too. No admin rights needed.",

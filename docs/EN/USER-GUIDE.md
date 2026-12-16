@@ -28,7 +28,7 @@ The app declares macOS 13 as its minimum version. Installation and parsing have 
 Since 0.1.15, each GitHub release also carries Windows and Linux builds. They run custom services from a `launcher.yaml` like the Mac app does, and the built-in MinerU recipe (both releases) installs there too. MinerU uses ONNX Runtime on these systems instead of PyTorch: DirectML on Windows, and CPU or WebGPU on Linux. CI installs each release on Windows and Ubuntu and parses a test PDF with the flash tier every week. The standard and basic tiers, real documents and GPU acceleration have not been validated there yet. On Linux, MinerU needs glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35 or later).
 
 - **Windows 10/11 (x64):** `Flint-<version>-windows-x64-setup.exe` installs for the current user, without administrator rights. The installer is not code-signed yet, so SmartScreen may warn you; choose **More info → Run anyway**. WebView2 is installed if it is missing.
-- **Linux (x86-64):** `Flint-<version>-linux-amd64.AppImage` runs without installing (`chmod +x`, then open it). On Debian and Ubuntu, `Flint-<version>-linux-amd64.deb` installs it with a menu entry and puts `flint` on your PATH. The tray icon needs a desktop with tray support, such as KDE or GNOME with the AppIndicator extension. Without one, closing the window leaves Flint running, and opening Flint again brings it back.
+- **Linux (x86-64):** `Flint-<version>-linux-amd64.AppImage` runs without installing (`chmod +x`, then open it). On Debian and Ubuntu, install it with apt (see [Updates](#updates) or the README) or with `Flint-<version>-linux-amd64.deb`: either adds a menu entry and puts `flint` on your PATH. The tray icon needs a desktop with tray support, such as KDE or GNOME with the AppIndicator extension. Without one, closing the window leaves Flint running, and opening Flint again brings it back.
 
 Both include the `flint` [command line](CLI.md).
 
@@ -47,6 +47,14 @@ To start everything at once, use **Start all** (the play button above the servic
 ### Updates
 
 Flint checks its GitHub releases shortly after launch and twice a day. When a newer release is published, **Update to …** appears in the sidebar, the menu bar panel, and **Settings & storage → Updates**. One click downloads the update, verifies its signature, installs it, stops the services Flint started, and relaunches Flint; if services are running, Flint asks first. Turn off **Check for updates automatically** to only check by hand. Drafts are never offered. Builds released before in-app updates existed (0.1.13 and earlier) must be replaced by hand once.
+
+On Debian and Ubuntu, apt updates Flint instead, from Flint's signed apt repository: new versions come with `sudo apt upgrade` or the system's Software Updater, and Flint shows no update button. When a newer version is out, **Settings & storage → Updates** shows the command that installs it (`sudo apt update && sudo apt install --only-upgrade flint`), and `flint doctor` reports the install kind. From 0.1.18 on, the .deb adds the repository itself (`/etc/apt/sources.list.d/flint.sources` and its key in `/usr/share/keyrings/`), and removing the package removes both. To add it without the .deb:
+
+```sh
+sudo wget -qO /usr/share/keyrings/flint-archive-keyring.gpg https://puzihao2018.github.io/Flint/apt/flint.gpg
+printf 'Types: deb\nURIs: https://puzihao2018.github.io/Flint/apt\nSuites: stable\nComponents: main\nArchitectures: amd64\nSigned-By: /usr/share/keyrings/flint-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/flint.sources >/dev/null
+sudo apt update && sudo apt install flint
+```
 
 ### App catalog
 

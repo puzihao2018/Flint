@@ -59,6 +59,10 @@ type UpdateStatus = {
   version?: string | null;
   notes?: string | null;
   releaseUrl?: string | null;
+  /** "apt" when apt updates this install: no in-app download or install. */
+  managedBy?: "apt" | null;
+  /** The command that installs the update where Flint does not. */
+  updateCommand?: string | null;
   downloaded: number;
   total?: number | null;
   error?: EngineMessage | null;
@@ -812,7 +816,7 @@ function App() {
           })
         : t("正在下载更新…");
   const updateButton = (className: string) =>
-    update?.state === "available" || updating ? (
+    !update?.managedBy && (update?.state === "available" || updating) ? (
       <button
         className={className}
         disabled={updating}
@@ -1953,6 +1957,27 @@ function App() {
                   {d(update.error)}
                 </p>
               )}
+              {update?.managedBy === "apt" &&
+                update.state === "available" &&
+                update.updateCommand && (
+                  <div className="apt-update" role="status">
+                    <p>{t("在终端运行以下命令安装新版本：")}</p>
+                    <div className="apt-command">
+                      <code>{update.updateCommand}</code>
+                      <button
+                        className="icon-button"
+                        title={t("复制")}
+                        onClick={() => void copy(update.updateCommand ?? "")}
+                      >
+                        {copied === update.updateCommand ? (
+                          <Check size={16} />
+                        ) : (
+                          <Copy size={16} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
               <div className="update-actions">
                 {updateButton("button primary small")}
                 <button
@@ -1981,17 +2006,27 @@ function App() {
                   </button>
                 )}
               </div>
-              <label className="update-toggle">
-                <input
-                  type="checkbox"
-                  checked={preferences.checkUpdates ?? true}
-                  onChange={(event) =>
-                    void toggleUpdateChecks(event.target.checked)
-                  }
-                />
-                {t("自动检查更新")}
-              </label>
-              <p>{t("更新从 GitHub 发布页下载，安装前会校验签名。")}</p>
+              {update?.managedBy === "apt" ? (
+                <p>
+                  {t(
+                    "这个 Flint 通过 apt 安装，更新会随系统的其他更新一起通过 apt 送达。",
+                  )}
+                </p>
+              ) : (
+                <>
+                  <label className="update-toggle">
+                    <input
+                      type="checkbox"
+                      checked={preferences.checkUpdates ?? true}
+                      onChange={(event) =>
+                        void toggleUpdateChecks(event.target.checked)
+                      }
+                    />
+                    {t("自动检查更新")}
+                  </label>
+                  <p>{t("更新从 GitHub 发布页下载，安装前会校验签名。")}</p>
+                </>
+              )}
             </div>
             <div className="settings-card catalog-card">
               <h3>{t("应用目录")}</h3>

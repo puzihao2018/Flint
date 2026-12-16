@@ -4,6 +4,13 @@
       "deb",
       "appimage"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "shortDescription": "Run local AI tools and services without the terminal",
+    "longDescription": "Flint installs, starts and keeps local tools and servers (such as MinerU, llama.cpp server and ComfyUI) running from a desktop app, with a command line and an agent API for the same services.",
+    "linux": {
+      "deb": {
+        "section": "utils"
+      }
+    }
   }
 }

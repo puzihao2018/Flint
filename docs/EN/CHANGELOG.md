@@ -26,6 +26,8 @@ Sizes follow the build: the app catalog, package page and `flint catalog` show t
 
 Fixed: in-app updates of Flint installed from the Linux .deb failed with "invalid updater binary format", because the update manifest offered only the AppImage. Releases now also sign the .deb and list it for .deb installs (installed through dpkg, which asks for your password); AppImage installs update as before.
 
+Install with apt on Debian and Ubuntu. Flint now has a signed apt repository (https://puzihao2018.github.io/Flint/apt), and the .deb adds it itself, the way Chrome and VS Code do, so new versions arrive with `apt upgrade` and the system's update prompt; removing the package removes the source. The README shows the copy-paste setup. In a .deb install, Flint no longer downloads or installs its own updates: Settings shows that apt updates it and, when a newer version is out, the command that installs it. `flint doctor` reports the install kind (deb, appimage, dmg, nsis) and what updates it. The AppImage, macOS and Windows builds keep the in-app updater. .deb installs of 0.1.15 to 0.1.17 update in the app once more, to the version that adds the apt source.
+
 A dark theme. Flint follows the system's light or dark setting, or choose **Light** or **Dark** in Settings → Appearance; the main window, the quick panel and the title bar all follow.
 
 ## 0.1.17 — 2026-12-15

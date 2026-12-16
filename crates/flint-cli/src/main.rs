@@ -353,7 +353,14 @@ fn main() -> ExitCode {
         Command::Recipe { command } => recipe::run(command, data_dir, json),
         Command::Catalog { refresh } => catalog(&root, refresh),
         Command::CatalogOnline { state } => catalog_online(&root, state),
-        Command::Doctor => Ok(flint_core::engine::doctor()),
+        Command::Doctor => {
+            let mut report = flint_core::engine::doctor();
+            report["flint"] = json!({
+                "version": env!("CARGO_PKG_VERSION"),
+                "install": flint_platform::install::current(),
+            });
+            Ok(report)
+        }
         command => run(&root, command, json),
     };
     report(json, result, printer)
@@ -1272,6 +1279,17 @@ fn print_catalog(packages: &Value) {
 }
 
 fn print_doctor(d: &Value) {
+    let install = &d["flint"]["install"];
+    let updates = match (install["kind"].as_str(), install["updatedBy"].as_str()) {
+        (_, Some("apt")) => format!("updates through apt: {}", text(&install["updateCommand"])),
+        (Some("other"), _) => "not installed from a release".into(),
+        _ => "updates itself from GitHub releases".into(),
+    };
+    println!(
+        "flint:       {} ({} install, {updates})",
+        text(&d["flint"]["version"]),
+        text(&install["kind"])
+    );
     let mut system = format!("{} {}", text(&d["os"]), text(&d["arch"]));
     if let Some(glibc) = d["glibc"].as_str() {
         system += &format!(", glibc {glibc}");
