@@ -12,6 +12,12 @@ With TAURI_SIGNING_PRIVATE_KEY set, the installer and AppImage also get the
 the updater installs an update in the format Flint was installed from: a
 .deb install takes the .deb (through dpkg), an AppImage takes the AppImage.
 macOS uses scripts/release-macos.py.
+
+With APT_GPG_PRIVATE_KEY set (the apt repository key, see
+scripts/build-apt-repo.py), the .deb also installs Flint's apt source and its
+public key, the way Chrome and VS Code do: one .deb install is enough for later
+versions to arrive through `apt upgrade`, and removing the package removes
+both. FLINT_APT_URL overrides the repository address (CI tests use a local one).
 """
 import argparse
 import hashlib
@@ -22,8 +28,37 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+APT_URL = "https://puzihao2018.github.io/Flint/apt"
+APT_KEYRING = "/usr/share/keyrings/flint-archive-keyring.gpg"
+APT_SOURCES = "/etc/apt/sources.list.d/flint.sources"
+
+
+def apt_source_files(key, url, folder):
+    """The keyring and deb822 source the .deb installs, written into `folder`."""
+    with tempfile.TemporaryDirectory() as home:
+        os.chmod(home, 0o700)
+        gpg = ["gpg", "--homedir", home, "--batch", "--yes"]
+        subprocess.run([*gpg, "--import"], input=key.encode(), check=True, capture_output=True)
+        public = subprocess.check_output([*gpg, "--export"])
+    if not public:
+        raise SystemExit("APT_GPG_PRIVATE_KEY holds no key")
+    keyring = folder / "flint-archive-keyring.gpg"
+    keyring.write_bytes(public)
+    sources = folder / "flint.sources"
+    sources.write_text(
+        "# Flint's apt repository, added by the flint package. Removing the\n"
+        "# package removes this file. See https://github.com/puzihao2018/Flint\n"
+        "Types: deb\n"
+        f"URIs: {url}\n"
+        "Suites: stable\n"
+        "Components: main\n"
+        "Architectures: amd64\n"
+        f"Signed-By: {APT_KEYRING}\n"
+    )
+    return {APT_KEYRING: str(keyring), APT_SOURCES: str(sources)}
 
 
 def run(*args, **kwargs):
@@ -34,6 +69,7 @@ def run(*args, **kwargs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--require-updater", action="store_true", help="Fail unless TAURI_SIGNING_PRIVATE_KEY is set")
+    parser.add_argument("--require-apt", action="store_true", help="Fail unless APT_GPG_PRIVATE_KEY is set (Linux)")
     args = parser.parse_args()
     system = platform.system()
     if system == "Windows":
@@ -49,10 +85,25 @@ def main():
         parser.error("--require-updater needs TAURI_SIGNING_PRIVATE_KEY (see docs/EN/MACOS-RELEASE.md, In-app updates)")
     run(sys.executable, "scripts/check-version.py")
     command = ["npm", "run", "tauri", "--", "build", "--bundles", *bundles]
+    config = {"bundle": {}}
     if not sign_updates:
         print("TAURI_SIGNING_PRIVATE_KEY is not set: building without in-app update signatures")
-        command += ["--config", json.dumps({"bundle": {"createUpdaterArtifacts": False}})]
+        config["bundle"]["createUpdaterArtifacts"] = False
+    apt_key = os.environ.get("APT_GPG_PRIVATE_KEY", "").strip() if system == "Linux" else ""
+    apt_url = os.environ.get("FLINT_APT_URL") or APT_URL
+    if system == "Linux" and not apt_key:
+        if args.require_apt:
+            parser.error("--require-apt needs APT_GPG_PRIVATE_KEY")
+        print("APT_GPG_PRIVATE_KEY is not set: the .deb will not add Flint's apt source")
+    apt_folder = tempfile.TemporaryDirectory()
+    if apt_key:
+        files = apt_source_files(apt_key, apt_url, Path(apt_folder.name))
+        config["bundle"]["linux"] = {"deb": {"files": files}}
+        print("The .deb adds the apt source", apt_url)
+    if config["bundle"]:
+        command += ["--config", json.dumps(config)]
     run(*command, "--", "--locked", env={**os.environ, "APPIMAGE_EXTRACT_AND_RUN": "1"})
+    apt_folder.cleanup()
 
     version = json.loads((ROOT / "package.json").read_text())["version"]
     metadata = json.loads(subprocess.check_output(
@@ -84,6 +135,7 @@ def main():
             shutil.copy2(signature, destination / (target + ".sig"))
             produced.append(target + ".sig")
     info = {"version": version, "platform": name, "inAppUpdate": sign_updates, "codeSigning": "none",
+            **({"aptSource": apt_url if apt_key else None} if system == "Linux" else {}),
             "uv": json.loads((ROOT / "scripts/uv.lock.json").read_text())["version"],
             "rust": subprocess.check_output(["rustc", "--version"], text=True).strip(),
             "node": subprocess.check_output(["node", "--version"], text=True, shell=sys.platform == "win32").strip()}

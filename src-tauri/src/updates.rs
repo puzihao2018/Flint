@@ -8,7 +8,12 @@
 //! signature against the public key compiled into the app before anything is
 //! installed. Drafts are never offered, so a release reaches users only once
 //! it has been reviewed and published.
+//!
+//! A Linux `.deb` install is the exception: apt updates it from Flint's apt
+//! repository, so Flint only says that a newer version exists and which
+//! command installs it, and never replaces itself.
 use flint_core::{engine::Engine, message::Message, msg};
+use flint_platform::install::{self, UpdatedBy};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::sync::{
@@ -55,6 +60,11 @@ pub struct UpdateStatus {
     pub error: Option<Message>,
     /// Unix seconds of the last finished check.
     pub checked_at: Option<u64>,
+    /// "apt" when the system package manager updates this install; Flint
+    /// then offers no download or install of its own.
+    pub managed_by: Option<String>,
+    /// The command that installs the update, for installs Flint does not update.
+    pub update_command: Option<String>,
 }
 
 #[derive(Default)]
@@ -140,6 +150,21 @@ fn fetch_releases() -> Result<Vec<GithubRelease>, Message> {
 }
 
 impl Updates {
+    pub fn new() -> Self {
+        let install = install::current();
+        let updates = Self::default();
+        {
+            let mut status = updates.status.lock().unwrap();
+            if install.updated_by == UpdatedBy::Apt {
+                status.managed_by = Some("apt".into());
+                status.update_command = install.update_command.clone();
+            }
+        }
+        updates
+    }
+    fn managed_by_apt(&self) -> bool {
+        self.status.lock().unwrap().managed_by.is_some()
+    }
     pub fn status(&self) -> UpdateStatus {
         self.status.lock().unwrap().clone()
     }
@@ -158,6 +183,9 @@ impl Updates {
 pub async fn check(app: AppHandle) -> UpdateStatus {
     let updates = app.state::<Updates>();
     let current = app.package_info().version.to_string();
+    if updates.managed_by_apt() {
+        return check_apt(&app, current).await;
+    }
     if !configured(&app) {
         updates.publish(&app, |s| {
             s.state = UpdateState::Unconfigured;
@@ -209,6 +237,50 @@ pub async fn check(app: AppHandle) -> UpdateStatus {
     updates.status()
 }
 
+/// For installs apt updates: only finds whether a newer release exists, so
+/// Flint can show the apt command. Nothing is downloaded.
+async fn check_apt(app: &AppHandle, current: String) -> UpdateStatus {
+    let updates = app.state::<Updates>();
+    if updates.busy.swap(true, Ordering::SeqCst) {
+        return updates.status();
+    }
+    updates.publish(app, |s| {
+        s.state = UpdateState::Checking;
+        s.current = current;
+        s.error = None;
+    });
+    let result = tauri::async_runtime::spawn_blocking(fetch_releases)
+        .await
+        .map_err(Message::raw)
+        .and_then(|r| r);
+    let installed = app.package_info().version.clone();
+    updates.publish(app, |s| {
+        s.checked_at = Some(now());
+        match result {
+            Ok(releases) => match newest_release(&releases, INCLUDE_PRERELEASES)
+                .filter(|c| c.version > installed)
+            {
+                Some(candidate) => {
+                    s.state = UpdateState::Available;
+                    s.version = Some(candidate.version.to_string());
+                    s.release_url = Some(candidate.page);
+                }
+                None => {
+                    s.state = UpdateState::UpToDate;
+                    s.version = None;
+                    s.release_url = None;
+                }
+            },
+            Err(error) => {
+                s.state = UpdateState::Failed;
+                s.error = Some(msg!("update.check_failed", error = error));
+            }
+        }
+    });
+    updates.busy.store(false, Ordering::SeqCst);
+    updates.status()
+}
+
 async fn find_update(app: &AppHandle) -> Result<Option<(Update, String)>, Message> {
     let releases = tauri::async_runtime::spawn_blocking(fetch_releases)
         .await
@@ -251,6 +323,10 @@ async fn find_update(app: &AppHandle) -> Result<Option<(Update, String)>, Messag
 /// stops the managed services and relaunches Flint.
 pub async fn install(app: AppHandle) -> Result<(), Message> {
     let updates = app.state::<Updates>();
+    if updates.managed_by_apt() {
+        let command = updates.status().update_command.unwrap_or_default();
+        return Err(msg!("update.managed_by_apt", command = command));
+    }
     let Some(update) = updates.pending.lock().unwrap().clone() else {
         return Err(msg!("update.nothing_to_install"));
     };
@@ -325,10 +401,12 @@ pub fn schedule(app: AppHandle) {
     std::thread::spawn(move || {
         std::thread::sleep(FIRST_CHECK_DELAY);
         loop {
-            let enabled = app
-                .state::<crate::preferences::PreferenceStore>()
-                .get()
-                .check_updates;
+            // apt installs only get a notice, which has no setting of its own.
+            let enabled = app.state::<Updates>().managed_by_apt()
+                || app
+                    .state::<crate::preferences::PreferenceStore>()
+                    .get()
+                    .check_updates;
             if enabled {
                 tauri::async_runtime::block_on(check(app.clone()));
             }

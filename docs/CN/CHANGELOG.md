@@ -24,6 +24,8 @@ Python 应用支持 NVIDIA 版本。配方可以为某个变体提供单独的�
 
 修复：通过 Linux .deb 安装的 Flint 应用内更新失败，提示 “invalid updater binary format”，原因是更新清单只提供了 AppImage。现在发布时也会为 .deb 签名，并为 .deb 安装提供 .deb 更新（通过 dpkg 安装，会要求输入密码）；AppImage 安装的更新方式不变。
 
+在 Debian 和 Ubuntu 上通过 apt 安装。Flint 现在有签名的 apt 软件源（https://puzihao2018.github.io/Flint/apt），.deb 会像 Chrome 和 VS Code 一样自行添加它，新版本会随 `apt upgrade` 和系统更新提示送达；卸载软件包时一并移除软件源。README 中有可直接复制的设置命令。通过 .deb 安装的 Flint 不再自行下载或安装更新：设置页会说明由 apt 更新，有新版本时显示安装命令。`flint doctor` 会报告安装方式（deb、appimage、dmg、nsis）以及由谁更新。AppImage、macOS 和 Windows 版继续使用应用内更新。0.1.15 至 0.1.17 的 .deb 安装还会在应用内更新一次，更新到会添加 apt 软件源的版本。
+
 ## 0.1.17 — 2026-12-15
 
 上手更简单。应用市场中的 **安装** 会添加服务并立即开始安装，服务页显示进度和剩余步骤；只有应用有多个版本时才显示版本选择。运行中的服务会显示 **如何使用**：可复制的示例（`curl` 命令、兼容 OpenAI 的 Base URL 或 MCP 客户端配置），以及打开网页或 API 文档的按钮；`flint get` 和 `flint get --json`（`usage`）提供相同内容。新服务的名称不再包含版本（"Docling Serve"，版本显示在旁边；第二个服务为 "Docling Serve 2"，ID 为 `docling-2`），因为版本可以切换；已有服务保留原名称。用词更直白："可在这台电脑上运行 · CPU / Apple GPU / NVIDIA GPU"，大小以 GB 显示，启动/停止合并为一个按钮，应用卡片显示占用空间，字母图标按类别着色。

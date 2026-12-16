@@ -12,7 +12,7 @@
 
 - **macOS：** `/Applications/Flint.app/Contents/MacOS/flint`。加入 PATH：`sudo ln -s /Applications/Flint.app/Contents/MacOS/flint /usr/local/bin/flint`。
 - **Windows：** `%LOCALAPPDATA%\Flint\flint.exe`（安装目录）。
-- **Linux：** 使用 .deb 安装时为 `/usr/bin/flint`；使用 AppImage 时请从源码构建（`cargo install --path crates/flint-cli`）。
+- **Linux：** 使用 .deb 或 apt 安装时为 `/usr/bin/flint`；使用 AppImage 时请从源码构建（`cargo install --path crates/flint-cli`）。
 
 ## 命令
 

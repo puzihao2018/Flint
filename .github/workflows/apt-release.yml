@@ -1,0 +1,17 @@
+name: Publish the apt repository
+# The apt repository is part of the website (pages.yml builds it from the
+# published releases). A release event's ref is the tag, which may not deploy
+# Pages, so publishing a release reruns the website workflow on main instead.
+on:
+  release:
+    types: [published]
+permissions:
+  actions: write
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rebuild the website and apt repository on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

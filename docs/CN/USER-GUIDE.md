@@ -29,7 +29,7 @@ Flint 面向希望通过图形界面托管服务的用户。对于提供清单�
 从 0.1.15 起，每个 GitHub Release 都会同时提供 Windows 和 Linux 版本。它们和 Mac 版一样可以运行 `launcher.yaml` 描述的自定义服务，内置的 MinerU 配方（两个版本）也可以安装。在这些系统上 MinerU 使用 ONNX Runtime 而不是 PyTorch：Windows 上用 DirectML，Linux 上用 CPU 或 WebGPU。CI 每周在 Windows 和 Ubuntu 上安装每个版本，并用 flash 档位解析测试 PDF；standard 和 basic 档位、真实文档和 GPU 加速尚未在这些系统上验证。Linux 上的 MinerU 需要 glibc 2.34 或更新版本（Ubuntu 22.04、Debian 12、Fedora 35 及以上）。
 
 - **Windows 10/11（x64）：** `Flint-<版本>-windows-x64-setup.exe` 为当前用户安装，不需要管理员权限。安装包暂未代码签名，SmartScreen 可能提示风险，选择「更多信息 → 仍要运行」。缺少 WebView2 时会自动安装。
-- **Linux（x86-64）：** `Flint-<版本>-linux-amd64.AppImage` 无需安装（`chmod +x` 后打开）。Debian 和 Ubuntu 可使用 `Flint-<版本>-linux-amd64.deb` 安装，会添加菜单项并把 `flint` 放到 PATH。托盘图标需要桌面环境支持托盘，例如 KDE，或安装了 AppIndicator 扩展的 GNOME；没有托盘时，关闭窗口后 Flint 继续运行，再次打开 Flint 即可回到窗口。
+- **Linux（x86-64）：** `Flint-<版本>-linux-amd64.AppImage` 无需安装（`chmod +x` 后打开）。Debian 和 Ubuntu 可通过 apt（见[更新](#更新)或 README）或 `Flint-<版本>-linux-amd64.deb` 安装，都会添加菜单项并把 `flint` 放到 PATH。托盘图标需要桌面环境支持托盘，例如 KDE，或安装了 AppIndicator 扩展的 GNOME；没有托盘时，关闭窗口后 Flint 继续运行，再次打开 Flint 即可回到窗口。
 
 两者都包含 `flint` [命令行](CLI.md)。
 
@@ -48,6 +48,14 @@ Flint 面向希望通过图形界面托管服务的用户。对于提供清单�
 ### 更新
 
 Flint 启动后不久以及每天两次检查 GitHub Release。发布新版本后，侧栏、菜单栏面板和「设置与存储 → 更新」会出现「更新到 …」。点击一次即下载更新、校验签名、安装、停止 Flint 启动的服务并重启 Flint；有服务在运行时会先确认。关闭「自动检查更新」后只在手动点击时检查。草稿 Release 不会被推送。应用内更新出现之前的版本（0.1.13 及更早）需要手动替换一次。
+
+在 Debian 和 Ubuntu 上，Flint 改由 apt 从 Flint 的签名 apt 软件源更新：新版本通过 `sudo apt upgrade` 或系统的“软件更新器”送达，Flint 不显示更新按钮。有新版本时，「设置与存储 → 更新」会显示安装命令（`sudo apt update && sudo apt install --only-upgrade flint`），`flint doctor` 会报告安装方式。从 0.1.18 起，.deb 会自行添加这个软件源（`/etc/apt/sources.list.d/flint.sources` 及 `/usr/share/keyrings/` 中的公钥），卸载软件包时一并移除。不通过 .deb 添加：
+
+```sh
+sudo wget -qO /usr/share/keyrings/flint-archive-keyring.gpg https://puzihao2018.github.io/Flint/apt/flint.gpg
+printf 'Types: deb\nURIs: https://puzihao2018.github.io/Flint/apt\nSuites: stable\nComponents: main\nArchitectures: amd64\nSigned-By: /usr/share/keyrings/flint-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/flint.sources >/dev/null
+sudo apt update && sudo apt install flint
+```
 
 ### 应用目录
 

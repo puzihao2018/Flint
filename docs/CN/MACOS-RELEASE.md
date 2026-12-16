@@ -48,6 +48,12 @@ Flint 通过 [Tauri updater](https://v2.tauri.app/plugin/updater/) 从 GitHub Re
 
 只有标签构建能读取这两个 Secret，缺少时构建失败。`scripts/updater-manifest.py` 会拒绝其他密钥签名或绑定其他版本的压缩包。本地构建如需签名，在 `npm run release:mac` 前导出这两个环境变量。
 
+### apt 软件源（Linux）
+
+Debian 和 Ubuntu 上的安装由 apt 更新，而不是应用内更新。`.github/workflows/pages.yml` 用最新三个已发布 Release 的 .deb 构建签名的 apt 软件源（`scripts/build-apt-repo.py`），发布在 https://puzihao2018.github.io/Flint/apt，公钥位于 `/apt/flint.gpg`。发布 Release 时会在 main 上重新运行该工作流（`apt-release.yml`）。Release 中的 .deb 会自行安装对应的 apt 软件源和公钥。两者都使用 `APT_GPG_PRIVATE_KEY` Secret：一个无密码、ASCII 格式的 GPG 私钥，与 updater 密钥分开（`gpg --quick-gen-key "Flint apt repository" ed25519 sign never`，然后 `gpg --armor --export-secret-keys <id> | gh secret set APT_GPG_PRIVATE_KEY`）。请备份：换新密钥需要每个 apt 用户重新获取公钥。缺少该 Secret 时不发布软件源，Release 中的 .deb 也不会添加软件源，但发布构建仍会成功。Pull request 会用临时密钥构建 .deb，并在干净的 Ubuntu 容器中测试通过 apt 安装、升级和卸载（`scripts/smoke/apt-channel.sh`）。
+
+Release 的 `latest.json` 仍包含已签名的 .deb（`linux-x86_64-deb`），因此 apt 软件源出现之前的 .deb 安装（0.1.15 至 0.1.17）可以在应用内更新一次；新版本会添加 apt 软件源，之后由 apt 接管。
+
 更新由 updater 自带的 HTTP 客户端下载，macOS 不会给新应用加隔离属性，更新后 Gatekeeper 不会再次弹窗。每个 ad-hoc 构建的代码签名都不同，macOS 可能会重新询问 Flint 已获得的隐私权限。如果当前用户无法写入 `/Applications` 中的应用，替换时会要求输入管理员密码。
 
 ## Developer ID 签名与公证

@@ -112,9 +112,21 @@ MCP 服务通过 Streamable HTTP 提供，任何 MCP 客户端都能按 URL 连�
 | --- | --- |
 | macOS 13+，Apple Silicon | [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-macOS-arm64.dmg)：打开后将 Flint 拖入「应用程序」 |
 | Windows 10/11，x64 | [安装程序（.exe）](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-windows-x64-setup.exe)：为当前用户安装，无需管理员权限 |
-| Linux x86-64 | Debian/Ubuntu 用 [.deb](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.deb)，或使用 [AppImage](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.AppImage)（`chmod +x` 后运行） |
+| Linux x86-64 | Debian/Ubuntu：[通过 apt 安装](#linux通过-apt-安装)（推荐）或使用 [.deb](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.deb)。其他发行版：[AppImage](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-linux-amd64.AppImage)（`chmod +x` 后运行） |
 
-每个版本都包含 [`flint` 命令行](CLI.md)，并可从 GitHub Release 自动更新，安装前会校验更新包签名。
+每个版本都包含 [`flint` 命令行](CLI.md)。Mac、Windows 和 AppImage 版会从 GitHub Release 自动更新，安装前校验更新包签名；在 Debian 和 Ubuntu 上，Flint 由 apt 随系统其他软件一起更新。
+
+### Linux：通过 apt 安装
+
+在 Debian、Ubuntu 及其衍生发行版上，添加一次 Flint 的签名 apt 软件源，之后新版本会随系统更新一起送达：
+
+```sh
+sudo wget -qO /usr/share/keyrings/flint-archive-keyring.gpg https://puzihao2018.github.io/Flint/apt/flint.gpg
+printf 'Types: deb\nURIs: https://puzihao2018.github.io/Flint/apt\nSuites: stable\nComponents: main\nArchitectures: amd64\nSigned-By: /usr/share/keyrings/flint-archive-keyring.gpg\n' | sudo tee /etc/apt/sources.list.d/flint.sources >/dev/null
+sudo apt update && sudo apt install flint
+```
+
+手动安装 .deb 的效果相同：从 0.1.18 起，软件包会自行添加这个软件源，`sudo apt remove flint` 会将其一并移除。
 
 > [!NOTE]
 > **安装包暂未进行代码签名。** Mac 版采用 ad-hoc 签名，尚未经过 Apple 公证，首次打开会被拦截：请在「系统设置 → 隐私与安全性」中点击「仍要打开」。Windows 上 SmartScreen 可能提示风险，选择「更多信息 → 仍要运行」。如需确认文件完整，可对照发布页的 SHA-256 校验值。暂不支持 Intel Mac。安装、兼容性与卸载说明见[使用指南](USER-GUIDE.md)。

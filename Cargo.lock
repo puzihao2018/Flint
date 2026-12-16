@@ -3856,6 +3856,7 @@ version = "0.1.17"
 dependencies = [
  "ctrlc",
  "flint-core",
+ "flint-platform",
  "open",
  "reqwest 0.12.28",
  "semver",

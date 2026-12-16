@@ -5,6 +5,7 @@ on:
     paths:
       - "registry/**"
       - "scripts/build-catalog-index.py"
+      - "scripts/build-apt-repo.py"
       - "website/**"
       - "*.md"
       - "docs/**"
@@ -18,6 +19,7 @@ on:
     paths:
       - "registry/**"
       - "scripts/build-catalog-index.py"
+      - "scripts/build-apt-repo.py"
       - "website/**"
       - "*.md"
       - "docs/**"
@@ -69,6 +71,28 @@ jobs:
           fi
           npx --yes @tauri-apps/cli@2.12.4 signer sign dist-site/catalog/v1/index.json
           test -s dist-site/catalog/v1/index.json.sig
+      # Flint's apt repository at /apt: the .debs of the newest three published
+      # releases, signed with the apt key. Pull request runs build and sign it
+      # too (a dry run), but only main deploys it. Publishing a release runs
+      # this workflow on main (apt-release.yml).
+      - name: Build the apt repository
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$APT_GPG_PRIVATE_KEY" ]; then
+            echo "::notice::APT_GPG_PRIVATE_KEY is not set, so the apt repository is not published"
+            exit 0
+          fi
+          command -v apt-ftparchive >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils; }
+          debs="$RUNNER_TEMP/debs"
+          mkdir -p "$debs"
+          for tag in $(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" \
+              --jq '[.[] | select(.draft | not) | select(any(.assets[]; .name | endswith("-linux-amd64.deb")))] | .[:3] | .[].tag_name'); do
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*-linux-amd64.deb' --dir "$debs"
+          done
+          python3 scripts/build-apt-repo.py "$debs" dist-site/apt --keep 3
+          du -sh dist-site/apt
       - name: Leave unsigned indexes out of previews
         if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
         run: rm -rf dist-site/catalog
