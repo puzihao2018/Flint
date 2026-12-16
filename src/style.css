@@ -1442,6 +1442,22 @@ html[lang="en"] .sidebar {
   font-size: 10px;
   color: var(--t-8a7445);
 }
+.agent-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 12px;
+}
+.agent-link .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.agent-link small {
+  color: var(--t-8c9680);
+  font-size: 11px;
+}
 .market-empty {
   margin-top: 30px;
   color: var(--t-8c9680);

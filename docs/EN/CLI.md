@@ -44,6 +44,7 @@ The app ships `flint` next to itself. To put it on your PATH, use **Settings →
 | `flint model <id> <path-or-repo>` | Choose the model a built-in service loads (llama.cpp): an absolute path to a `.gguf` file or a Hugging Face repository id; `--clear` removes it |
 | `flint port <id> <port>` | Move a stopped service to another port. When a start fails because its port is taken, the error carries a free `suggestedPort` (in `--json` output under `error.params`) |
 | `flint mcp-config <id>` | Print a paste-ready MCP client entry (`mcpServers` with the service URL) for an MCP service |
+| `flint agent-guide` | Print a short guide for coding agents (find, install, start and call a tool; what each error code means), built from this command set. The same text, ready to save as a skill, is [AGENT-GUIDE.md](AGENT-GUIDE.md) |
 | `flint connect <id> <other>` | Let a service use another, e.g. `flint connect open-webui llama-cpp` (`--uses <what>` when several fit, `--off` to disconnect). Used from its next start; the other service's current address is read at every start |
 | `flint option <id> <name> on\|off` | Change one of a built-in service's settings (listed by `flint catalog`), e.g. `flint option open-webui keep-admin-settings on`. Used from its next start |
 | `flint auto-start <id> on\|off` | Start it whenever Flint (the app or `flint serve`) starts, or stop doing so |

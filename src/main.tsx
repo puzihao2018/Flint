@@ -2683,6 +2683,24 @@ function App() {
                           )}
                         </div>
                       ))}
+                      <div className="agent-link">
+                        <button
+                          className="text-button"
+                          onClick={() =>
+                            void invoke("open_agent_guide").catch((e) =>
+                              setError(shown(e)),
+                            )
+                          }
+                        >
+                          {t("让智能体使用它")}
+                          <ArrowUpRight size={13} />
+                        </button>
+                        <small>
+                          {t(
+                            "给编程智能体的说明：用 flint 命令查找、启动和调用这里的服务。也可以让智能体运行 flint agent-guide。",
+                          )}
+                        </small>
+                      </div>
                     </div>
                   )}
                 {packageOf(current.config)?.uses?.map((what) => {

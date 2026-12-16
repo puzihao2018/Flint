@@ -225,6 +225,12 @@ fn save_diagnostics(core: State<Core>) -> Result<String, Message> {
     let _ = open::that(&dir);
     Ok(path.display().to_string())
 }
+/// The guide for coding agents (`flint agent-guide`), as a ready-to-copy skill file.
+#[tauri::command]
+fn open_agent_guide() -> Result<(), Message> {
+    open::that("https://github.com/puzihao2018/Flint/blob/main/docs/EN/AGENT-GUIDE.md")
+        .map_err(Message::raw)
+}
 /// The new-issue page, whose bug form asks for the diagnostics.
 #[tauri::command]
 fn open_issue() -> Result<(), Message> {
@@ -629,6 +635,7 @@ fn main() {
             host_info,
             save_diagnostics,
             open_issue,
+            open_agent_guide,
             get_preferences,
             set_language,
             open_service,
