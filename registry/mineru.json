@@ -128,7 +128,7 @@
       "change": "minor",
       "python": "3.12.12",
       "releaseUrl": "https://github.com/opendatalab/MinerU/releases/tag/mineru-4.4.6-released",
-      "notes": "Same /v1/tasks protocol as 4.1. Long pages are now split into pages by default, and layout and table recognition are better. Needs macOS 14 or newer.",
+      "notes": "Same /v1/tasks protocol as 4.1, so 4.1 clients work unchanged. Long documents are now split into pages by default, and each file must finish within one hour (the new task timeout). Better layout and table recognition. Needs macOS 14 or newer.",
       "requires": {
         "macos": "14.0"
       }

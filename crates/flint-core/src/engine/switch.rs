@@ -68,6 +68,10 @@ pub struct VersionChoice {
     pub available: bool,
     /// Switching keeps the current data folder.
     pub same_data: bool,
+    /// Why this machine can't run the release (e.g. it needs a newer macOS);
+    /// listed so the catalog looks complete, but it can't be chosen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<crate::message::Message>,
     /// Measured disk use of this build here, when CI measured it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bytes: Option<u64>,
@@ -110,17 +114,26 @@ impl Engine {
             if list.iter().any(|v: &VersionChoice| v.runtime == reference) {
                 return;
             }
+            let installed_here = installed
+                .iter()
+                .any(|(v, x)| reference == runtimes::reference(&c.recipe, v, x));
             list.push(VersionChoice {
                 version: version.into(),
                 variant: variant.into(),
                 current: c.runtime.as_deref() == Some(reference.as_str()),
                 previous: c.previous_runtime.as_deref() == Some(reference.as_str()),
-                installed: installed
-                    .iter()
-                    .any(|(v, x)| reference == runtimes::reference(&c.recipe, v, x)),
+                installed: installed_here,
                 available,
                 same_data: recipes::data_compat(recipe, version) == group,
                 label: label.into(),
+                unavailable: if installed_here {
+                    None
+                } else {
+                    releases
+                        .iter()
+                        .find(|r| r["version"] == version)
+                        .and_then(|r| recipes::release_requires(r, hardware()))
+                },
                 runtime: reference,
                 bytes: releases
                     .iter()
@@ -141,11 +154,6 @@ impl Engine {
         }
         for r in &releases {
             let version = r["version"].as_str().unwrap_or_default();
-            // A release this machine cannot run (e.g. too old a macOS) is
-            // not offered; one already installed still shows below.
-            if recipes::release_requires(r, hardware()).is_some() {
-                continue;
-            }
             if let Some(variant) = variant {
                 push(
                     version,

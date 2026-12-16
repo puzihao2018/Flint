@@ -71,14 +71,14 @@ pub fn catalog() -> Vec<Value> {
             let platform = recipes::platform_key(&hardware().os, &hardware().arch);
             // The size of the build Flint would install here, per release.
             let variant = p["availability"]["variant"].as_str().map(str::to_owned);
-            // A release this machine can't run (it needs a newer OS than the
-            // package does) is left out, so the newest one offered runs here.
-            if let Some(releases) = p["releases"].as_array_mut() {
-                releases.retain(|r| recipes::release_requires(r, hardware()).is_none());
-            }
             for release in p["releases"].as_array_mut().into_iter().flatten() {
                 release["size"] = recipes::measured_size(release, &platform, variant.as_deref())
                     .unwrap_or(Value::Null);
+                // A release this machine can't run although the package can
+                // (it needs a newer OS): listed, with the reason, never the default.
+                if let Some(why) = recipes::release_requires(release, hardware()) {
+                    release["unavailable"] = serde_json::to_value(why).unwrap_or(Value::Null);
+                }
             }
             recipes::annotate_checks(&mut p, &platform, recipes::today());
             p

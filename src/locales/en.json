@@ -156,6 +156,7 @@
   "4.0.12 · Compatible with older clients": "4.0.12 · Compatible with older clients",
   "Includes /v1/uploads and /v1/parse/jobs for llm-for-zotero 3.9.15.": "Includes /v1/uploads and /v1/parse/jobs for llm-for-zotero 3.9.15.",
   "Uses the new /v1/tasks protocol; the client must support MinerU 4.1.": "Uses the new /v1/tasks protocol; the client must support MinerU 4.1.",
+  "Same /v1/tasks protocol as 4.1, so 4.1 clients work unchanged. Long documents are now split into pages by default, and each file must finish within one hour (the new task timeout). Better layout and table recognition. Needs macOS 14 or newer.": "Same /v1/tasks protocol as 4.1, so 4.1 clients work unchanged. Long documents are now split into pages by default, and each file must finish within one hour (the new task timeout). Better layout and table recognition. Needs macOS 14 or newer.",
   "尚无日志。安装或启动后，输出会显示在这里。": "No logs yet. Output will appear here after installation or startup.",
   "应用 {id} · {version}": "App {id} · {version}",
   "工具架": "THE TOOL SHELF",
