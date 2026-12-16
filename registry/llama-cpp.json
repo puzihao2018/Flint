@@ -135,6 +135,14 @@
           ]
         }
       }
+    },
+    {
+      "version": "1.2.0",
+      "label": "1.2.0",
+      "api": "OpenAI-compatible /v1 API",
+      "change": "minor",
+      "releaseUrl": "https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0",
+      "notes": "Stable llama.cpp 1.2.0. Load a GGUF model from a file or a Hugging Face repository."
     }
   ],
   "translations": {
