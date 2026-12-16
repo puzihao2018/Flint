@@ -588,8 +588,8 @@
     "en": "Installing runtime {runtime}"
   },
   "runtime_in_use": {
-    "zh-CN": "{runtime} 仍被以下服务使用，不能删除：{services}。请先把它们切换到其他版本或删除",
-    "en": "{runtime} is still used by {services}, so it cannot be removed. Switch them to another version or remove them first"
+    "zh-CN": "{services} 正在使用 {runtime}。要删除这个版本，请先删除该服务，或把它切换到其他版本",
+    "en": "{services} uses {runtime}. To remove this version, remove that service or switch it to another version first"
   },
   "no_update": {
     "zh-CN": "{name} 已是最新版本",

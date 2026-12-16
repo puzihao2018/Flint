@@ -83,6 +83,38 @@ pub struct RuntimeInfo {
     pub up_to_date: Option<bool>,
     /// A runtime operation (get, update, repair, remove) is running on it.
     pub busy: bool,
+    /// A service is running (or starting, installing...) on it right now.
+    pub running: bool,
+    /// Services that keep it for "Switch back" (they run another version).
+    pub previous_for: Vec<String>,
+    /// `running`, `inUse` (a service points at it), `switchBack` (only kept
+    /// for Switch back) or `unused`.
+    pub state: &'static str,
+    /// Models only this version uses, removed with it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub models: Option<RuntimeFiles>,
+    /// Service data folders parked in this version's data format by a
+    /// switch. Removed with it only when asked (`data: true`).
+    pub parked: Vec<ParkedData>,
+    /// The environment plus its models.
+    pub total_bytes: u64,
+}
+
+/// A folder that belongs to one runtime.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeFiles {
+    pub path: String,
+    pub bytes: u64,
+}
+
+/// A service's data folder parked for another version's data format.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParkedData {
+    pub service: String,
+    pub path: String,
+    pub bytes: u64,
 }
 
 /// What `flint runtime rm` freed.
@@ -90,6 +122,9 @@ pub struct RuntimeInfo {
 #[serde(rename_all = "camelCase")]
 pub struct RemovedRuntimes {
     pub removed: Vec<String>,
+    /// Services removed along with it (`services: true`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub services: Vec<String>,
     pub freed_bytes: u64,
 }
 
@@ -229,7 +264,7 @@ impl Engine {
             reference: reference.to_owned(),
         })
     }
-    fn runtime_info(&self, reference: &str) -> Result<RuntimeInfo> {
+    pub(crate) fn runtime_info(&self, reference: &str) -> Result<RuntimeInfo> {
         self.runtimes()?
             .into_iter()
             .find(|r| r.id == reference)
@@ -318,17 +353,64 @@ impl Engine {
         }
         self.touch_runtime(c, |r| r.installed_at = Some(now()))
     }
-    /// Delete a runtime no service uses. Nothing else is touched: models,
-    /// service data and download caches stay.
-    pub fn runtime_remove(&self, reference: &str) -> Result<RemovedRuntimes> {
+    /// Delete a runtime no service points at, with the models only that
+    /// version uses. A version kept only for "Switch back" can go: switching
+    /// back then downloads it again. Data folders parked for its data format
+    /// go too only with `data`; service data and download caches stay.
+    ///
+    /// With `services`, the stopped services that run this version are
+    /// removed first (their data too with `data`), so an old version that
+    /// is its own service goes in one step. Running ones must stop first.
+    pub fn runtime_remove(
+        &self,
+        reference: &str,
+        data: bool,
+        services: bool,
+    ) -> Result<RemovedRuntimes> {
         let (_, c) = self.runtime_target(reference)?;
         let full = c.runtime.clone().unwrap_or_default();
-        let info = self.runtime_info(&full)?;
+        let mut info = self.runtime_info(&full)?;
+        let name = |id: &String| {
+            self.view(id)
+                .map(|v| v.config.name)
+                .unwrap_or_else(|_| id.clone())
+        };
+        let mut freed = 0;
+        let mut removed = Vec::new();
+        if services && !info.services.is_empty() {
+            if let Some(e) = self
+                .state()
+                .values()
+                .find(|e| e.busy && e.view.config.runtime.as_deref() == Some(full.as_str()))
+            {
+                return Err(msg!(
+                    "runtime_in_use_running",
+                    runtime = &full,
+                    service = &e.view.config.name
+                ));
+            }
+            for id in &info.services {
+                if data {
+                    freed += removal::tree_bytes(&self.instance_dir(id)).unwrap_or(0);
+                }
+                self.remove_with_options(
+                    id,
+                    removal::RemovalOptions {
+                        environment: false,
+                        models: false,
+                        data,
+                    },
+                )?;
+                removed.push(id.clone());
+            }
+            info = self.runtime_info(&full)?;
+        }
         if !info.services.is_empty() {
+            let services: Vec<String> = info.services.iter().map(name).collect();
             return Err(msg!(
                 "runtime_in_use",
                 runtime = &full,
-                services = info.services.join(", ")
+                services = services.join(", ")
             ));
         }
         let _hold = self.hold(&full)?;
@@ -338,20 +420,38 @@ impl Engine {
         if let Some(parent) = dir.parent() {
             let _ = fs::remove_dir(parent);
         }
+        freed += info.size_bytes;
+        let mut extra = info.models.iter().map(|m| &m.path).collect::<Vec<_>>();
+        if data {
+            extra.extend(info.parked.iter().map(|p| &p.path));
+        }
+        for path in extra {
+            let path = PathBuf::from(path);
+            if !path.exists() {
+                continue;
+            }
+            removal::validate_path(&self.root, &path)?;
+            let bytes = removal::tree_bytes(&path)?;
+            fs::remove_dir_all(&path).map_err(err)?;
+            freed += bytes;
+        }
         Ok(RemovedRuntimes {
             removed: vec![full],
-            freed_bytes: info.size_bytes,
+            services: removed,
+            freed_bytes: freed,
         })
     }
-    /// Delete every runtime no service uses ("Remove unused").
+    /// Delete every runtime no service points at ("Remove unused"), with
+    /// their models. Parked data folders stay.
     pub fn runtime_remove_unused(&self) -> Result<RemovedRuntimes> {
         let mut total = RemovedRuntimes {
             removed: Vec::new(),
+            services: Vec::new(),
             freed_bytes: 0,
         };
         for r in self.runtimes()? {
-            if r.services.is_empty() && !r.busy {
-                let done = self.runtime_remove(&r.id)?;
+            if r.services.is_empty() && !r.busy && !r.running {
+                let done = self.runtime_remove(&r.id, false, false)?;
                 total.removed.extend(done.removed);
                 total.freed_bytes += done.freed_bytes;
             }
@@ -475,6 +575,19 @@ impl Engine {
                     _ => None,
                 };
                 let complete = path.join("env").is_dir() || path.join("files").is_dir();
+                let size_bytes = removal::tree_bytes(&path)?;
+                let on_it = |e: &&Entry| e.view.config.runtime.as_deref() == Some(id.as_str());
+                let services: Vec<String> = state
+                    .values()
+                    .filter(on_it)
+                    .map(|e| e.view.config.id.clone())
+                    .collect();
+                let previous_for: Vec<String> = state
+                    .values()
+                    .filter(|e| e.view.config.previous_runtime.as_deref() == Some(id.as_str()))
+                    .map(|e| e.view.config.id.clone())
+                    .collect();
+                let running = state.values().filter(on_it).any(|e| e.busy);
                 list.push(RuntimeInfo {
                     name: display.clone(),
                     up_to_date,
@@ -487,18 +600,94 @@ impl Engine {
                     // but no install time.
                     installed: complete
                         && (record.installed_at.is_some() || record.migrated_from.is_some()),
-                    size_bytes: removal::tree_bytes(&path)?,
+                    size_bytes,
+                    total_bytes: size_bytes,
+                    state: if running {
+                        "running"
+                    } else if !services.is_empty() {
+                        "inUse"
+                    } else if !previous_for.is_empty() {
+                        "switchBack"
+                    } else {
+                        "unused"
+                    },
+                    running,
+                    previous_for,
+                    models: None,
+                    parked: Vec::new(),
                     path: path.display().to_string(),
                     lock_hash: record.lock_hash,
                     installed_at: record.installed_at,
                     last_used: record.last_used,
-                    services: state
-                        .values()
-                        .filter(|e| e.view.config.runtime.as_deref() == Some(id.as_str()))
-                        .map(|e| e.view.config.id.clone())
-                        .collect(),
+                    services,
                     id,
                 });
+            }
+        }
+        // What else belongs to one runtime alone: the models of its version
+        // when no service on another build runs that version and no other
+        // build of it is installed, and data parked in its data format when no other
+        // installed version reads that format.
+        let snapshot = list.clone();
+        for r in &mut list {
+            let Some(recipe) = recipes::find(&r.package) else {
+                continue;
+            };
+            let others = || {
+                snapshot
+                    .iter()
+                    .filter(|o| o.package == r.package && o.id != r.id)
+            };
+            // Services on this very runtime go with it (`services: true`).
+            let version_used = state.values().any(|e| {
+                e.view.config.recipe == r.package
+                    && e.view.config.version == r.version
+                    && e.view.config.runtime.as_deref() != Some(r.id.as_str())
+            });
+            if !version_used && !others().any(|o| o.version == r.version) {
+                if let Ok(mut c) = recipe.new_instance(&r.version) {
+                    c.runtime = Some(r.id.clone());
+                    r.models = recipe
+                        .managed_paths(self, &c)
+                        .into_iter()
+                        .filter(|(key, path)| *key == "models" && path.is_dir())
+                        .filter(|(_, path)| removal::validate_path(&self.root, path).is_ok())
+                        .find_map(|(_, path)| {
+                            Some(RuntimeFiles {
+                                bytes: removal::tree_bytes(&path).ok()?,
+                                path: path.display().to_string(),
+                            })
+                        });
+                }
+            }
+            r.total_bytes = r.size_bytes + r.models.as_ref().map_or(0, |m| m.bytes);
+            let group = recipes::data_compat(recipe, &r.version);
+            if others().any(|o| recipes::data_compat(recipe, &o.version) == group) {
+                continue;
+            }
+            let parked = switch::parked(&group);
+            for e in state.values().filter(|e| e.view.config.recipe == r.package) {
+                if recipes::data_compat(recipe, &e.view.config.version) == group {
+                    continue;
+                }
+                let dir = self.instance_dir(&e.view.config.id);
+                let Ok(entries) = fs::read_dir(&dir) else {
+                    continue;
+                };
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    // data@<group>, or data@<group>-<time> when one was kept.
+                    if name == parked || name.starts_with(&format!("{parked}-")) {
+                        let path = entry.path();
+                        if let Ok(bytes) = removal::tree_bytes(&path) {
+                            r.parked.push(ParkedData {
+                                service: e.view.config.id.clone(),
+                                path: path.display().to_string(),
+                                bytes,
+                            });
+                        }
+                    }
+                }
             }
         }
         Ok(list)

@@ -32,7 +32,7 @@
 | `flint runtime get <应用包> <版本>[+<变体>]` | 提前安装运行时，例如在切换前。会等待完成；已安装且为最新的运行时保持不变 |
 | `flint runtime update [<运行时>]` | 重新安装用旧依赖锁安装的运行时：指定一个（`mineru/4.1.2+metal`）或全部过期的 |
 | `flint runtime repair <运行时>` | 删除运行时的环境，再按依赖锁重新安装 |
-| `flint runtime rm <运行时>` / `--unused` | 删除没有服务使用的运行时，或全部未使用的。模型、服务数据和下载缓存会保留；仍被使用的运行时会被拒绝（`runtime_in_use`）。Flint 从不自动删除 |
+| `flint runtime rm <运行时> [--data] [--services]` / `--unused` | 删除没有服务在用的运行时（或全部此类运行时），连同只有该版本使用的模型。仅为“切换回去”保留的版本也可以删除（切换回去时会重新下载）。`--data` 同时删除为该版本数据格式保存的服务数据。`--services` 同时删除运行该版本且已停止的服务（加 `--data` 时连同其数据）。除此之外服务数据和下载缓存都会保留；仍有服务指向的运行时会被拒绝（`runtime_in_use`，并列出这些服务）。`flint runtime ls` 和 `flint versions <id>` 显示含模型的大小以及谁在使用每个版本。Flint 从不自动删除 |
 | `flint add-release <应用包> <版本>` | 把内置版本登记为一个新服务，例如 `flint add-release mineru 4.1.2`。要更换已有服务的版本，请用 `flint switch` |
 | `flint update [<id>] [--check] [--allow-breaking]` | 把内置服务更新到最新版本。`--check` 只列出可用更新（`version`、`update.change` 为 patch/minor/breaking，以及发布说明）。不指定 id 时更新所有策略不是 `off` 的服务；指定时只更新该服务。更新就是切换版本，因此同样会自动回滚。会改变接口的更新（`breaking`，如 MinerU 4.0 到 4.1）需要加 `--allow-breaking`，否则会被拒绝（`update_breaking`） |
 | `flint update-policy <id> notify\|auto-patch\|off` | 设置内置服务对新版本的处理：显示“有可用更新”（默认）、在 Flint 启动时自动安装仅含补丁的更新，或不提醒 |

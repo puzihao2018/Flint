@@ -257,13 +257,22 @@ enum RuntimeCommand {
     Update { runtime: Option<String> },
     /// Delete a runtime's environment and install it again from its lock.
     Repair { runtime: String },
-    /// Delete a runtime no service uses, or every unused one with --unused.
-    /// Models, service data and download caches are kept.
+    /// Delete a runtime no service runs on, with the models only that
+    /// version uses, or every such runtime with --unused. A version kept
+    /// only for "switch back" can be removed (switching back downloads it
+    /// again). Service data and download caches are kept.
     Rm {
         #[arg(required_unless_present = "unused")]
         runtime: Option<String>,
         #[arg(long, conflicts_with = "runtime")]
         unused: bool,
+        /// Also delete service data parked in this version's data format
+        /// (and, with --services, those services' data).
+        #[arg(long, conflicts_with = "unused")]
+        data: bool,
+        /// Also remove the stopped services that run this version.
+        #[arg(long, conflicts_with = "unused")]
+        services: bool,
     },
 }
 
@@ -604,10 +613,15 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
                 call(&mut client, "runtime_repair", json!({ "runtime": runtime }))
                     .map(|r| json!([r]))
             }
-            RuntimeCommand::Rm { runtime, unused } => call(
+            RuntimeCommand::Rm {
+                runtime,
+                unused,
+                data,
+                services,
+            } => call(
                 &mut client,
                 "runtime_remove",
-                json!({ "runtime": runtime, "unused": unused }),
+                json!({ "runtime": runtime, "unused": unused, "data": data, "services": services }),
             ),
         },
         Command::AddRelease { package, version } => {
@@ -1322,6 +1336,9 @@ fn print_runtimes(runtimes: &Value) {
             for r in removed {
                 println!("removed {}", text(r));
             }
+            for s in runtimes["services"].as_array().into_iter().flatten() {
+                println!("removed service {}", text(s));
+            }
             println!(
                 "freed {}",
                 size(runtimes["freedBytes"].as_u64().unwrap_or(0))
@@ -1350,14 +1367,29 @@ fn print_runtimes(runtimes: &Value) {
                     text(&r["id"])
                 },
                 if r["installed"] == true {
-                    size(r["sizeBytes"].as_u64().unwrap_or(0))
+                    let total = size(r["totalBytes"].as_u64().unwrap_or(0));
+                    if r["models"].is_object() {
+                        format!("{total} (with models)")
+                    } else {
+                        total
+                    }
                 } else {
                     "not installed".into()
                 },
-                if services.is_empty() {
-                    "-".into()
-                } else {
-                    services.join(", ")
+                match r["state"].as_str() {
+                    Some("running") => format!("{} (running)", services.join(", ")),
+                    Some("switchBack") => format!(
+                        "switch back for {}",
+                        r["previousFor"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .map(text)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                    _ if services.is_empty() => "-".into(),
+                    _ => services.join(", "),
                 },
                 text(&r["path"]),
             ]
@@ -1435,16 +1467,40 @@ fn print_versions(versions: &Value) {
             notes.push("current".into());
         }
         if v["previous"] == true {
-            notes.push("previous".into());
+            notes.push("kept for switch back".into());
         }
-        notes.push(
-            if v["installed"] == true {
-                "installed"
-            } else {
-                "downloads on switch"
+        let disk = &v["onDisk"];
+        if v["installed"] == true && disk.is_object() {
+            let mut line = format!(
+                "installed, {}",
+                size(disk["totalBytes"].as_u64().unwrap_or(0))
+            );
+            if disk["models"].is_object() {
+                line.push_str(" with models");
             }
-            .into(),
-        );
+            notes.push(line);
+            let others: Vec<String> = disk["services"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(text)
+                .collect();
+            if v["current"] != true && !others.is_empty() {
+                notes.push(format!("used by {}", others.join(", ")));
+            }
+            if disk["services"].as_array().is_some_and(|s| s.is_empty()) {
+                notes.push(format!("remove: flint runtime rm {}", text(&v["runtime"])));
+            }
+        } else {
+            notes.push(
+                if v["installed"] == true {
+                    "installed"
+                } else {
+                    "downloads on switch"
+                }
+                .into(),
+            );
+        }
         if v["sameData"] != true {
             notes.push("new data folder".into());
         }

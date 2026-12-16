@@ -58,6 +58,13 @@ pub enum Request {
         runtime: Option<String>,
         #[serde(default)]
         unused: bool,
+        /// Also delete data folders parked in this version's data format
+        /// (and, with `services`, those services' data).
+        #[serde(default)]
+        data: bool,
+        /// Also remove the stopped services that run this version.
+        #[serde(default)]
+        services: bool,
     },
     /// This machine's OS, GPUs, accelerators and runtime variants.
     Doctor,
@@ -215,8 +222,13 @@ impl Engine {
             Request::RuntimeGet { runtime } => ok(self.runtime_get(&runtime)?),
             Request::RuntimeUpdate { runtime } => ok(self.runtime_update(runtime.as_deref())?),
             Request::RuntimeRepair { runtime } => ok(self.runtime_repair(&runtime)?),
-            Request::RuntimeRemove { runtime, unused } => match (runtime, unused) {
-                (Some(runtime), false) => ok(self.runtime_remove(&runtime)?),
+            Request::RuntimeRemove {
+                runtime,
+                unused,
+                data,
+                services,
+            } => match (runtime, unused) {
+                (Some(runtime), false) => ok(self.runtime_remove(&runtime, data, services)?),
                 (None, true) => ok(self.runtime_remove_unused()?),
                 _ => Err(crate::message::Message::raw(
                     "give either runtime or unused: true",
