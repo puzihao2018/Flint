@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+Old versions can be removed where you look for them. **Manage installed versions** on the service page lists every installed version of that app with its size including models and who uses it, each with **Remove**. The version kept for **Switch back** can now be removed (switching back downloads it again), removing a version also deletes the models only it used (MinerU keeps several GB per version) and says how much space was freed, and Flint asks before deleting service data saved for that version. An old version that is its own service (as each MinerU version was before 0.1.16) goes in one step: **Remove version and service**, after stopping it if it runs (`flint runtime rm --services`). Settings → Runtimes and `flint runtime ls`/`flint versions` show the same sizes and states; `flint runtime rm --data`. Confirmations (remove, quit, install update) now wait for your answer.
+
 **Install command line tool** in Settings puts `flint` on your PATH on macOS and Windows, without admin rights; `flint doctor` says whether it is on PATH.
 
 Services stay up. A running service that stops on its own is restarted (**Restart if it stops unexpectedly**, `flint auto-restart`; on by default for catalog tools), waiting 2 to 32 s between tries and giving up with the reason after 6 stops in 10 minutes. When health checks keep failing, the service shows what the check saw, not just that it failed.

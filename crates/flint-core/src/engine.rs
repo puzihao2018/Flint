@@ -421,7 +421,7 @@ impl Engine {
     }
     /// Where a service keeps its data and log. Runtime operations, which act
     /// for no service, use `@<runtime>` and keep theirs inside the runtime.
-    fn instance_dir(&self, id: &str) -> PathBuf {
+    pub(crate) fn instance_dir(&self, id: &str) -> PathBuf {
         match id.strip_prefix('@').and_then(runtimes::parse) {
             Some((package, version, variant)) => self
                 .root

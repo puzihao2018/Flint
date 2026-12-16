@@ -122,6 +122,10 @@ type SwitchInfo = {
   freshData: boolean;
   error: EngineMessage | null;
 };
+/** Ask before acting. The dialog plugin replaces `window.confirm` with an
+ * async version that resolves when the user answers, so always await it. */
+const ask = async (message: string): Promise<boolean> =>
+  await (window.confirm(message) as unknown as Promise<boolean> | boolean);
 /** One installed runtime (`runtimes`). */
 type Runtime = {
   id: string;
@@ -135,6 +139,12 @@ type Runtime = {
   services: string[];
   upToDate?: boolean | null;
   busy: boolean;
+  running: boolean;
+  previousFor: string[];
+  state: "running" | "inUse" | "switchBack" | "unused";
+  models?: { path: string; bytes: number };
+  parked: { service: string; path: string; bytes: number }[];
+  totalBytes: number;
 };
 /** A version a built-in service can switch to (`versions`). */
 type VersionChoice = {
@@ -149,6 +159,8 @@ type VersionChoice = {
   sameData: boolean;
   /** Measured disk use of this build here. */
   bytes?: number;
+  /** The installed runtime, when there is one. */
+  onDisk?: Runtime;
 };
 type Service = {
   config: Config;
@@ -628,9 +640,9 @@ function App() {
   const installUpdate = async () => {
     if (
       data?.services.some(active) &&
-      !confirm(
+      !(await ask(
         t("安装更新会停止所有由 Flint 启动的服务，然后重启 Flint。继续？"),
-      )
+      ))
     )
       return;
     try {
@@ -914,6 +926,76 @@ function App() {
     }
   }, [page]);
   /** Run a runtime operation, then reload the list. */
+  const [manageVersions, setManageVersions] = useState(false);
+  /** Remove an installed version, asking first; parked data only if agreed. */
+  const removeVersion = async (
+    r: Runtime,
+    switchBack: boolean,
+    services: string[] = [],
+  ) => {
+    const size = formatBytes(r.totalBytes);
+    const serviceNames = services
+      .map(
+        (id) =>
+          data?.services.find((s) => s.config.id === id)?.config.name ?? id,
+      )
+      .join(", ");
+    if (
+      !(await ask(
+        services.length
+          ? t(
+              "删除 {name} {version} 和服务“{services}”？将删除该服务、它的运行环境和只有这个版本使用的模型，约释放 {size}。",
+              {
+                name: r.name,
+                version: r.version,
+                services: serviceNames,
+                size,
+              },
+            )
+          : switchBack
+            ? t(
+                "删除 {name} {version}？约释放 {size}。它是为“切换回上一个版本”保留的，删除后切换回去需要重新下载。",
+                { name: r.name, version: r.version, size },
+              )
+            : t("删除 {name} {version}？约释放 {size}。", {
+                name: r.name,
+                version: r.version,
+                size,
+              }),
+      ))
+    )
+      return;
+    const parked = r.parked.reduce((sum, p) => sum + p.bytes, 0);
+    const dropData = services.length
+      ? await ask(
+          t(
+            "也删除“{services}”的数据（它生成的文件和设置）吗？选择“取消”则保留在数据目录中。",
+            { services: serviceNames },
+          ),
+        )
+      : r.parked.length > 0 &&
+        (await ask(
+          t(
+            "还有为这个版本保存的服务数据（{size}），切换回这个版本时会恢复。也删除这些数据吗？选择“取消”则保留。",
+            { size: formatBytes(parked) },
+          ),
+        ));
+    await runtimeAction(
+      r.id,
+      "runtime_remove",
+      { runtime: r.id, data: dropData, services: services.length > 0 },
+      (result) =>
+        setNotice(
+          t("已释放 {size}", {
+            size: formatBytes((result as { freedBytes: number }).freedBytes),
+          }),
+        ),
+    );
+    if (current)
+      setVersions(
+        await core<VersionChoice[]>("versions", { id: current.config.id }),
+      );
+  };
   const runtimeAction = async (
     key: string,
     method: string,
@@ -1168,9 +1250,9 @@ function App() {
   const quit = async () => {
     if (
       data?.services.some(active) &&
-      !confirm(
+      !(await ask(
         t("退出 Flint 将停止所有由它启动的服务，并取消进行中的部署。继续？"),
-      )
+      ))
     )
       return;
     await invoke("quit_app");
@@ -2089,13 +2171,18 @@ function App() {
                               {r.upToDate === false && ` · ${t("有可用更新")}`}
                             </small>
                           </td>
-                          <td>{formatBytes(r.sizeBytes)}</td>
+                          <td>
+                            {formatBytes(r.totalBytes)}
+                            {r.models && <small>{t("含模型")}</small>}
+                          </td>
                           <td>
                             {users.length
                               ? t("{count} 个服务", {
                                   count: String(users.length),
                                 })
-                              : t("未使用")}
+                              : r.state === "switchBack"
+                                ? t("保留用于切换回去")
+                                : t("未使用")}
                             {users.length > 0 && (
                               <small>{users.join(", ")}</small>
                             )}
@@ -2154,21 +2241,9 @@ function App() {
                                       : t("删除此运行时")
                                   }
                                   onClick={() =>
-                                    confirm(
-                                      t(
-                                        "删除 {name} {version}？约释放 {size}。",
-                                        {
-                                          name: r.name,
-                                          version: r.version,
-                                          size: formatBytes(r.sizeBytes),
-                                        },
-                                      ),
-                                    ) &&
-                                    void runtimeAction(
-                                      r.id,
-                                      "runtime_remove",
-                                      { runtime: r.id },
-                                      () => setNotice(t("已删除")),
+                                    void removeVersion(
+                                      r,
+                                      r.state === "switchBack",
                                     )
                                   }
                                 >
@@ -2187,21 +2262,21 @@ function App() {
                 const unused = (runtimes ?? []).filter(
                   (r) => r.services.length === 0,
                 );
-                const bytes = unused.reduce((sum, r) => sum + r.sizeBytes, 0);
+                const bytes = unused.reduce((sum, r) => sum + r.totalBytes, 0);
                 return unused.length > 0 ? (
                   <button
                     className="button secondary small"
                     disabled={!!runtimeOp}
-                    onClick={() =>
-                      confirm(
+                    onClick={async () =>
+                      (await ask(
                         t(
-                          "删除 {count} 个未使用的运行时，约释放 {size}？模型和服务数据会保留。",
+                          "删除 {count} 个未使用的运行时及其专用模型，约释放 {size}？服务数据会保留。",
                           {
                             count: String(unused.length),
                             size: formatBytes(bytes),
                           },
                         ),
-                      ) &&
+                      )) &&
                       void runtimeAction(
                         "unused",
                         "runtime_remove",
@@ -2758,6 +2833,14 @@ function App() {
                           current.config.version
                         )}
                       </strong>
+                      {versions.some((v) => v.onDisk) && (
+                        <button
+                          className="text-button"
+                          onClick={() => setManageVersions(true)}
+                        >
+                          {t("管理已安装的版本")}
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div>
@@ -3186,6 +3269,148 @@ function App() {
                 {current.update.change === "breaking"
                   ? t("仍然更新")
                   : t("立即更新")}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+      {manageVersions && current && (
+        <div className="modal-backdrop">
+          <section
+            className="modal removal-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="versions-title"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setManageVersions(false);
+            }}
+          >
+            <header>
+              <h2 id="versions-title">
+                {t("{name} 已安装的版本", {
+                  name: packageOf(current.config)?.name ?? current.config.name,
+                })}
+              </h2>
+            </header>
+            <ul className="version-manage">
+              {versions
+                .filter((v) => v.onDisk)
+                .map((v) => {
+                  const r = v.onDisk!;
+                  const names = (ids: string[]) =>
+                    ids
+                      .map(
+                        (id) =>
+                          data?.services.find((s) => s.config.id === id)?.config
+                            .name ?? id,
+                      )
+                      .join(", ");
+                  const others = r.services.filter(
+                    (id) => id !== current.config.id,
+                  );
+                  const note = v.current
+                    ? t(
+                        "此服务正在使用。要删除它，请先切换到其他版本，或删除此服务。",
+                      )
+                    : others.length
+                      ? t("由服务“{services}”使用。", {
+                          services: names(others),
+                        })
+                      : r.state === "switchBack"
+                        ? t("保留用于切换回去（{services}）。", {
+                            services: names(r.previousFor),
+                          })
+                        : t("未被任何服务使用。");
+                  const removable = r.services.length === 0 && !r.running;
+                  // An old version that is its own service: one step.
+                  const withServices =
+                    !v.current && others.length === r.services.length
+                      ? others
+                      : [];
+                  const runningOthers = (data?.services ?? []).filter(
+                    (s) => withServices.includes(s.config.id) && active(s),
+                  );
+                  return (
+                    <li key={v.runtime}>
+                      <div>
+                        <strong>
+                          {v.version} · {variantName(v.variant)}
+                        </strong>
+                        <small>
+                          {formatBytes(r.totalBytes)}
+                          {r.models ? ` · ${t("含模型")}` : ""}
+                          {r.parked.length
+                            ? ` · ${t("另有保存的数据 {size}", {
+                                size: formatBytes(
+                                  r.parked.reduce((n, p) => n + p.bytes, 0),
+                                ),
+                              })}`
+                            : ""}
+                        </small>
+                        <small>{note}</small>
+                      </div>
+                      {withServices.length > 0 &&
+                        (runningOthers.length > 0 ? (
+                          <button
+                            className="button secondary small"
+                            onClick={() =>
+                              runningOthers.forEach(
+                                (s) =>
+                                  void core("stop", { id: s.config.id }).catch(
+                                    (e) => setError(shown(e)),
+                                  ),
+                              )
+                            }
+                          >
+                            {t("先停止 {services}", {
+                              services: names(
+                                runningOthers.map((s) => s.config.id),
+                              ),
+                            })}
+                          </button>
+                        ) : runtimeOp === r.id ? (
+                          <LoaderCircle className="spin" size={15} />
+                        ) : (
+                          <button
+                            className="button secondary small danger"
+                            disabled={!!runtimeOp}
+                            onClick={() =>
+                              void removeVersion(r, false, withServices)
+                            }
+                          >
+                            <Trash2 size={14} />
+                            {t("删除版本和服务")}
+                          </button>
+                        ))}
+                      {removable &&
+                        (runtimeOp === r.id || r.busy ? (
+                          <LoaderCircle className="spin" size={15} />
+                        ) : (
+                          <button
+                            className="button secondary small danger"
+                            disabled={!!runtimeOp}
+                            onClick={() =>
+                              void removeVersion(r, r.state === "switchBack")
+                            }
+                          >
+                            <Trash2 size={14} />
+                            {t("删除")}
+                          </button>
+                        ))}
+                    </li>
+                  );
+                })}
+            </ul>
+            <p className="form-hint">
+              {t("所有应用的版本都在“设置与存储 → 运行时”中。")}
+            </p>
+            <footer>
+              <button
+                className="button secondary"
+                autoFocus
+                onClick={() => setManageVersions(false)}
+              >
+                {t("完成")}
               </button>
             </footer>
           </section>

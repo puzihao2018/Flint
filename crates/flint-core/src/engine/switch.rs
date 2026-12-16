@@ -71,10 +71,14 @@ pub struct VersionChoice {
     /// Measured disk use of this build here, when CI measured it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bytes: Option<u64>,
+    /// The installed runtime: its size with models, who uses it, and what
+    /// removing it would free.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_disk: Option<RuntimeInfo>,
 }
 
 /// `data@<group>`, with the group reduced to characters safe in a file name.
-fn parked(group: &str) -> String {
+pub(crate) fn parked(group: &str) -> String {
     let safe: String = group
         .chars()
         .map(|c| {
@@ -123,6 +127,7 @@ impl Engine {
                     .find(|r| r["version"] == version)
                     .and_then(|r| recipes::measured_size(r, &platform, Some(variant)))
                     .and_then(|s| recipes::size_bytes(&s)),
+                on_disk: None,
             });
         };
         if let Some((_, version, variant)) = c.runtime.as_deref().and_then(runtimes::parse) {
@@ -160,6 +165,10 @@ impl Engine {
         for (version, variant) in &installed {
             let available = releases.iter().any(|x| x["version"] == version.as_str());
             push(version, variant, version, available);
+        }
+        let on_disk = self.runtimes()?;
+        for v in &mut list {
+            v.on_disk = on_disk.iter().find(|r| r.id == v.runtime).cloned();
         }
         Ok(list)
     }
@@ -653,7 +662,13 @@ mod tests {
             Ok(())
         }
         fn managed_paths(&self, engine: &Engine, c: &Config) -> Vec<(&'static str, PathBuf)> {
-            vec![("environment", engine.runtime_dir(c))]
+            vec![
+                ("environment", engine.runtime_dir(c)),
+                (
+                    "models",
+                    engine.root.join(format!("models/switchy-{}", c.version)),
+                ),
+            ]
         }
     }
 
@@ -839,7 +854,7 @@ mod tests {
         assert!(!root.path().join("instances/@switchy").exists());
 
         assert_eq!(
-            engine.runtime_remove(one).unwrap_err().code(),
+            engine.runtime_remove(one, false, false).unwrap_err().code(),
             "runtime_in_use"
         );
         engine.start(&id).unwrap();
@@ -884,9 +899,102 @@ mod tests {
         assert!(!root.path().join("runtimes/switchy/2+cpu").exists());
         assert!(root.path().join("runtimes/switchy/1+cpu").exists());
         assert_eq!(
-            engine.runtime_remove("switchy/9+cpu").unwrap_err().code(),
+            engine
+                .runtime_remove("switchy/9+cpu", false, false)
+                .unwrap_err()
+                .code(),
             "release_not_adapted"
         );
+        engine.shutdown();
+    }
+
+    #[test]
+    fn a_version_kept_for_switch_back_is_removed_with_its_models_and_asked_for_data() {
+        let _serial = register();
+        let root = tempfile::tempdir().unwrap();
+        let engine = Engine::new(root.path().to_path_buf(), root.path().join("no-uv")).unwrap();
+        let id = engine.add_release("switchy", "1").unwrap();
+        engine.install(&id).unwrap();
+        assert!(engine.wait_idle(&id, Duration::from_secs(30)));
+        let models = root.path().join("models/switchy-1");
+        fs::create_dir_all(&models).unwrap();
+        fs::write(models.join("weights"), vec![0u8; 4096]).unwrap();
+        fs::create_dir_all(engine.instance_dir(&id).join("data")).unwrap();
+        fs::write(engine.instance_dir(&id).join("data/note"), "from 1").unwrap();
+        // Stopped 1 -> 3 (another data format): 1 is kept for Switch back.
+        engine.switch(&id, "3").unwrap();
+        let v = settle(&engine, &id);
+        assert_eq!(v.switch.unwrap().state, SwitchState::Switched);
+        let parked = engine.instance_dir(&id).join("data@default");
+        assert!(parked.join("note").exists());
+
+        let info = engine.runtime_info("switchy/1+cpu").unwrap();
+        assert_eq!(info.state, "switchBack");
+        assert_eq!(info.previous_for, vec![id.clone()]);
+        assert!(info.services.is_empty());
+        assert_eq!(info.models.as_ref().unwrap().bytes, 4096);
+        assert_eq!(info.total_bytes, info.size_bytes + 4096);
+        assert_eq!(info.parked.len(), 1);
+        assert_eq!(engine.runtime_info("switchy/3+cpu").unwrap().state, "inUse");
+        assert_eq!(
+            engine
+                .runtime_remove("switchy/3+cpu", false, false)
+                .unwrap_err()
+                .code(),
+            "runtime_in_use"
+        );
+
+        // Without `data`, the parked folder stays.
+        let removed = engine
+            .runtime_remove("switchy/1+cpu", false, false)
+            .unwrap();
+        assert!(removed.freed_bytes >= info.total_bytes);
+        assert!(!models.exists() && !root.path().join("runtimes/switchy/1+cpu").exists());
+        assert!(parked.exists());
+        // Switch back still offers it, as a download.
+        let back = engine.versions(&id).unwrap();
+        let one = back.iter().find(|c| c.version == "1").unwrap();
+        assert!(one.previous && !one.installed);
+
+        // Another build that reads the parked format owns it now.
+        let two = engine.runtime_get("switchy/2").unwrap();
+        assert_eq!(two.state, "unused");
+        assert_eq!(
+            engine.runtime_info("switchy/2+cpu").unwrap().parked.len(),
+            1
+        );
+        engine.runtime_remove("switchy/2+cpu", true, false).unwrap();
+        assert!(!parked.exists());
+        assert!(engine.instance_dir(&id).join("data").exists());
+
+        // An old version that is its own (stopped) service goes in one step;
+        // a running one has to stop first.
+        let old = engine.add_release("switchy", "2").unwrap();
+        engine.install(&old).unwrap();
+        assert!(engine.wait_idle(&old, Duration::from_secs(30)));
+        assert_eq!(
+            engine
+                .runtime_remove("switchy/2+cpu", false, false)
+                .unwrap_err()
+                .code(),
+            "runtime_in_use"
+        );
+        engine.start(&old).unwrap();
+        wait_status(&engine, &old, Status::Running);
+        assert_eq!(
+            engine
+                .runtime_remove("switchy/2+cpu", true, true)
+                .unwrap_err()
+                .code(),
+            "runtime_in_use_running"
+        );
+        engine.stop(&old).unwrap();
+        wait_status(&engine, &old, Status::Stopped);
+        let done = engine.runtime_remove("switchy/2+cpu", true, true).unwrap();
+        assert_eq!(done.services, vec![old.clone()]);
+        assert!(engine.view(&old).is_err());
+        assert!(!engine.instance_dir(&old).exists());
+        assert!(!root.path().join("runtimes/switchy/2+cpu").exists());
         engine.shutdown();
     }
 
