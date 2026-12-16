@@ -1,0 +1,56 @@
+name: Request a tool / 请求添加工具
+description: Suggest a local AI tool or server for Flint's App catalog. / 建议把一个本地 AI 工具或服务加入 Flint 的应用市场。
+title: "[Tool request] "
+labels: ["tool request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Flint packages tools as their authors publish them; it never writes wrappers. The more of this you know, the faster a tool gets in. Contributions are welcome too: see "Adding an app to the catalog" in docs/EN/CONTRIBUTING.md.
+
+        Flint 按作者发布的方式打包工具，不另写包装。下面信息越完整，工具上架越快；也欢迎直接贡献，见 docs/CN/CONTRIBUTING.md 的「向应用目录添加应用」。
+  - type: input
+    id: tool
+    attributes:
+      label: Tool name / 工具名称
+      placeholder: Kokoro-FastAPI
+    validations:
+      required: true
+  - type: input
+    id: upstream
+    attributes:
+      label: Upstream link / 上游地址
+      description: Its official repository or release page. / 官方仓库或发布页。
+      placeholder: https://github.com/owner/project
+    validations:
+      required: true
+  - type: textarea
+    id: start
+    attributes:
+      label: How is it installed and started? / 如何安装和启动？
+      description: The official install and start commands, the port option, and a URL that answers when it is ready. / 官方的安装和启动命令、端口参数，以及就绪后可访问的地址。
+      placeholder: |
+        pip install project-server
+        project-server --host 127.0.0.1 --port 8000   # ready when /health answers
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: license
+    attributes:
+      label: Licence / 许可证
+      placeholder: Apache-2.0
+    validations:
+      required: true
+  - type: checkboxes
+    id: platforms
+    attributes:
+      label: Platforms it supports / 支持的平台
+      options:
+        - label: macOS (Apple Silicon)
+        - label: Windows
+        - label: Linux
+  - type: textarea
+    id: why
+    attributes:
+      label: What would you use it for? / 你会用它做什么？

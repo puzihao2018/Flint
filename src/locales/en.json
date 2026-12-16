@@ -397,5 +397,10 @@
   "已保存到 {path}": "Saved to {path}",
   "在 GitHub 上报告问题": "Report a problem on GitHub",
   "让智能体使用它": "Let an agent use this",
-  "给编程智能体的说明：用 flint 命令查找、启动和调用这里的服务。也可以让智能体运行 flint agent-guide。": "Instructions for a coding agent: find, start and call these services with the flint command. Or ask the agent to run flint agent-guide."
+  "给编程智能体的说明：用 flint 命令查找、启动和调用这里的服务。也可以让智能体运行 flint agent-guide。": "Instructions for a coding agent: find, start and call these services with the flint command. Or ask the agent to run flint agent-guide.",
+  "请求添加“{name}”": "Request “{name}”",
+  "请求添加工具": "Request a tool",
+  "没有找到想要的工具？": "Can’t find a tool you want?",
+  "报告安装失败": "Report this failure",
+  "诊断信息已复制，请粘贴到 GitHub 表单中": "Diagnostics copied: paste them into the GitHub form"
 }

@@ -74,6 +74,8 @@ For the most common install and start failures, the service says what happened a
 
 To report a problem, use **Settings & storage → Report a problem**: **Copy diagnostics** (or **Save as file**, or `flint doctor --bundle`) gives one report with versions, the hardware check, each service's state and recent logs, with secrets and your home folder masked, and **Report a problem on GitHub** opens the issue form that asks for it.
 
+When a catalog app fails to install, **Report this failure** on its page copies the diagnostics and opens the "A tool failed to install" form on GitHub with the app and version filled in; paste the diagnostics there. Missing a tool? **Request a tool** at the end of the App catalog (or under a search with no results) opens a short form asking for its name, official link, how it is started and its licence.
+
 ### Removing a service
 
 Click **Remove service** on the service detail page. You can separately select the isolated environment, models for that version, and service data/logs/dedicated cache for removal. Leave all options unchecked to remove only the registration. Running services or installation tasks are stopped first.

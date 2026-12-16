@@ -1590,7 +1590,22 @@ function App() {
               )}
             </div>
             {shownPackages.length === 0 ? (
-              <p className="market-empty">{t("没有匹配的应用")}</p>
+              <div className="market-empty">
+                <p>{t("没有匹配的应用")}</p>
+                <button
+                  className="text-button"
+                  onClick={() =>
+                    void invoke("open_issue", {
+                      form: "tool",
+                      tool: marketQuery,
+                    }).catch((e) => setError(shown(e)))
+                  }
+                >
+                  {marketQuery.trim()
+                    ? t("请求添加“{name}”", { name: marketQuery.trim() })
+                    : t("请求添加工具")}
+                </button>
+              </div>
             ) : (
               <div className="market-grid">
                 {shownPackages.map((p) => {
@@ -1659,6 +1674,22 @@ function App() {
                   );
                 })}
               </div>
+            )}
+            {shownPackages.length > 0 && (
+              <p className="market-request">
+                {t("没有找到想要的工具？")}
+                <button
+                  className="text-button"
+                  onClick={() =>
+                    void invoke("open_issue", {
+                      form: "tool",
+                      tool: marketQuery,
+                    }).catch((e) => setError(shown(e)))
+                  }
+                >
+                  {t("请求添加工具")}
+                </button>
+              </p>
             )}
           </section>
         )}
@@ -2925,6 +2956,33 @@ function App() {
                               {t("重试")}
                             </button>
                           </>
+                        )}
+                      {builtin(current.config) &&
+                        !current.config.installed &&
+                        !active(current) && (
+                          <button
+                            className="text-button"
+                            onClick={async () => {
+                              try {
+                                const { text } = await core<{ text: string }>(
+                                  "diagnostics",
+                                  { host: "desktop" },
+                                );
+                                await navigator.clipboard.writeText(text);
+                                await invoke("open_issue", {
+                                  form: "install",
+                                  tool: `${packageOf(current.config)?.name ?? current.config.name} ${current.config.version}`,
+                                });
+                                setNotice(
+                                  t("诊断信息已复制，请粘贴到 GitHub 表单中"),
+                                );
+                              } catch (e) {
+                                setError(shown(e));
+                              }
+                            }}
+                          >
+                            {t("报告安装失败")}
+                          </button>
                         )}
                     </div>
                   </div>

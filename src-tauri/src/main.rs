@@ -231,11 +231,32 @@ fn open_agent_guide() -> Result<(), Message> {
     open::that("https://github.com/puzihao2018/Flint/blob/main/docs/EN/AGENT-GUIDE.md")
         .map_err(Message::raw)
 }
-/// The new-issue page, whose bug form asks for the diagnostics.
+/// The new-issue page for one of the repository's issue forms: `bug`
+/// (default), `tool` (Request a tool) or `install` (a tool failed to
+/// install). `tool` pre-fills the form's tool field.
 #[tauri::command]
-fn open_issue() -> Result<(), Message> {
-    open::that("https://github.com/puzihao2018/Flint/issues/new?template=bug_report.yml")
-        .map_err(Message::raw)
+fn open_issue(form: Option<String>, tool: Option<String>) -> Result<(), Message> {
+    open::that(issue_url(form.as_deref(), tool.as_deref())).map_err(Message::raw)
+}
+fn issue_url(form: Option<&str>, tool: Option<&str>) -> String {
+    let template = match form {
+        Some("tool") => "tool_request.yml",
+        Some("install") => "install_failed.yml",
+        _ => "bug_report.yml",
+    };
+    let mut url = format!("https://github.com/puzihao2018/Flint/issues/new?template={template}");
+    if let Some(tool) = tool.map(str::trim).filter(|t| !t.is_empty()) {
+        url.push_str("&tool=");
+        for b in tool.chars().take(80).collect::<String>().bytes() {
+            match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                    url.push(b as char)
+                }
+                _ => url.push_str(&format!("%{b:02X}")),
+            }
+        }
+    }
+    url
 }
 /// Who manages the services: this app, or a `flint serve` it attached to.
 #[tauri::command]
@@ -673,4 +694,20 @@ fn main() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::issue_url;
+
+    #[test]
+    fn issue_links_pick_the_form_and_encode_the_tool() {
+        assert!(issue_url(None, None).ends_with("?template=bug_report.yml"));
+        assert_eq!(
+            issue_url(Some("tool"), Some(" Kokoro FastAPI & co ")),
+            "https://github.com/puzihao2018/Flint/issues/new?template=tool_request.yml&tool=Kokoro%20FastAPI%20%26%20co"
+        );
+        assert!(issue_url(Some("install"), Some("")).ends_with("template=install_failed.yml"));
+        assert!(issue_url(Some("tool"), Some("语音")).ends_with("&tool=%E8%AF%AD%E9%9F%B3"));
+    }
 }
