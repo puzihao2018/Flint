@@ -8,7 +8,10 @@ scripts/updater-manifest.py understands:
 - Flint-<version>-linux-amd64.AppImage and Flint-<version>-linux-amd64.deb
 
 With TAURI_SIGNING_PRIVATE_KEY set, the installer and AppImage also get the
-.sig files the in-app updater needs. macOS uses scripts/release-macos.py.
+.sig files the in-app updater needs. Both Linux formats are signed, because
+the updater installs an update in the format Flint was installed from: a
+.deb install takes the .deb (through dpkg), an AppImage takes the AppImage.
+macOS uses scripts/release-macos.py.
 """
 import argparse
 import hashlib
@@ -59,7 +62,7 @@ def main():
         "windows-x64": [(bundle / "nsis" / f"Flint_{version}_x64-setup.exe", f"Flint-{version}-windows-x64-setup.exe", True)],
         "linux-amd64": [
             (bundle / "appimage" / f"Flint_{version}_amd64.AppImage", f"Flint-{version}-linux-amd64.AppImage", True),
-            (bundle / "deb" / f"Flint_{version}_amd64.deb", f"Flint-{version}-linux-amd64.deb", False),
+            (bundle / "deb" / f"Flint_{version}_amd64.deb", f"Flint-{version}-linux-amd64.deb", True),
         ],
     }[name]
     destination = ROOT / "release" / version
@@ -72,6 +75,10 @@ def main():
         produced.append(target)
         if updatable and sign_updates:
             signature = source.with_name(source.name + ".sig")
+            if not signature.is_file() and source.suffix == ".deb":
+                # The bundler signs only the AppImage on Linux. Sign the .deb
+                # ourselves, bound to the version as requireSignedVersion needs.
+                run("npm", "run", "--silent", "tauri", "--", "signer", "sign", "--app-version", version, str(source))
             if not signature.is_file():
                 parser.error(f"Expected the update signature {signature}")
             shutil.copy2(signature, destination / (target + ".sig"))
