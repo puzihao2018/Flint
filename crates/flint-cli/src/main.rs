@@ -9,6 +9,7 @@ use flint_core::{
     engine::Engine,
     host::{self, Client, RemoteError},
 };
+mod agent_guide;
 mod recipe;
 
 use serde_json::{json, Value};
@@ -113,7 +114,6 @@ enum Command {
     },
     /// Clear the record left when Flint quit while a service was running.
     Acknowledge { id: String },
-    /// Start a service whenever Flint (the app or `flint serve`) starts, or stop doing so.
     /// Let a service use another one, e.g. `flint connect open-webui
     /// llama-cpp`. Takes effect at its next start; `--off` disconnects.
     Connect {
@@ -135,6 +135,7 @@ enum Command {
         #[arg(value_parser = ["on", "off"])]
         state: String,
     },
+    /// Start a service whenever Flint (the app or `flint serve`) starts, or stop doing so.
     AutoStart {
         id: String,
         #[arg(value_parser = ["on", "off"])]
@@ -244,6 +245,9 @@ enum Command {
         #[arg(long, value_name = "PATH")]
         recipe_dir: Option<PathBuf>,
     },
+    /// Print a short guide for coding agents: find, install, start and use a
+    /// tool, and what each error code means. Built from this command set.
+    AgentGuide,
     /// Write, lock and test data recipes for the catalog (contributors).
     Recipe {
         #[command(subcommand)]
@@ -359,6 +363,7 @@ fn main() -> ExitCode {
             recipe_dir,
         } => serve(root, json, !no_auto_start, recipe_dir),
         Command::Recipe { command } => recipe::run(command, data_dir, json),
+        Command::AgentGuide => Ok(Value::String(agent_guide::guide())),
         Command::Catalog { refresh } => catalog(&root, refresh),
         Command::CatalogOnline { state } => catalog_online(&root, state),
         Command::Doctor { bundle: None } => {
@@ -727,6 +732,7 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             call(&mut client, &method, params)
         }
         Command::Serve { .. }
+        | Command::AgentGuide
         | Command::Recipe { .. }
         | Command::Catalog { .. }
         | Command::CatalogOnline { .. }
