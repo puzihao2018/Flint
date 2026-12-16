@@ -16,7 +16,7 @@ Most apps need no Rust: a data recipe is a few files in `registry/`, and once me
 4. `flint recipe test <id>` installs it in a throwaway Flint, starts it, waits for the health checks, makes one real request if `scripts/smoke/<id>.py` exists, prints the disk use (`MEASURED`), and removes it. CI runs the same command on macOS, Linux and Windows for every recipe a pull request touches.
 5. Open a pull request with the recipe template (add `?template=recipe.md` to the compare URL).
 
-New recipes are `community`. Maintainers mark one `verified` once CI tests it every week on each platform it lists.
+Every Monday the Catalog upkeep workflow (`scripts/check-upstream.py`) checks each app's upstream (PyPI, npm or GitHub) and keeps one open `catalog-upkeep` issue listing the apps with a newer release; it never changes the registry, so each new release is still a pull request with locks and a recipe test. New recipes are `community`. Maintainers mark one `verified` once CI tests it every week on each platform it lists.
 
 Keep environments, models, personal service configurations, API keys, documents, and private logs out of commits. Redact diagnostics. Generate installable packages through the release workflow. Verify installation, startup, parsing, stop, and tray behavior on each newly supported platform.
 

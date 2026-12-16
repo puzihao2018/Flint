@@ -16,7 +16,7 @@
 4. `flint recipe test <id>` 在一个临时 Flint 中安装、启动并等待健康检查通过；如果存在 `scripts/smoke/<id>.py`，再发送一次真实请求；最后打印磁盘占用（`MEASURED`）并删除。CI 会在 macOS、Linux 和 Windows 上对拉取请求涉及的每个配方运行同一命令。
 5. 使用配方模板创建拉取请求（在 compare 链接后加 `?template=recipe.md`）。
 
-新配方为 `community`（社区）。当 CI 每周在它列出的每个平台上测试它后，维护者会将其标为 `verified`（已验证）。
+每周一，Catalog upkeep 工作流（`scripts/check-upstream.py`）检查每个应用的上游（PyPI、npm 或 GitHub），并维护一个列出有新版本应用的 `catalog-upkeep` 问题；它不会修改 registry，每个新版本仍需通过包含锁文件和配方测试的 PR 加入。新配方为 `community`（社区）。当 CI 每周在它列出的每个平台上测试它后，维护者会将其标为 `verified`（已验证）。
 
 不要提交运行环境、模型、用户服务配置、API Key、个人文献或完整个人日志。原始问题日志应脱敏；安装包由 Release 流程生成。新的平台支持需要实际安装、启动、解析、停止与托盘验证。
 
