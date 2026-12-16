@@ -12,7 +12,7 @@ New app: **Open WebUI** 0.14.0, a chat web page for language models (CPU; macOS 
 
 New app: **ComfyUI** 0.49.1, the node-based image generation editor (CPU, or the Apple GPU on Apple Silicon; macOS 14+, Windows, Linux; Community). Models, workflows, outputs and settings live in the service's data folder (`--base-directory`); custom nodes are not supported yet, and NVIDIA builds come later. Recipes can add arguments per runtime variant (`service.variantArgs`, e.g. `--cpu`).
 
-NVIDIA builds for Python apps. A recipe can give a variant its own build and lock (`environment.variantIndexes`); ComfyUI now offers an NVIDIA GPU build (CUDA 13.2, NVIDIA driver 580 or newer), picked automatically on computers with an NVIDIA GPU. It installs in CI but has not yet been tested on a real NVIDIA GPU, which its page says; **Use the CPU build instead** on the service page switches back in one click, and the version list shows every build this computer can run.
+NVIDIA builds for Python apps. A recipe can give a variant its own build and lock (`environment.variantIndexes`); ComfyUI now offers an NVIDIA GPU build (CUDA 13.2, NVIDIA driver 580 or newer), picked automatically on computers with an NVIDIA GPU. It installs in CI but has not yet been tested on a real NVIDIA GPU, which its page says; With an older NVIDIA driver, the package page says so and that Flint uses the CPU build. **Use the CPU build instead** on the service page (and in the error, if a GPU build fails to start) switches back in one click, and the version list shows every build this computer can run.
 
 A dark theme. Flint follows the system's light or dark setting, or choose **Light** or **Dark** in Settings → Appearance; the main window, the quick panel and the title bar all follow.
 

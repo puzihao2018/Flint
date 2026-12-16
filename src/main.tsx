@@ -313,6 +313,8 @@ type Package = {
     verified?: boolean;
     /** What has been checked for such a variant (e.g. installs in CI). */
     note?: EngineMessage | null;
+    /** Why the NVIDIA build is not used here (driver too old). */
+    fallback?: EngineMessage | null;
     reason: EngineMessage | null;
     /** This machine as a platform key, e.g. linux-x64. */
     platform: string;
@@ -827,6 +829,14 @@ function App() {
     }
   };
   const [versions, setVersions] = useState<VersionChoice[]>([]);
+  /** The CPU build of a service's version, when it runs on another one. */
+  const cpuChoice = (s: Service) =>
+    runtimeVariant(s.config) !== "cpu" && s.switch?.state !== "switching"
+      ? versions.find(
+          (v) =>
+            v.variant === "cpu" && v.version === s.config.version && !v.current,
+        )
+      : undefined;
   const [switchTarget, setSwitchTarget] = useState<VersionChoice | null>(null);
   const [updateDialog, setUpdateDialog] = useState(false);
   useEffect(() => {
@@ -1542,6 +1552,11 @@ function App() {
                               : t("此版本尚未在真实硬件上测试"),
                           },
                         )}
+                      </small>
+                    )}
+                    {openPackage.availability.fallback && (
+                      <small className="unverified">
+                        {d(openPackage.availability.fallback)}
                       </small>
                     )}
                   </dd>
@@ -2523,6 +2538,19 @@ function App() {
                     <AlertCircle size={18} />
                     <div>
                       {d(current.error)}
+                      {(() => {
+                        // A GPU build that fails to start: offer the CPU one.
+                        const cpu = !active(current) && cpuChoice(current);
+                        return cpu ? (
+                          <button
+                            className="text-button"
+                            disabled={pending}
+                            onClick={() => setSwitchTarget(cpu)}
+                          >
+                            {t("改用 CPU 版本")}
+                          </button>
+                        ) : null;
+                      })()}
                       {current.status === "interrupted" && (
                         <button
                           className="text-button"
@@ -2643,15 +2671,8 @@ function App() {
                     </small>
                     {(() => {
                       // Falling back to the CPU build is always one click.
-                      const cpu = versions.find(
-                        (v) =>
-                          v.variant === "cpu" &&
-                          v.version === current.config.version &&
-                          !v.current,
-                      );
-                      return cpu &&
-                        runtimeVariant(current.config) !== "cpu" &&
-                        current.switch?.state !== "switching" ? (
+                      const cpu = cpuChoice(current);
+                      return cpu ? (
                         <button
                           className="text-button"
                           disabled={pending}

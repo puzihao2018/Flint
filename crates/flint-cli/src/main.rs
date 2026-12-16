@@ -1092,6 +1092,9 @@ fn print_catalog(packages: &Value) {
                 "  runs here with the {} runtime{unverified}",
                 text(&a["variant"])
             );
+            if let Some(why) = a["fallback"]["message"].as_str() {
+                println!("  {why}");
+            }
         } else if let Some(reason) = a["reason"]["message"].as_str() {
             println!("  not available here: {reason}");
         }
