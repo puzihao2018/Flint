@@ -4,7 +4,7 @@
 
 The `flint` command drives the same Flint you see in the app. Scripts and coding agents use it to start a service, wait until it is healthy, read its logs, and stop it, without the GUI. Every command accepts `--json` for machine-readable output.
 
-Exactly one process manages a data folder at a time: the Flint app, or `flint serve` on a machine without a desktop. `flint` talks to that process, so the app and the command line always show the same state.
+Exactly one process manages a data folder at a time: the Flint app, or `flint serve` on a machine without a desktop. `flint` talks to that process, so the app and the command line always show the same state. If `flint serve` already manages the folder when the app opens, the app attaches to it (quitting the app then leaves those services running) and takes over when `flint serve` exits. The other way round, `flint serve` waits and takes over when the app quits.
 
 ## Where `flint` is
 

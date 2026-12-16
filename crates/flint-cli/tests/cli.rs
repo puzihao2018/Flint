@@ -66,10 +66,23 @@ fn agents_can_add_start_inspect_stop_and_remove_a_service() {
     let _server = Server(child);
     assert!(ready.contains("serving"), "{ready}");
 
-    // A second host for the same folder is refused.
-    let out = flint(&data, &["serve"]);
-    assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stdout).contains("Another Flint"));
+    // A second host for the same folder waits for the first to exit.
+    let mut standby = Command::new(env!("CARGO_BIN_EXE_flint"))
+        .args(["--json", "--data-dir"])
+        .arg(&data)
+        .arg("serve")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut waiting = String::new();
+    BufReader::new(standby.stdout.take().unwrap())
+        .read_line(&mut waiting)
+        .unwrap();
+    let _ = standby.kill();
+    let _ = standby.wait();
+    assert!(waiting.contains("\"waiting\""), "{waiting}");
+    assert!(waiting.contains("\"serve\""), "{waiting}");
 
     // With a host, the catalog says which releases are registered.
     let id = json(&flint(&data, &["add-release", "mineru", "4.0.12"]))["id"]

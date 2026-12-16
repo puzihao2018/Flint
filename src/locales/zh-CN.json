@@ -383,5 +383,6 @@
   "也删除“{services}”的数据（它生成的文件和设置）吗？选择“取消”则保留在数据目录中。": "也删除“{services}”的数据（它生成的文件和设置）吗？选择“取消”则保留在数据目录中。",
   "先停止 {services}": "先停止 {services}",
   "删除版本和服务": "删除版本和服务",
-  "由服务“{services}”使用。": "由服务“{services}”使用。"
+  "由服务“{services}”使用。": "由服务“{services}”使用。",
+  "这些服务由 flint serve 管理（进程 {pid}）。退出 Flint 不会停止它们；flint serve 退出后，Flint 会自动接管。": "这些服务由 flint serve 管理（进程 {pid}）。退出 Flint 不会停止它们；flint serve 退出后，Flint 会自动接管。"
 }

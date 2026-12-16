@@ -983,18 +983,54 @@ fn follow(path: PathBuf) -> Outcome {
 
 fn serve(root: PathBuf, json: bool, auto_start: bool, recipe_dir: Option<PathBuf>) -> Outcome {
     let fail = |e: flint_core::message::Message| Failure::Other(e.render("en"));
-    let lock = host::lock(&root).map_err(fail)?;
+    let (tx, rx) = mpsc::channel();
+    ctrlc::set_handler(move || {
+        let _ = tx.send(());
+    })
+    .map_err(|e| Failure::Other(e.to_string()))?;
+    let lock = match host::lock(&root) {
+        Ok(lock) => lock,
+        // The app (or another serve) owns the folder: every `flint` command
+        // already reaches its services through it. Stand by and take over
+        // when it quits, rather than compete or fail.
+        Err(busy) => {
+            let owner = host::Client::connect(&root)
+                .ok()
+                .and_then(|mut c| c.call("hello", None).ok())
+                .and_then(|r| r.ok())
+                .ok_or_else(|| fail(busy))?;
+            if json {
+                println!("{}", json!({"waiting": root, "owner": owner}));
+            } else {
+                eprintln!(
+                    "{} (process {}) already manages {}; `flint` commands use it. \
+                     Waiting to take over when it exits. Press Ctrl-C to cancel.",
+                    if owner["host"] == "desktop" {
+                        "The Flint app"
+                    } else {
+                        "Another flint serve"
+                    },
+                    owner["pid"],
+                    root.display()
+                );
+            }
+            io::stdout().flush()?;
+            loop {
+                if rx.recv_timeout(Duration::from_secs(1)).is_ok() {
+                    return Ok(Value::Null);
+                }
+                if let Ok(lock) = host::lock(&root) {
+                    break lock;
+                }
+            }
+        }
+    };
     if let Some(dir) = &recipe_dir {
         let ids = flint_core::engine::use_local_recipes(dir).map_err(fail)?;
         eprintln!("Offering local recipes: {}", ids.join(", "));
     }
     let engine = Engine::new(root.clone(), uv()).map_err(fail)?;
     host::serve(engine.clone(), &root, &lock, "serve").map_err(fail)?;
-    let (tx, rx) = mpsc::channel();
-    ctrlc::set_handler(move || {
-        let _ = tx.send(());
-    })
-    .map_err(|e| Failure::Other(e.to_string()))?;
     let ready =
         json!({"serving": root, "address": host::address(&root), "pid": std::process::id()});
     if json {
