@@ -2831,6 +2831,36 @@ function App() {
                             })}
                           </button>
                         )}
+                      {current.error.params?.retry === "resume" &&
+                        !active(current) && (
+                          <>
+                            {current.error.code === "fail_disk_full" && (
+                              <button
+                                className="text-button"
+                                onClick={() => {
+                                  setPage("settings");
+                                  void loadRuntimes();
+                                }}
+                              >
+                                {t("查看运行时占用")}
+                              </button>
+                            )}
+                            <button
+                              className="text-button"
+                              disabled={pending}
+                              onClick={() =>
+                                action(
+                                  current,
+                                  current.config.installed
+                                    ? "start"
+                                    : "install",
+                                )
+                              }
+                            >
+                              {t("重试")}
+                            </button>
+                          </>
+                        )}
                     </div>
                   </div>
                 )}
