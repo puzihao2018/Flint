@@ -2160,6 +2160,53 @@ function App() {
               </div>
             )}
             <div className="settings-card">
+              <h3>{t("报告问题")}</h3>
+              <p>
+                {t(
+                  "诊断信息包含版本、硬件检查、各服务的状态和最近的日志，密钥和个人目录已隐藏。提交 GitHub 问题时请附上它，发送前请先看一遍。",
+                )}
+              </p>
+              <div className="button-row">
+                <button
+                  className="button secondary small"
+                  onClick={async () => {
+                    try {
+                      const { text } = await core<{ text: string }>(
+                        "diagnostics",
+                        { host: "desktop" },
+                      );
+                      await navigator.clipboard.writeText(text);
+                      setNotice(t("诊断信息已复制"));
+                    } catch (e) {
+                      setError(shown(e));
+                    }
+                  }}
+                >
+                  <Copy size={14} />
+                  {t("复制诊断信息")}
+                </button>
+                <button
+                  className="button secondary small"
+                  onClick={async () => {
+                    try {
+                      const path = await invoke<string>("save_diagnostics");
+                      setNotice(t("已保存到 {path}", { path }));
+                    } catch (e) {
+                      setError(shown(e));
+                    }
+                  }}
+                >
+                  {t("保存为文件")}
+                </button>
+                <button
+                  className="text-button"
+                  onClick={() => void invoke("open_issue")}
+                >
+                  {t("在 GitHub 上报告问题")}
+                </button>
+              </div>
+            </div>
+            <div className="settings-card">
               <h3>{t("数据目录")}</h3>
               <code className="path">{data.dataRoot}</code>
               <button

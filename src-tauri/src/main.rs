@@ -208,6 +208,29 @@ async fn core(
     .await
     .map_err(|e| serde_json::to_value(Message::raw(e)).unwrap_or_default())?
 }
+/// Write the diagnostics report into `<data>/diagnostics/` and show the
+/// folder. Returns the file's path.
+#[tauri::command]
+fn save_diagnostics(core: State<Core>) -> Result<String, Message> {
+    let report = core
+        .handle(serde_json::json!({"method": "diagnostics", "params": {"host": "desktop"}}))
+        .map_err(remote_error)?;
+    let dir = core.root.join("diagnostics");
+    std::fs::create_dir_all(&dir).map_err(Message::raw)?;
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let path = dir.join(format!("flint-diagnostics-{secs}.txt"));
+    std::fs::write(&path, report["text"].as_str().unwrap_or_default()).map_err(Message::raw)?;
+    let _ = open::that(&dir);
+    Ok(path.display().to_string())
+}
+/// The new-issue page, whose bug form asks for the diagnostics.
+#[tauri::command]
+fn open_issue() -> Result<(), Message> {
+    open::that("https://github.com/puzihao2018/Flint/issues/new?template=bug_report.yml")
+        .map_err(Message::raw)
+}
 /// Who manages the services: this app, or a `flint serve` it attached to.
 #[tauri::command]
 fn host_info(core: State<Core>) -> serde_json::Value {
@@ -604,6 +627,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             core,
             host_info,
+            save_diagnostics,
+            open_issue,
             get_preferences,
             set_language,
             open_service,

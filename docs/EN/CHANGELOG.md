@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+Reporting a problem is one click. **Settings & storage → Report a problem** copies (or saves) a diagnostics report: versions, the hardware check, each service's state and last error, runtimes and recent logs, with secrets and the home folder masked. `flint doctor --bundle` writes the same file, and the GitHub bug form now asks for it.
+
 ## 0.1.19 — 2026-12-16
 
 0.1.18 was tagged but never released: its build failed, so its changes ship here.

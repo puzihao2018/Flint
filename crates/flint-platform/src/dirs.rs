@@ -18,6 +18,11 @@ pub fn data_dir() -> Option<PathBuf> {
     system_data_dir().map(|base| base.join(APP_IDENTIFIER))
 }
 
+/// The user's home folder (`HOME`, or `USERPROFILE` on Windows).
+pub fn home() -> Option<PathBuf> {
+    absolute_env(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+}
+
 fn absolute_env(key: &str) -> Option<PathBuf> {
     std::env::var_os(key)
         .map(PathBuf::from)

@@ -41,6 +41,8 @@ jobs:
         run: npm ci
       - name: Check versions
         run: npm run check:version
+      - name: Check UI formatting
+        run: npx --no-install prettier --check src vite.config.ts
       - name: Test lifecycle and manifests
         run: npm test
       - name: Format and lint the workspace

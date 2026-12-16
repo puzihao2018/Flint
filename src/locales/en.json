@@ -388,5 +388,12 @@
   "由服务“{services}”使用。": "Used by the service “{services}”.",
   "这些服务由 flint serve 管理（进程 {pid}）。退出 Flint 不会停止它们；flint serve 退出后，Flint 会自动接管。": "These services are managed by flint serve (process {pid}). Quitting Flint leaves them running; when flint serve exits, Flint takes over.",
   "查看运行时占用": "See what uses space",
-  "重试": "Retry"
+  "重试": "Retry",
+  "报告问题": "Report a problem",
+  "诊断信息包含版本、硬件检查、各服务的状态和最近的日志，密钥和个人目录已隐藏。提交 GitHub 问题时请附上它，发送前请先看一遍。": "Diagnostics include versions, the hardware check, each service's state and recent logs, with keys and your home folder hidden. Attach them to a GitHub issue, and read them before you send.",
+  "诊断信息已复制": "Diagnostics copied",
+  "复制诊断信息": "Copy diagnostics",
+  "保存为文件": "Save as file",
+  "已保存到 {path}": "Saved to {path}",
+  "在 GitHub 上报告问题": "Report a problem on GitHub"
 }
