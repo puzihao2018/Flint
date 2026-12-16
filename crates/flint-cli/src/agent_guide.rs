@@ -192,7 +192,8 @@ mod tests {
 
     #[test]
     fn the_docs_copy_matches_the_command() {
-        let docs = include_str!("../../../docs/EN/AGENT-GUIDE.md");
+        // Windows checkouts may turn the file's line endings into CRLF.
+        let docs = include_str!("../../../docs/EN/AGENT-GUIDE.md").replace("\r\n", "\n");
         assert!(
             docs == guide(),
             "docs/EN/AGENT-GUIDE.md is out of date: run `cargo run -q -p flint-cli -- agent-guide > docs/EN/AGENT-GUIDE.md`"
