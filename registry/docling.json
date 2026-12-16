@@ -68,13 +68,24 @@
       "change": "minor",
       "lockedAt": "2026-12-15T00:00:00Z",
       "releaseUrl": "https://github.com/docling-project/docling-serve/releases/tag/v1.43.0",
-      "notes": "Adds an asynchronous extraction endpoint and speech recognition presets for audio and video files. Requests that read from or write to cloud storage must now name their credentials explicitly."
+      "notes": "Adds an asynchronous extraction endpoint and speech recognition presets for audio and video files. Requests that read from or write to cloud storage must now name their credentials explicitly.",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 2167662335,
+          "downloads": 1439172522
+        },
+        "windows-x64": {
+          "environment": 1849492282,
+          "downloads": 1439172924
+        }
+      }
     }
   ],
   "translations": {
     "zh-CN": {
       "API docs": "API 文档",
-      "Convert a PDF to Markdown": "把 PDF 转成 Markdown"
+      "Convert a PDF to Markdown": "把 PDF 转成 Markdown",
+      "Adds an asynchronous extraction endpoint and speech recognition presets for audio and video files. Requests that read from or write to cloud storage must now name their credentials explicitly.": "新增异步提取接口，以及适用于音频和视频文件的语音识别预设。读写云存储的请求现在必须明确指定凭据。"
     }
   }
 }
