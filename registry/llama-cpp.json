@@ -135,6 +135,91 @@
           ]
         }
       }
+    },
+    {
+      "version": "1.2.0",
+      "label": "1.2.0",
+      "api": "OpenAI-compatible /v1 API",
+      "change": "minor",
+      "releaseUrl": "https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0",
+      "notes": "Stable llama.cpp 1.2.0 (build b13368). Load a GGUF model from a file or a Hugging Face repository.",
+      "artifacts": {
+        "macos-arm64": {
+          "metal": [
+            {
+              "name": "llama-b13368-bin-macos-arm64.tar.gz",
+              "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-macos-arm64.tar.gz",
+              "sha256": "615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c",
+              "size": 17629551
+            }
+          ]
+        },
+        "linux-x64": {
+          "cpu": [
+            {
+              "name": "llama-b13368-bin-ubuntu-x64.tar.gz",
+              "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-x64.tar.gz",
+              "sha256": "20bc773e5520fd593df1cd7f51d9845f4b7e565296fbda940db739727358ba83",
+              "size": 24501903
+            }
+          ],
+          "vulkan": [
+            {
+              "name": "llama-b13368-bin-ubuntu-vulkan-x64.tar.gz",
+              "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-vulkan-x64.tar.gz",
+              "sha256": "cf3808175fe69d93f2b5283a9585638603cb61a7b4e6bb7e03fc2f8994ebddd5",
+              "size": 29003767
+            }
+          ]
+        },
+        "windows-x64": {
+          "cpu": [
+            {
+              "name": "llama-b13368-bin-win-cpu-x64.zip",
+              "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-cpu-x64.zip",
+              "sha256": "6ddc1b22f4d41c191097cb1474e6ccc64d76f006c2b178cb04c61e64cddc103f",
+              "size": 27446602
+            }
+          ],
+          "vulkan": [
+            {
+              "name": "llama-b13368-bin-win-vulkan-x64.zip",
+              "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-vulkan-x64.zip",
+              "sha256": "77549767d85ad0fa04d8c5823394baad7b24ee032e2f444b065c65d51e125a07",
+              "size": 30696248
+            }
+          ],
+          "cuda12": [
+            {
+              "name": "llama-b13368-bin-win-cuda-12.4-x64.zip",
+              "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-win-cuda-12.4-x64.zip",
+              "sha256": "3295675782a69300436556f588fc56c3bd09200c6c9a259aca1114c0bcd56654",
+              "size": 389543210
+            },
+            {
+              "name": "cudart-llama-bin-win-cuda-12.4-x64.zip",
+              "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13368/cudart-llama-bin-win-cuda-12.4-x64.zip",
+              "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
+              "size": 391443627
+            }
+          ]
+        }
+      },
+      "buildTag": "b13368",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 45629534,
+          "variant": "metal"
+        },
+        "linux-x64": {
+          "environment": 76175791,
+          "variant": "vulkan"
+        },
+        "windows-x64": {
+          "environment": 79746070,
+          "variant": "vulkan"
+        }
+      }
     }
   ],
   "translations": {

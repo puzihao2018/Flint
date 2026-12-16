@@ -228,6 +228,7 @@
   "默认端口 {port} 已被占用，已改用 {actual}": "默认端口 {port} 已被占用，已改用 {actual}",
   "Run GGUF language models locally behind an OpenAI-compatible HTTP API, with a built-in chat page. Choose a model file or a Hugging Face repository.": "在本机运行 GGUF 语言模型，提供兼容 OpenAI 的 HTTP API 和内置聊天页面。可选择模型文件或 Hugging Face 仓库。",
   "Stable llama.cpp 1.1.1 (build b12977). Load a GGUF model from a file or a Hugging Face repository.": "llama.cpp 稳定版 1.1.1（构建 b12977）。可从文件或 Hugging Face 仓库加载 GGUF 模型。",
+  "Stable llama.cpp 1.2.0 (build b13368). Load a GGUF model from a file or a Hugging Face repository.": "llama.cpp 稳定版 1.2.0（构建 b13368）。可从文件或 Hugging Face 仓库加载 GGUF 模型。",
   "Give AI agents a real browser: open pages, click, type, read the page and take screenshots through MCP. Runs Chromium headless.": "让 AI Agent 通过 MCP 使用真实浏览器：打开网页、点击、输入、读取页面内容和截图。以无界面方式运行 Chromium。",
   "Browser tools over MCP with Playwright's bundled Chromium; the browser profile is kept between sessions.": "通过 MCP 提供浏览器工具，使用 Playwright 自带的 Chromium；浏览器配置文件在会话之间保留。",
   "粘贴到支持 Streamable HTTP 的 MCP 客户端配置中（如 Claude、Cursor、VS Code）。": "粘贴到支持 Streamable HTTP 的 MCP 客户端配置中（如 Claude、Cursor、VS Code）。",
