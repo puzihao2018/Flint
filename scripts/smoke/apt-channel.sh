@@ -21,9 +21,11 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 step "The .deb carries the apt source and key"
 dpkg-deb -c "$NEW_DEB" > "$WORK/contents"
-grep -q "\.$SOURCES\$" "$WORK/contents" || fail "no $SOURCES in the .deb"
-grep -q "\.$KEYRING\$" "$WORK/contents" || fail "no $KEYRING in the .deb"
-dpkg-deb --fsys-tarfile "$NEW_DEB" | tar -xO ".$SOURCES" | tee "$WORK/sources"
+# Members may be stored as "./etc/..." (dpkg-deb) or "etc/..." (Tauri).
+in_deb() { grep -qE "( |\./)${1#/}\$" "$WORK/contents"; }
+in_deb "$SOURCES" || fail "no $SOURCES in the .deb"
+in_deb "$KEYRING" || fail "no $KEYRING in the .deb"
+dpkg-deb --fsys-tarfile "$NEW_DEB" | tar -xO --wildcards "*${SOURCES#/}" | tee "$WORK/sources"
 grep -qx "URIs: $URL" "$WORK/sources" || fail "the source does not point at $URL"
 NEW_VERSION=$(dpkg-deb --field "$NEW_DEB" Version)
 PACKAGE=$(dpkg-deb --field "$NEW_DEB" Package)
