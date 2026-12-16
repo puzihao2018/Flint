@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -92,7 +93,9 @@ class Capture:
         time.sleep(2)
         self.d = WebDriver(Path(self.args.app).resolve())
         self.main = self.d.windows()
-        self.d.wait("return document.querySelector('.sidebar') && document.querySelector('.sidebar-services button')", 60)
+        # A clean data folder has no services since 0.1.19 and opens on the welcome page.
+        self.d.wait("return document.querySelector('.sidebar') && "
+                    "(document.querySelector('.sidebar-services button') || document.querySelector('.welcome'))", 60)
         for handle in self.main:
             self.d.switch(handle)
             if self.d.js("return !location.search.includes('tray')"):
@@ -212,7 +215,8 @@ class Capture:
         self.frame(1.6)
         self.shot("service-running")
         if self.d.js("return !!document.querySelector('.use-it')"):
-            self.d.js("document.querySelector('.use-it').scrollIntoView({block: 'center'})")
+            # The endpoint card at the top, Use it below it: no half-cut heading.
+            self.d.js("document.querySelector('.endpoint-card').scrollIntoView({block: 'start'})")
             self.shot("use-it")
             self.d.js("document.querySelector('.endpoint-card').scrollIntoView({block: 'center'})")
             time.sleep(0.3)
@@ -261,7 +265,65 @@ class Capture:
         self.d.js("document.querySelector('.switch-note.done').scrollIntoView({block: 'end'});")
         time.sleep(0.5)
         self.shot("version-switch")
+        # Since 0.1.19: the installed versions, their size and models, with Remove.
+        if self.d.js("return [...document.querySelectorAll('.text-button')].some((b) => b.textContent.includes('Manage installed versions'))"):
+            self.click(".text-button", "Manage installed versions", pause=1.0)
+            self.shot("manage-versions")
+            self.d.js("document.querySelector('.removal-modal').dispatchEvent("
+                      "new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
+            time.sleep(0.5)
         self.d.js("document.querySelector('main').scrollTo(0, 0); window.scrollTo(0, 0);")
+
+    def chat(self):
+        """Open WebUI using a llama.cpp server (0.1.19+): connect them, then Start all."""
+        model = Path(tempfile.mkdtemp(prefix="flint-model-")) / "stories260K.gguf"
+        urllib.request.urlretrieve(
+            "https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf", model)
+        self.flint("add-release", "llama-cpp", "1.1.1", record=False)
+        llama = self.sid("llama-cpp")
+        self.flint("model", llama, str(model), record=False)
+        self.flint("install", llama, record=False)
+        self.flint("add-release", "open-webui", "0.14.0", record=False)
+        webui = self.sid("open-webui")
+        self.flint("install", webui, record=False, timeout=5400)
+        self.flint("connect", webui, llama)
+        self.flint("start", "--all", timeout=1800)
+        time.sleep(2)
+        self.service("Open WebUI")
+        self.d.wait("return document.querySelector('.heading-status .status.running')", 300, 1)
+        if self.d.js("return !!document.querySelector('.connect-box')"):
+            self.d.js("document.querySelector('.connect-box').scrollIntoView({block: 'center'})")
+            time.sleep(0.5)
+        self.shot("open-webui")
+        self.d.js("document.querySelector('main').scrollTo(0, 0); window.scrollTo(0, 0);")
+
+    def dark(self):
+        """The dark theme (0.1.19+): the running Docling service and the catalog."""
+        if not self.d.js("return !!document.querySelector('select option[value=dark]')") and \
+                not self.d.js("return 'theme' in document.documentElement.dataset"):
+            return
+        self.d.js("return window.__TAURI_INTERNALS__.invoke('set_theme', {theme: 'dark'})")
+        self.d.js("location.reload()")
+        time.sleep(3)
+        self.d.wait("return document.documentElement.dataset.theme === 'dark' && document.querySelector('.sidebar-services button')", 30)
+        self.d.js("navigator.clipboard.writeText = () => Promise.resolve();")
+        self.service("Docling")
+        time.sleep(1)
+        self.shot("service-running-dark")
+        self.nav("App catalog")
+        self.shot("catalog-dark")
+        self.d.js("return window.__TAURI_INTERNALS__.invoke('set_theme', {theme: 'light'})")
+        self.d.js("location.reload()")
+        time.sleep(3)
+        self.d.wait("return document.documentElement.dataset.theme !== 'dark' && document.querySelector('.sidebar-services button')", 30)
+        self.d.js("navigator.clipboard.writeText = () => Promise.resolve();")
+
+    def comfyui(self):
+        """ComfyUI's catalog page: which build runs here and how much it needs."""
+        self.nav("App catalog")
+        if self.d.js("return [...document.querySelectorAll('.package-card')].some((c) => c.textContent.includes('ComfyUI'))"):
+            self.click(".package-card", "ComfyUI", pause=1.0)
+            self.shot("comfyui")
 
     def settings(self, suffix=""):
         self.click(".sidebar-bottom button:last-child", pause=1.0)
@@ -328,8 +390,12 @@ class Capture:
                 self.hero()
                 self.agents()
                 self.version_switch()
+                self.chat()
+                self.comfyui()
             self.quick_panel()
             self.settings()
+            if not self.args.quick:
+                self.dark()
             self.chinese()
             if not self.args.quick:
                 self.gif()

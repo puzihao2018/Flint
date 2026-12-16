@@ -8,13 +8,13 @@
 
 Flint brings installation, startup, port configuration, and logs for command-line services into a desktop app. MinerU is the first built-in recipe. You can also add startup commands for existing HTTP APIs, MCP HTTP servers, and web apps.
 
-**Current version: 0.1.17 alpha · macOS (Apple Silicon), Windows x64, Linux x86-64.** Intel Mac builds are not available. Flint uses Tauri 2, Rust, React, and TypeScript and is licensed under [MIT](../../LICENSE).
+**Current version: 0.1.19 alpha · macOS (Apple Silicon), Windows x64, Linux x86-64.** Intel Mac builds are not available. Flint uses Tauri 2, Rust, React, and TypeScript and is licensed under [MIT](../../LICENSE).
 
 ## Installation and usage
 
 Flint is designed for people who want to host services through a graphical interface. When a project supplies a manifest, import it, install any declared dependencies, and start it without writing code. Flint ships as a DMG for macOS, an installer for Windows, and a .deb or AppImage for Linux.
 
-1. Download Flint from the [0.1.17 release page](https://github.com/puzihao2018/Flint/releases/tag/v0.1.17), which also has SHA-256 checksums. On macOS, open the [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.17/Flint-0.1.17-macOS-arm64.dmg) and drag Flint into Applications. For Windows and Linux, see [below](#windows-and-linux).
+1. Download Flint from the [0.1.19 release page](https://github.com/puzihao2018/Flint/releases/tag/v0.1.19), which also has SHA-256 checksums. On macOS, open the [DMG](https://github.com/puzihao2018/Flint/releases/download/v0.1.19/Flint-0.1.19-macOS-arm64.dmg) and drag Flint into Applications. For Windows and Linux, see [below](#windows-and-linux).
 2. Open Flint. The first time, it suggests three tools for your computer; click **Install** on one, or go to **App catalog → MinerU** and click **Install** (when an app has several releases, the newest is chosen; pick another under **Select release**). Flint adds the service and starts installing at once; the service page shows the progress and the steps left. The first installation downloads Python, dependencies, and models; time and disk usage depend on the configuration.
 3. Click **Start service**, wait for its checks to pass, then use it: **Use it** on the service page has a copyable example (a `curl` command, an OpenAI-compatible base URL, or an MCP client entry), and **Open …** opens its web page or API docs.
 4. To change a port, stop the service, edit and save the port, then start it again.

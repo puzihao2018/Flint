@@ -18,11 +18,17 @@ concurrency:
 jobs:
   capture:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Docling, two MinerU versions, Playwright MCP, Open WebUI and llama.cpp
+      # are really installed: make room on the runner.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
       # The capture scripts come from this checkout; the app is built from the
       # release so the pictures show what people download.
       - name: Check out the app version to capture

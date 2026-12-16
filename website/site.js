@@ -4,7 +4,7 @@ const zh = {
   navAgents: "给 Agent 用",
   navFaq: "常见问题",
   navInstall: "下载",
-  alpha: "0.1.17 测试版 · macOS、Windows、Linux · 免费开源",
+  alpha: "0.1.19 测试版 · macOS、Windows、Linux · 免费开源",
   heroTitle: "本地 AI 工具，<br><em>一键就绪。</em>",
   heroDescription:
     "从应用市场一键安装 MinerU、Docling、llama.cpp、Whisper 语音、私密搜索等工具。安全切换版本，任何 Agent 都能通过固定的本地地址调用。不用终端，不用 Docker。",
@@ -21,8 +21,8 @@ const zh = {
     '也可以添加你自己的工具：任何带启动命令的 Web 应用、HTTP API 或 MCP 服务，或附带 <a href="#developers">launcher.yaml</a> 的项目。',
   f1Title: "一键安装",
   f1Body:
-    "应用市场会告诉你这台电脑能否运行、占用多少磁盘、使用什么许可证。点击安装，Flint 搭建环境、下载模型，确认 API 正常响应后才标记为就绪。",
-  f1Alt: "Flint 应用市场中的 Docling Serve：可运行、磁盘占用、许可证和安装按钮。",
+    "首次打开 Flint 会推荐三个适合这台电脑的工具。应用市场会告诉你每个工具能否在这台电脑上运行、占用多少磁盘、使用什么许可证。点击安装，Flint 搭建环境、下载模型，确认 API 正常响应后才标记为就绪。",
+  f1Alt: "Flint 欢迎页为这台电脑推荐三个工具，每个都有安装按钮。",
   f4Title: "装好就能用",
   f4Body:
     "运行中的服务会给出一段可直接复制运行的示例：curl 命令、OpenAI 兼容的 Base URL 或 MCP 客户端配置，还有打开网页或 API 文档的按钮。Agent 通过 flint get --json 拿到同样的示例。",
@@ -31,13 +31,20 @@ const zh = {
   f5Body:
     "新工具和新版本无需更新 Flint 就会出现，应用目录经过签名并用发布密钥校验。你在用的工具有新版本时，Flint 会提示有可用更新并显示发布说明。更新本质上是一次版本切换，失败会自动回滚。",
   f5Alt: "Flint 设置：在线应用目录，已签名并校验。",
+  f6Title: "工具之间可以协作",
+  f6Body:
+    "Open WebUI 提供聊天网页，llama.cpp server 运行模型。在 Open WebUI 的服务页把两者连接起来，Flint 每次启动时都会传入当前地址。全部启动会启动所有已安装的服务，被其他服务使用的会先启动。",
+  f6Alt: "Flint 中的 Open WebUI 服务，已连接到本机运行的 llama.cpp server。",
+  f7Title: "浅色或深色",
+  f7Body: "Flint 跟随系统外观，也可以在设置中选择浅色或深色。",
+  f7Alt: "深色主题下的 Flint，显示运行中的 Docling Serve 服务。",
   f2Title: "切换版本，随时可退",
   f2Body:
-    "在服务页选择其他版本。Flint 会停止服务、按需安装、启动并检查；任何一步失败都会自动切回原版本。也可以让两个版本用各自的端口并行运行。",
+    "在服务页选择其他版本。Flint 会停止服务、按需安装、启动并检查；任何一步失败都会自动切回原版本。也可以让两个版本并行运行，并删除不再使用的版本及其模型。",
   f2Alt: "MinerU 服务已切换到 4.0.12，检查通过，并提供切回按钮。",
   f3Title: "常驻后台，不打扰你",
   f3Body:
-    "关闭窗口后服务继续运行。菜单栏或托盘显示状态、复制地址。设置登录时启动 Flint，并让服务随 Flint 启动，需要时它们已经就绪。",
+    "关闭窗口后服务继续运行。菜单栏或托盘显示状态、复制地址。设置登录时启动 Flint，并让服务随 Flint 启动，需要时它们已经就绪。服务意外停止时会自动重启。",
   f3Alt: "Flint 快捷面板，列出正在运行的服务及其地址。",
   agentsTitle: "也为 Agent 而生",
   agentsBody:
@@ -82,7 +89,7 @@ const zh = {
     "原生进程：无需 Docker Desktop，Mac 上的工具可以直接使用 Apple Silicon。也管理 Web 应用和 HTTP API，不只是 MCP。",
   downloadTitle: "下载 Flint",
   downloadVersion:
-    "0.1.17 测试版 · macOS 13+（Apple Silicon）· Windows 10/11 x64 · Linux x86-64",
+    "0.1.19 测试版 · macOS 13+（Apple Silicon）· Windows 10/11 x64 · Linux x86-64",
   downloadNote:
     "免费开源。每个版本都包含 flint 命令行。Mac、Windows 和 AppImage 版在校验签名后自动更新；在 Debian 和 Ubuntu 上，由 apt 保持 Flint 为最新。",
   downloadMac: "macOS · DMG",
@@ -100,7 +107,7 @@ const zh = {
   q2: "会占用多少磁盘空间？",
   a2: "Flint 本身很小。每个工具的环境和模型占用的空间见应用市场，从几百 MB 到几 GB 不等。删除服务时可以一并删除其环境和模型，设置页会显示 Flint 使用的数据目录。",
   q3: "会用到我的显卡吗？",
-  a3: "Flint 会按你的硬件选择构建（见 flint doctor）。MinerU 已在 Apple Silicon Mac 上测试。llama.cpp server 会在可用时安装 Metal、CUDA 或 Vulkan 构建，但这些 GPU 构建目前只在 CI 中测试过，尚未在真实显卡上验证。在 Windows 和 Linux 上，MinerU 和 Docling 目前使用 CPU 运行。",
+  a3: "Flint 会按你的硬件选择构建（见 flint doctor）。MinerU 已在 Apple Silicon Mac 上测试。llama.cpp server（Metal、CUDA、Vulkan）和 ComfyUI（Metal、CUDA）会在可用时安装 GPU 构建，但这些 GPU 构建目前只在 CI 中测试过，尚未在真实显卡上验证。在 Windows 和 Linux 上，MinerU 和 Docling 目前使用 CPU 运行。",
   q4: "会把数据发送到外部吗？",
   a4: "没有账号，没有遥测。服务监听 127.0.0.1，在你的电脑上运行。Flint 只在安装工具时下载工具和模型、从本网站获取签名的应用目录、以及从 GitHub 检查 Flint 更新时联网。后两项检查都可以在设置中关闭。",
   q5: "可以添加应用市场以外的工具吗？",
@@ -118,14 +125,17 @@ const zh = {
   issues: "问题反馈",
   changelog: "更新记录",
   mit: "MIT 许可证",
-/* catalog:start ref=v0.1.17 */
+/* catalog:start ref=v0.1.19 */
   "cat-mineru": "把 PDF、扫描件和图片解析为 Markdown 和结构化内容。独立环境，本地 HTTP API。",
   "cat-docling": "通过本地 HTTP API 把 PDF、Word、PowerPoint、HTML 和图片转换为 Markdown、JSON 或 HTML。使用 CPU 运行。",
   "cat-llama-cpp": "在本地运行 GGUF 大语言模型，提供 OpenAI 兼容的 HTTP API 和自带的聊天页面。模型可选本地文件或 Hugging Face 仓库。",
   "cat-llama-cpp-note": "GPU 构建（CUDA 12、Metal、Vulkan）尚未在真实硬件上验证。",
   "cat-playwright-mcp": "让 AI Agent 使用真实浏览器：通过 MCP 打开网页、点击、输入、读取页面和截图。以无界面模式运行 Chromium。",
   "cat-chroma": "用 Chroma 向量数据库存储和检索向量，用于检索增强和 AI 记忆，通过本地 HTTP API 访问。数据保存在服务自己的目录中。",
+  "cat-comfyui": "在浏览器的可视化编辑器中连接节点，用扩散模型生成图像（以及视频或音频），也可以通过 API 运行保存的工作流。模型需自行提供；暂不支持自定义节点。",
+  "cat-comfyui-note": "GPU 构建（CUDA 13、Metal）尚未在真实硬件上验证。",
   "cat-markitdown-mcp": "让 AI Agent 读取文档和网页：把 PDF、Word、PowerPoint、Excel、HTML 等文件或网址转换为 Markdown，以 Streamable HTTP 方式提供 MCP 服务。",
+  "cat-open-webui": "语言模型的聊天网页，支持聊天记录、文档和提示词。可连接到这里的 llama.cpp server，或任何兼容 OpenAI 的 API。",
   "cat-searxng": "在浏览器中使用的私密元搜索引擎：同时搜索 Google、Bing、DuckDuckGo、Wikipedia 等，不追踪、不建立用户画像。",
   "cat-searxng-note": "目前仅支持 macOS、Linux。",
   "cat-speaches": "语音转文字（Whisper）和文字转语音（Kokoro、Piper 音色），提供 OpenAI 兼容的本地 HTTP API。使用 CPU 运行。",
