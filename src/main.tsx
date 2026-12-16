@@ -145,6 +145,8 @@ type VersionChoice = {
   installed: boolean;
   available: boolean;
   sameData: boolean;
+  /** Measured disk use of this build here. */
+  bytes?: number;
 };
 type Service = {
   config: Config;
@@ -232,28 +234,23 @@ type Release = {
    * Disk space measured by CI, per platform: the environment, plus models
    * per tier for recipes that have tiers. Absent where nothing was measured.
    */
-  sizes?: Record<
-    string,
-    {
-      environment: number;
-      /** Model bytes per tier, for packages with tiers (MinerU). */
-      models?: Record<string, number>;
-      /** Models or other files the install downloads, for packages without tiers. */
-      downloads?: number;
-      /** The runtime variant measured, when the package has several. */
-      variant?: string;
-    }
-  >;
+  /**
+   * Disk space measured by CI for the build Flint would install on this
+   * machine: the environment, plus models per tier for recipes that have
+   * tiers. Absent where nothing was measured for that build.
+   */
+  size?: {
+    environment: number;
+    /** Model bytes per tier, for packages with tiers (MinerU). */
+    models?: Record<string, number>;
+    /** Models or other files the install downloads, for packages without tiers. */
+    downloads?: number;
+  } | null;
 };
 /** "About 0.6 GB" lines for a release on this platform, measured only. */
-const measuredSizes = (
-  r: Release | undefined,
-  platform: string,
-  variant: string | null,
-) => {
-  const s = r?.sizes?.[platform];
-  // A measurement of another runtime variant says nothing about this one.
-  if (!s || (s.variant && s.variant !== variant)) return [];
+const measuredSizes = (r: Release | undefined) => {
+  const s = r?.size;
+  if (!s) return [];
   const tiers = Object.entries(s.models ?? {});
   return tiers.length === 0
     ? [{ tier: null, bytes: s.environment + (s.downloads ?? 0) }]
@@ -1294,8 +1291,6 @@ function App() {
   const openPackage = packages.find((p) => p.id === marketPackage);
   const sizes = measuredSizes(
     openPackage?.releases.find((r) => r.version === releaseVersion),
-    openPackage?.availability.platform ?? "",
-    openPackage?.availability.variant ?? null,
   );
   return (
     <div className="shell">
@@ -1492,11 +1487,9 @@ function App() {
                         {p.availability.verified === false &&
                           ` · ${t("尚未在真实硬件上验证")}`}
                         {(() => {
-                          const least = measuredSizes(
-                            latest,
-                            p.availability.platform,
-                            p.availability.variant,
-                          ).map((x) => x.bytes);
+                          const least = measuredSizes(latest).map(
+                            (x) => x.bytes,
+                          );
                           return p.availability.available && least.length
                             ? ` · ${t("约 {size}", {
                                 size: formatBytes(Math.min(...least)),
@@ -2246,11 +2239,7 @@ function App() {
             <div className="welcome-grid">
               {suggestFor(packages, hardware).map((p) => {
                 const latest = p.releases[p.releases.length - 1];
-                const size = measuredSizes(
-                  latest,
-                  p.availability.platform,
-                  p.availability.variant,
-                ).map((x) => x.bytes);
+                const size = measuredSizes(latest).map((x) => x.bytes);
                 return (
                   <div key={p.id} className="welcome-card">
                     <span className="package-initial" style={tileStyle(p)}>
@@ -2698,6 +2687,9 @@ function App() {
                             {versions.map((v) => (
                               <option key={v.runtime} value={v.runtime}>
                                 {v.version} · {variantName(v.variant)}
+                                {v.bytes
+                                  ? ` · ${t("约 {size}", { size: formatBytes(v.bytes) })}`
+                                  : ""}
                                 {v.installed ? t(" · 已安装") : ""}
                                 {v.previous ? t(" · 上一个版本") : ""}
                               </option>

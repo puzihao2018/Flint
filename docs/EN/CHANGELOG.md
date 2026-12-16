@@ -16,6 +16,8 @@ NVIDIA builds for Python apps. A recipe can give a variant its own build and loc
 
 **Start all** and **Stop all**, in the service list, the quick panel and the tray menu (or `flint start --all`, `flint stop --all`). Start all starts every installed service, and the services one uses (such as the llama.cpp server behind Open WebUI) start first. Untick **Include in Start all** on a service, or run `flint in-start-all <id> off`, to leave it out.
 
+Sizes follow the build: the app catalog, package page and `flint catalog` show the disk space of the build Flint would install on this computer (ComfyUI's NVIDIA build is about 7.2 GB on Linux, its CPU build about 2.6 GB), and the version chooser shows each build's size.
+
 A dark theme. Flint follows the system's light or dark setting, or choose **Light** or **Dark** in Settings → Appearance; the main window, the quick panel and the title bar all follow.
 
 ## 0.1.17 — 2026-12-15

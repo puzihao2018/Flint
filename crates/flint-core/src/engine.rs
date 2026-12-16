@@ -62,6 +62,12 @@ pub fn catalog() -> Vec<Value> {
             let mut p = r.catalog();
             p["availability"] = recipes::availability(&p, r.variant(), hardware());
             let platform = recipes::platform_key(&hardware().os, &hardware().arch);
+            // The size of the build Flint would install here, per release.
+            let variant = p["availability"]["variant"].as_str().map(str::to_owned);
+            for release in p["releases"].as_array_mut().into_iter().flatten() {
+                release["size"] = recipes::measured_size(release, &platform, variant.as_deref())
+                    .unwrap_or(Value::Null);
+            }
             recipes::annotate_checks(&mut p, &platform, recipes::today());
             p
         })

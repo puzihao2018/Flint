@@ -1214,16 +1214,8 @@ fn print_catalog(packages: &Value) {
             } else {
                 format!("  registered as {}", services.join(", "))
             };
-            let platform = text(&p["availability"]["platform"]);
-            let measured = &r["sizes"][&platform];
-            // Sizes measured for another runtime variant do not apply here.
-            let measured = if measured["variant"].is_string()
-                && measured["variant"] != p["availability"]["variant"]
-            {
-                &Value::Null
-            } else {
-                measured
-            };
+            // The build Flint would install here (the engine picks it).
+            let measured = &r["size"];
             let disk = match measured["environment"].as_u64() {
                 Some(env) => {
                     let tiers: Vec<String> = measured["models"]
@@ -1416,23 +1408,29 @@ fn print_updates(list: &Value) {
 }
 fn print_versions(versions: &Value) {
     for v in versions.as_array().into_iter().flatten() {
-        let mut notes = Vec::new();
+        let mut notes: Vec<String> = Vec::new();
+        if let Some(bytes) = v["bytes"].as_u64() {
+            notes.push(format!("about {}", size(bytes)));
+        }
         if v["current"] == true {
-            notes.push("current");
+            notes.push("current".into());
         }
         if v["previous"] == true {
-            notes.push("previous");
+            notes.push("previous".into());
         }
-        notes.push(if v["installed"] == true {
-            "installed"
-        } else {
-            "downloads on switch"
-        });
+        notes.push(
+            if v["installed"] == true {
+                "installed"
+            } else {
+                "downloads on switch"
+            }
+            .into(),
+        );
         if v["sameData"] != true {
-            notes.push("new data folder");
+            notes.push("new data folder".into());
         }
         if v["available"] != true {
-            notes.push("no longer in catalog");
+            notes.push("no longer in catalog".into());
         }
         println!(
             "{:<24}  {}",

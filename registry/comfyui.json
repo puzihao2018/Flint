@@ -70,6 +70,14 @@
           "environment": 2595058319,
           "downloads": 0,
           "variant": "cpu"
+        },
+        "windows-x64+cuda13": {
+          "environment": 4765044898,
+          "downloads": 0
+        },
+        "linux-x64+cuda13": {
+          "environment": 7167430810,
+          "downloads": 0
         }
       }
     }
