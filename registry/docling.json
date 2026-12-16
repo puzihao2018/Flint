@@ -60,6 +60,15 @@
           "downloads": 1439172925
         }
       }
+    },
+    {
+      "version": "1.43.0",
+      "label": "1.43.0",
+      "api": "v1 convert API",
+      "change": "minor",
+      "lockedAt": "2026-12-15T00:00:00Z",
+      "releaseUrl": "https://github.com/docling-project/docling-serve/releases/tag/v1.43.0",
+      "notes": "Adds an asynchronous extraction endpoint and speech recognition presets for audio and video files. Requests that read from or write to cloud storage must now name their credentials explicitly."
     }
   ],
   "translations": {

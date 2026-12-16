@@ -6,7 +6,8 @@
 For every release in registry/<id>.json and every platform it supports,
 writes registry/<id>-<version>-<platform>.lock from the recipe's
 environment.packages, its Python, its extra indexes for that platform and
-environment.lockedAt (packages published later are ignored, so the result is
+environment.lockedAt, or a python-uv release's own `lockedAt` in the catalog (packages
+published later are ignored, so the result is
 reproducible). Variants with their own builds (environment.variantIndexes,
 e.g. CUDA PyTorch) also get registry/<id>-<version>-<platform>-<variant>.lock. --check compiles into memory and fails if a lock differs,
 printing the expected file so CI shows what to commit.
@@ -82,7 +83,9 @@ def compile_lock(recipe, catalog, release, platform, variant=None):
         "uv", "pip", "compile", "-", "--quiet", "--no-header",
         "--python-version", env["python"],
         "--python-platform", target,
-        "--exclude-newer", env["lockedAt"],
+        # A release may name its own date (catalog `lockedAt`), so adding a
+        # newer release leaves the locks of older ones unchanged.
+        "--exclude-newer", release.get("lockedAt", env["lockedAt"]),
     ]
     indexes = env.get("indexes", {}).get(platform, [])
     if variant:
