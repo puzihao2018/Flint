@@ -49,7 +49,7 @@ Flint 面向希望通过图形界面托管服务的用户。对于提供清单�
 
 Flint 启动后不久以及每天两次检查 GitHub Release。发布新版本后，侧栏、菜单栏面板和「设置与存储 → 更新」会出现「更新到 …」。点击一次即下载更新、校验签名、安装、停止 Flint 启动的服务并重启 Flint；有服务在运行时会先确认。关闭「自动检查更新」后只在手动点击时检查。草稿 Release 不会被推送。应用内更新出现之前的版本（0.1.13 及更早）需要手动替换一次。
 
-在 Debian 和 Ubuntu 上，Flint 改由 apt 从 Flint 的签名 apt 软件源更新：新版本通过 `sudo apt upgrade` 或系统的“软件更新器”送达，Flint 不显示更新按钮。有新版本时，「设置与存储 → 更新」会显示安装命令（`sudo apt update && sudo apt install --only-upgrade flint`），`flint doctor` 会报告安装方式。从 0.1.18 起，.deb 会自行添加这个软件源（`/etc/apt/sources.list.d/flint.sources` 及 `/usr/share/keyrings/` 中的公钥），卸载软件包时一并移除。不通过 .deb 添加：
+在 Debian 和 Ubuntu 上，Flint 改由 apt 从 Flint 的签名 apt 软件源更新：新版本通过 `sudo apt upgrade` 或系统的“软件更新器”送达，Flint 不显示更新按钮。有新版本时，「设置与存储 → 更新」会显示安装命令（`sudo apt update && sudo apt install --only-upgrade flint`），`flint doctor` 会报告安装方式。从 0.1.19 起，.deb 会自行添加这个软件源（`/etc/apt/sources.list.d/flint.sources` 及 `/usr/share/keyrings/` 中的公钥），卸载软件包时一并移除。不通过 .deb 添加：
 
 ```sh
 sudo wget -qO /usr/share/keyrings/flint-archive-keyring.gpg https://puzihao2018.github.io/Flint/apt/flint.gpg
