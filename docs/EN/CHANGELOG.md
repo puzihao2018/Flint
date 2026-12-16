@@ -20,6 +20,8 @@ NVIDIA builds for Python apps. A recipe can give a variant its own build and loc
 
 Sizes follow the build: the app catalog, package page and `flint catalog` show the disk space of the build Flint would install on this computer (ComfyUI's NVIDIA build is about 7.2 GB on Linux, its CPU build about 2.6 GB), and the version chooser shows each build's size.
 
+Fixed: in-app updates of Flint installed from the Linux .deb failed with "invalid updater binary format", because the update manifest offered only the AppImage. Releases now also sign the .deb and list it for .deb installs (installed through dpkg, which asks for your password); AppImage installs update as before.
+
 A dark theme. Flint follows the system's light or dark setting, or choose **Light** or **Dark** in Settings → Appearance; the main window, the quick panel and the title bar all follow.
 
 ## 0.1.17 — 2026-12-15

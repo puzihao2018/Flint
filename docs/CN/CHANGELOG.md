@@ -22,6 +22,8 @@ Python 应用支持 NVIDIA 版本。配方可以为某个变体提供单独的�
 
 大小按构建显示：应用市场、应用页面和 `flint catalog` 显示本机将安装的构建所占的磁盘空间（ComfyUI 的 NVIDIA 版本在 Linux 上约 7.2 GB，CPU 版本约 2.6 GB），版本选择器会显示每个构建的大小。
 
+修复：通过 Linux .deb 安装的 Flint 应用内更新失败，提示 “invalid updater binary format”，原因是更新清单只提供了 AppImage。现在发布时也会为 .deb 签名，并为 .deb 安装提供 .deb 更新（通过 dpkg 安装，会要求输入密码）；AppImage 安装的更新方式不变。
+
 ## 0.1.17 — 2026-12-15
 
 上手更简单。应用市场中的 **安装** 会添加服务并立即开始安装，服务页显示进度和剩余步骤；只有应用有多个版本时才显示版本选择。运行中的服务会显示 **如何使用**：可复制的示例（`curl` 命令、兼容 OpenAI 的 Base URL 或 MCP 客户端配置），以及打开网页或 API 文档的按钮；`flint get` 和 `flint get --json`（`usage`）提供相同内容。新服务的名称不再包含版本（"Docling Serve"，版本显示在旁边；第二个服务为 "Docling Serve 2"，ID 为 `docling-2`），因为版本可以切换；已有服务保留原名称。用词更直白："可在这台电脑上运行 · CPU / Apple GPU / NVIDIA GPU"，大小以 GB 显示，启动/停止合并为一个按钮，应用卡片显示占用空间，字母图标按类别着色。

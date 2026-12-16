@@ -14,12 +14,17 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-# File name suffix -> (OS, how the updater installs it). Arch comes from the name.
+# File name suffix -> (OS, installer). Arch comes from the name. The updater
+# looks up "{os}-{arch}-{installer}" for the format Flint was installed as, then
+# falls back to "{os}-{arch}". A .deb install must get the .deb: dpkg cannot
+# install an AppImage ("invalid updater binary format"). The plain Linux key
+# stays the AppImage, so AppImage installs keep updating as before.
 KINDS = [
-    (".app.tar.gz", "darwin"),
-    (".AppImage", "linux"),
-    ("-setup.exe", "windows"),
-    (".msi", "windows"),
+    (".app.tar.gz", "darwin", None),
+    (".AppImage", "linux", "appimage"),
+    (".deb", "linux", "deb"),
+    ("-setup.exe", "windows", None),
+    (".msi", "windows", None),
 ]
 ARCHES = {"arm64": "aarch64", "aarch64": "aarch64", "x64": "x86_64", "x86_64": "x86_64", "amd64": "x86_64"}
 
@@ -30,13 +35,19 @@ def key_id(minisign_text, line):
     return base64.b64decode(lines[line])[2:10]
 
 
-def platform_of(name):
-    for suffix, os_name in KINDS:
+def platforms_of(name):
+    """The manifest keys an update archive is published under."""
+    for suffix, os_name, installer in KINDS:
         if name.endswith(suffix):
             arches = [ARCHES[a] for a in re.split(r"[-_.]", name[: -len(suffix)]) if a in ARCHES]
             if len(arches) != 1:
                 raise SystemExit(f"Cannot tell the architecture of {name}")
-            return f"{os_name}-{arches[0]}"
+            base = f"{os_name}-{arches[0]}"
+            if installer is None:
+                return [base]
+            if installer == "appimage":
+                return [f"{base}-{installer}", base]
+            return [f"{base}-{installer}"]
     raise SystemExit(f"Not an update archive: {name}")
 
 
@@ -67,13 +78,13 @@ def main():
             parser.error(f"{sig.name} was not signed by the key in tauri.conf.json")
         if f"\tversion:{version}\t" not in decoded.splitlines()[2] + "\t":
             parser.error(f"{sig.name} is not bound to version {version}")
-        platform = platform_of(archive.name)
-        if platform in platforms:
-            parser.error(f"Two update archives for {platform}")
-        platforms[platform] = {
-            "signature": signature,
-            "url": f"https://github.com/{args.repository}/releases/download/{args.tag}/{archive.name}",
-        }
+        for platform in platforms_of(archive.name):
+            if platform in platforms:
+                parser.error(f"Two update archives for {platform}")
+            platforms[platform] = {
+                "signature": signature,
+                "url": f"https://github.com/{args.repository}/releases/download/{args.tag}/{archive.name}",
+            }
     if not platforms:
         parser.error(f"No signed update archives in {args.assets}")
 
