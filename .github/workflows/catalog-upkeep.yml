@@ -1,0 +1,47 @@
+name: Catalog upkeep
+# Once a week, check every catalog app's upstream for a newer release and keep
+# one open "Catalog upkeep" issue listing them (closed when all are current).
+# It never changes the registry: a new release is still a reviewed pull request.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: catalog-upkeep
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check upstream releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/check-upstream.py --out upkeep.md --json upkeep.json
+      - name: Update the summary issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat upkeep.md >> "$GITHUB_STEP_SUMMARY"
+          newer=$(python3 -c 'import json; print(sum(1 for r in json.load(open("upkeep.json")) if r.get("newer")))')
+          {
+            cat upkeep.md
+            echo
+            echo "_Checked $(date -u +%Y-%m-%d) by the [Catalog upkeep workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). It never changes the registry._"
+          } > body.md
+          gh label create catalog-upkeep --color C5DEF5 --description "Upstream releases to add to the catalog" 2>/dev/null || true
+          issue=$(gh issue list --label catalog-upkeep --state open --json number --jq '.[0].number // empty')
+          if [ "$newer" -gt 0 ]; then
+            if [ -n "$issue" ]; then
+              gh issue edit "$issue" --title "Catalog upkeep: $newer app(s) have newer upstream releases" --body-file body.md
+            else
+              gh issue create --label catalog-upkeep --title "Catalog upkeep: $newer app(s) have newer upstream releases" --body-file body.md
+            fi
+          elif [ -n "$issue" ]; then
+            gh issue edit "$issue" --title "Catalog upkeep: every app is current" --body-file body.md
+            gh issue close "$issue" --reason completed
+          fi
