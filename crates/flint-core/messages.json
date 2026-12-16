@@ -698,5 +698,9 @@
   "port_not_owned": {
     "zh-CN": "端口 {port} 不再由该服务的进程占用",
     "en": "Port {port} is no longer held by the service's process"
+  },
+  "host_gone": {
+    "zh-CN": "管理这些服务的 Flint（flint serve）已退出，正在接管。请稍后重试。",
+    "en": "The Flint that managed these services (flint serve) has exited; taking over. Try again in a moment."
   }
 }

@@ -42,6 +42,7 @@ import {
   Trash2,
   ArrowUpCircle,
   Link2,
+  Info,
 } from "lucide-react";
 import "./style.css";
 
@@ -227,6 +228,7 @@ const core = <T = unknown,>(method: string, params?: object) =>
   invoke<T>("core", {
     request: params === undefined ? { method } : { method, params },
   });
+type HostInfo = { attached: boolean; host?: string; pid?: number };
 type CoreEvent =
   | { event: "service_changed"; service: Service }
   | { event: "service_removed"; id: string }
@@ -584,6 +586,7 @@ function App() {
     }
   };
 
+  const [host, setHost] = useState<HostInfo>();
   const [data, setData] = useState<Snapshot | null>(null),
     [page, setPage] = useState("services"),
     [releaseVersion, setReleaseVersion] = useState(""),
@@ -843,6 +846,16 @@ function App() {
       setError(shown(e));
     }
   };
+  useEffect(() => {
+    // Who manages the services: this app, or a `flint serve` it attached
+    // to. When that changes (the app took over), reload everything.
+    void invoke<HostInfo>("host_info").then(setHost, () => {});
+    const off = listen<HostInfo>("host-changed", ({ payload }) => {
+      setHost(payload);
+      void refresh();
+    });
+    return () => void off.then((stop) => stop());
+  }, []);
   useEffect(() => {
     // Subscribe before the first snapshot so no change falls in between. The
     // slow poll only covers events a sleeping webview might have missed.
@@ -1531,6 +1544,17 @@ function App() {
             </button>
           </div>
         </div>
+        {host?.attached && (
+          <div className="host-note" role="status">
+            <Info size={15} />
+            <span>
+              {t(
+                "这些服务由 flint serve 管理（进程 {pid}）。退出 Flint 不会停止它们；flint serve 退出后，Flint 会自动接管。",
+                { pid: String(host.pid ?? "") },
+              )}
+            </span>
+          </div>
+        )}
         {!data && (
           <div className="empty">
             <LoaderCircle className="spin" />
