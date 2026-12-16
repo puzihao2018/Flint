@@ -181,8 +181,12 @@ jobs:
           docker run --rm --network host -e DEB="/work/linux/$deb" \
             -v "$PWD:/src:ro" -v "$RUNNER_TEMP:/work:ro" ubuntu:24.04 bash -euo pipefail -c '
               export DEBIAN_FRONTEND=noninteractive
-              apt-get update -qq
-              apt-get install -y -qq python3 gpg gpgv apt-utils curl wget ca-certificates >/dev/null
+              # Ubuntu's mirrors are sometimes mid-sync (index names a .deb that 404s): retry.
+              for try in 1 2 3 4; do
+                apt-get update -qq && apt-get install -y -qq python3 gpg gpgv apt-utils curl wget ca-certificates >/dev/null && break
+                [ "$try" = 4 ] && exit 1
+                sleep $((try * 60))
+              done
               bash /src/scripts/smoke/apt-channel.sh "$DEB" /work/apt-key/key.asc
             '
   # Drive the real app built above through its main screens and fail on a
