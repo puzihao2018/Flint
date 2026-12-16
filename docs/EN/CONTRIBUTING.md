@@ -2,7 +2,7 @@
 
 [简体中文](../CN/CONTRIBUTING.md)
 
-Start with the development commands in the [README](../../README.md) and the [user guide](USER-GUIDE.md). In a pull request, describe the problem, the resulting behavior, and the checks you actually ran. For service lifecycle changes run npm test. For UI changes run npm run build and check the affected interface. Use the locked dependencies.
+Start with the development commands in the [README](../../README.md) and the [user guide](USER-GUIDE.md). In a pull request, describe the problem, the resulting behavior, and the checks you actually ran. For service lifecycle changes run npm test. For UI changes run npm run build and check the affected interface. CI also drives the built app through its main screens (`scripts/ui-smoke/smoke.py`, the `ui-smoke` job) and fails on dropped CSS rules, missing or covered controls, sideways scrolling and unreadable text, in light and dark; its screenshots are in the job's `ui-smoke` artifact. Use the locked dependencies.
 
 For a service recipe, include the official upstream source, exact version, installation and startup commands, port argument, shutdown behavior, health check, and tested platforms. Exercise generated recipes before listing them as supported. See [versioned releases](RELEASES.md) and the [command contract](COMMAND-CONTRACT.md). A built-in app that runs in a managed Python environment needs no Rust: see [writing a built-in recipe](RECIPES.md). Otherwise, in code, a built-in recipe is one file under `crates/flint-core/src/engine/recipes/` implementing the `Recipe` trait (catalog, install, run command, extra health checks, owned files), plus an entry in `recipes::all` and a registry/<package>.json catalog file. The engine itself never names a tool.
 

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "0.1",
+  "id": "ui-smoke",
+  "name": "UI Smoke Server",
+  "category": "service",
+  "tier": "community",
+  "categories": [
+    "developer"
+  ],
+  "protocol": "http-api",
+  "exposes": [
+    "http"
+  ],
+  "upstream": "https://docs.python.org/3/library/http.server.html",
+  "license": "PSF-2.0",
+  "description": "A test fixture for Flint's UI smoke test: Python's built-in web server.",
+  "support": {
+    "linux-x64": "ci-ui-smoke"
+  },
+  "usage": {
+    "open": [
+      {
+        "label": "Home page",
+        "path": "/"
+      }
+    ],
+    "examples": [
+      {
+        "title": "Fetch the home page",
+        "text": "curl ${baseUrl}/"
+      }
+    ]
+  },
+  "releases": [
+    {
+      "label": "1.16.0",
+      "version": "1.16.0",
+      "notes": "The older release."
+    },
+    {
+      "label": "1.17.0",
+      "version": "1.17.0",
+      "notes": "The newer release.",
+      "change": "minor"
+    }
+  ]
+}
