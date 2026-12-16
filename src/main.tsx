@@ -394,6 +394,8 @@ type Hardware = {
   memoryBytes: number | null;
   gpus: { vendor: string; name: string; vramBytes: number | null }[];
   variants: string[];
+  /** Where a new terminal finds the `flint` command, if it does. */
+  cli?: { onPath: string | null };
 };
 /**
  * Three tools to suggest on an empty Flint: available here, one per
@@ -638,6 +640,7 @@ function App() {
     }
   };
   const [hardware, setHardware] = useState<Hardware | null>(null);
+  const [cliNote, setCliNote] = useState("");
   /** The first service installed from an empty Flint, to point at "Use it". */
   const [firstInstall, setFirstInstall] = useState<string | null>(null);
   useEffect(() => {
@@ -675,6 +678,29 @@ function App() {
       await core("set_option", { id: s.config.id, name, enabled });
       if (s.status === "running")
         setNotice(t("重新启动 {name} 后生效", { name: s.config.name }));
+    } catch (e) {
+      setError(shown(e));
+    }
+  };
+  const installCli = async () => {
+    try {
+      const done = await invoke<{ path: string; changed: string | null }>(
+        "install_cli",
+      );
+      setCliNote(
+        done.changed
+          ? t(
+              "已安装到 {path}，并更新了 {changed}。请打开新的终端窗口后运行 flint。",
+              {
+                path: done.path,
+                changed: done.changed,
+              },
+            )
+          : t("已安装到 {path}。请打开新的终端窗口后运行 flint。", {
+              path: done.path,
+            }),
+      );
+      setHardware(await core<Hardware>("doctor"));
     } catch (e) {
       setError(shown(e));
     }
@@ -1966,6 +1992,30 @@ function App() {
                     "内置应用按这台电脑的硬件选择运行时。命令行：flint doctor",
                   )}
                 </p>
+              </div>
+            )}
+            {hardware && (
+              <div className="settings-card">
+                <h3>{t("命令行")}</h3>
+                <p>
+                  {hardware.cli?.onPath
+                    ? t("新的终端窗口可以直接运行 flint：{path}", {
+                        path: hardware.cli.onPath,
+                      })
+                    : t(
+                        "安装后，可以在终端中运行 flint，脚本和编程助手也可以用它管理服务。不需要管理员权限。",
+                      )}
+                </p>
+                {cliNote && <p className="form-hint">{cliNote}</p>}
+                <button
+                  className="button secondary small"
+                  disabled={pending}
+                  onClick={() => void installCli()}
+                >
+                  {hardware.cli?.onPath
+                    ? t("重新安装命令行工具")
+                    : t("安装命令行工具")}
+                </button>
               </div>
             )}
             <div className="settings-card">

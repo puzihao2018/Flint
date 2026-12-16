@@ -8,9 +8,9 @@ Exactly one process manages a data folder at a time: the Flint app, or `flint se
 
 ## Where `flint` is
 
-The app ships `flint` next to itself:
+The app ships `flint` next to itself. To put it on your PATH, use **Settings → Command line → Install command line tool** (no admin rights). On macOS and Linux it links `flint` into `/usr/local/bin` when you may write there, otherwise into `~/.local/bin`, which it adds to your shell profile (`~/.zprofile`, `~/.bash_profile` or `~/.profile`) if needed. On Windows it adds the install folder to your user `Path`. Open a new terminal afterwards. `flint doctor` says whether `flint` is on PATH.
 
-- **macOS:** `/Applications/Flint.app/Contents/MacOS/flint`. To put it on your PATH, run `sudo ln -s /Applications/Flint.app/Contents/MacOS/flint /usr/local/bin/flint`.
+- **macOS:** `/Applications/Flint.app/Contents/MacOS/flint`.
 - **Windows:** `%LOCALAPPDATA%\Flint\flint.exe` (the install folder).
 - **Linux:** `/usr/bin/flint` with the .deb package. With the AppImage, build `flint` from source (`cargo install --path crates/flint-cli`).
 
