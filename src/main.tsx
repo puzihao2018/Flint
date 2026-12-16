@@ -3146,27 +3146,36 @@ function App() {
                       {current.switch.freshData &&
                         t("此版本使用单独的数据文件夹，原来的数据已保留。")}
                     </span>
-                    {versions.some(
-                      (v) => v.runtime === current.switch?.from,
-                    ) && (
-                      <button
-                        className="text-button"
-                        disabled={
-                          pending ||
-                          (active(current) && current.status !== "running")
-                        }
-                        onClick={() => {
-                          const back = versions.find(
-                            (v) => v.runtime === current.switch?.from,
-                          );
-                          if (back) void switchVersion(current, back);
-                        }}
-                      >
-                        {t("切换回 {version}", {
-                          version: runtimeVersion(current.switch.from),
-                        })}
-                      </button>
-                    )}
+                    {(() => {
+                      const back = versions.find(
+                        (v) => v.runtime === current.switch?.from,
+                      );
+                      if (!back) return null;
+                      // A removed version is no longer there to switch back
+                      // to: offer it as a switch that downloads it again.
+                      return (
+                        <button
+                          className="text-button"
+                          disabled={
+                            pending ||
+                            (active(current) && current.status !== "running")
+                          }
+                          onClick={() =>
+                            back.installed
+                              ? void switchVersion(current, back)
+                              : setSwitchTarget(back)
+                          }
+                        >
+                          {back.installed
+                            ? t("切换回 {version}", {
+                                version: runtimeVersion(back.runtime),
+                              })
+                            : t("切换到 {version}（需重新下载）", {
+                                version: runtimeVersion(back.runtime),
+                              })}
+                        </button>
+                      );
+                    })()}
                   </div>
                 )}
                 {(current.switch?.state === "rolled_back" ||
