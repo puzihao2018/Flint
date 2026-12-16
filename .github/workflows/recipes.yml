@@ -121,5 +121,8 @@ jobs:
           echo "FLINT_UV=$(native "$(ls "$PWD"/src-tauri/resources/uv* | head -1)")" >> "$GITHUB_ENV"
           echo "$(native "$PWD/target/release")" >> "$GITHUB_PATH"
       # Prints MEASURED {...}: copy the numbers into the release's `sizes`.
-      - name: flint recipe test ${{ matrix.recipe }}
-        run: flint recipe test "${{ matrix.recipe }}"
+      - name: flint recipe test ${{ matrix.recipe }} ${{ matrix.variant }}
+        # A catalog's smokeVariant: the build this runner tests instead.
+        env:
+          FLINT_TEST_VARIANT: ${{ matrix.pick }}
+        run: flint recipe test "${{ matrix.recipe }}" ${{ matrix.variant && format('--variant {0}', matrix.variant) || '' }}

@@ -39,7 +39,7 @@ ZH = {
 PROTOCOL = {"http-api": ("HTTP API", "HTTP API"), "mcp-http": ("MCP (Streamable HTTP)", "MCP（Streamable HTTP）")}
 EXPOSES = {"web-ui": ("web UI", "网页界面")}
 PLATFORMS = [("macos-arm64", "macOS"), ("windows-x64", "Windows"), ("linux-x64", "Linux")]
-GPU = {"metal": "Metal", "cuda12": "CUDA 12", "vulkan": "Vulkan", "rocm": "ROCm", "directml": "DirectML"}
+GPU = {"metal": "Metal", "cuda12": "CUDA 12", "cuda13": "CUDA 13", "vulkan": "Vulkan", "rocm": "ROCm", "directml": "DirectML"}
 
 
 REF = None  # a git ref to read registry/ from, instead of the working tree

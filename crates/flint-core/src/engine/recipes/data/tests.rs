@@ -167,6 +167,12 @@ fn every_embedded_recipe_has_a_lock_for_each_supported_platform() {
                     r.id()
                 );
             }
+            for (variant, platforms) in &r.file.environment.variant_indexes {
+                for platform in platforms.keys() {
+                    let name = format!("{}-{version}-{platform}-{variant}.lock", r.id());
+                    assert!(r.lock_names().any(|n| n == &name), "{name} is missing");
+                }
+            }
         }
     }
 }
@@ -1008,4 +1014,65 @@ fn options_switch_environment_per_service() {
     drop(engine);
     let engine = Engine::new(root.path().join("data"), root.path().join("no-uv")).unwrap();
     assert_eq!(keep(&engine).as_deref(), Some("True"));
+}
+
+#[test]
+fn variant_args_follow_the_runtime_variant() {
+    let yaml = recipe_yaml("3.12").replace(
+        "  healthPath: /health\n",
+        "  healthPath: /health\n  variantArgs: {cpu: [--cpu]}\n",
+    );
+    let r = parse(&yaml).unwrap();
+    let mut c = r.new_instance("1.0").unwrap();
+    c.runtime = Some("fixture/1.0+cpu".into());
+    assert_eq!(r.command_preview(&c), "fixture-serve --port 18555 --cpu");
+    c.runtime = Some("fixture/1.0+cuda12".into());
+    assert_eq!(r.command_preview(&c), "fixture-serve --port 18555");
+    let error = parse(&yaml.replace("{cpu:", "{metal:")).err().unwrap();
+    assert!(error.contains("not in variants"), "{error}");
+}
+
+#[test]
+fn variants_with_their_own_builds_have_their_own_indexes() {
+    let here = platform_key(std::env::consts::OS, std::env::consts::ARCH);
+    let other = if here == "windows-x64" {
+        "linux-x64"
+    } else {
+        "windows-x64"
+    };
+    let with = |platform: &str| {
+        recipe_yaml("3.12").replace(
+            "lockedAt: \"2026-12-14T00:00:00Z\"}",
+            &format!(
+                "lockedAt: \"2026-12-14T00:00:00Z\", variantIndexes: {{cuda12: {{{platform}: [\"https://download.pytorch.org/whl/cu128\"]}}}}}}"
+            ),
+        )
+    };
+    let r = parse(&with(&here)).unwrap();
+    assert!(r.has_variant("cuda12") && r.has_variant("cpu"));
+    assert_eq!(
+        r.index_args("cuda12")[..2],
+        [
+            "--extra-index-url",
+            "https://download.pytorch.org/whl/cu128"
+        ]
+    );
+    assert!(!r.index_args("cpu").iter().any(|a| a.contains("cu128")));
+    // Offered only where it has a build.
+    let elsewhere = parse(&with(other)).unwrap();
+    assert!(!elsewhere.has_variant("cuda12"));
+    for (bad, why) in [
+        (with(&here).replace("{cuda12:", "{rocm:"), "not in variants"),
+        (
+            with(&here).replace(&format!("{{{here}:"), "{linux-arm64:"),
+            "not supported",
+        ),
+        (
+            with(&here).replace("https://download", "http://download"),
+            "https",
+        ),
+    ] {
+        let error = parse(&bad).err().unwrap();
+        assert!(error.contains(why), "{error}");
+    }
 }

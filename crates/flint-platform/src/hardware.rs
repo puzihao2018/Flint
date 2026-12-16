@@ -30,6 +30,9 @@ pub struct Accelerators {
     pub metal: bool,
     /// An NVIDIA driver new enough for CUDA 12 (525 or newer).
     pub cuda: bool,
+    /// An NVIDIA driver new enough for CUDA 13 (580 or newer).
+    #[serde(default)]
+    pub cuda13: bool,
     pub directml: bool,
     pub vulkan: bool,
     pub rocm: bool,
@@ -73,6 +76,7 @@ pub fn probe() -> Hardware {
 /// The variants an accelerator set supports, most capable first.
 pub fn variants(a: &Accelerators) -> Vec<String> {
     [
+        (a.cuda13, "cuda13"),
         (a.cuda, "cuda12"),
         (a.rocm, "rocm"),
         (a.metal, "metal"),
@@ -165,11 +169,12 @@ fn nvidia(h: &mut Hardware) {
         h.gpus.push(gpu);
         h.nvidia_driver = Some(driver);
     }
-    h.accelerators.cuda = h
+    let major = h
         .nvidia_driver
         .as_deref()
-        .and_then(|d| d.split('.').next()?.parse::<u32>().ok())
-        .is_some_and(|major| major >= 525);
+        .and_then(|d| d.split('.').next()?.parse::<u32>().ok());
+    h.accelerators.cuda = major.is_some_and(|m| m >= 525);
+    h.accelerators.cuda13 = major.is_some_and(|m| m >= 580);
 }
 
 fn parse_nvidia_smi(out: &str) -> Vec<(Gpu, String)> {
@@ -410,6 +415,8 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(variants(&a), ["cuda12", "vulkan", "cpu"]);
+        let newer = Accelerators { cuda13: true, ..a };
+        assert_eq!(variants(&newer), ["cuda13", "cuda12", "vulkan", "cpu"]);
     }
 
     #[test]

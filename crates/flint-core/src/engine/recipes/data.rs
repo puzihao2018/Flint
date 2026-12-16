@@ -119,6 +119,12 @@ pub(crate) struct Environment {
     /// locks and to install from them, e.g. PyTorch's CPU wheels on Linux.
     #[serde(default)]
     indexes: BTreeMap<String, Vec<String>>,
+    /// python-uv: variants with their own builds (e.g. CUDA PyTorch), by
+    /// variant and platform key: the indexes to use instead of `indexes`.
+    /// Such a variant gets its own lock (`<id>-<version>-<platform>-<variant>.lock`)
+    /// and is only offered on the platforms listed here.
+    #[serde(default)]
+    variant_indexes: BTreeMap<String, BTreeMap<String, Vec<String>>>,
     /// python-uv: an app that runs from its own source tree. The release
     /// archive (pinned by SHA-256 in each catalog release's `source`) is
     /// unpacked into the runtime, the service runs inside it, and the lock
@@ -196,6 +202,10 @@ struct Service {
     /// Checks on the JSON body of the health response, all of which must hold.
     #[serde(default)]
     check: Vec<Check>,
+    /// Arguments added after `run.args` when the service runs on a given
+    /// runtime variant, e.g. `{cpu: [--cpu]}`.
+    #[serde(default)]
+    variant_args: BTreeMap<String, Vec<String>>,
 }
 /// `path` is dotted (`a.b.0.c`); `equals` may use `${version}`.
 #[derive(Debug, Deserialize)]
@@ -436,10 +446,30 @@ impl DataRecipe {
         }
         if e.indexes
             .values()
+            .chain(e.variant_indexes.values().flat_map(|m| m.values()))
             .flatten()
             .any(|url| !url.starts_with("https://"))
         {
             return Err(invalid(id, "indexes must be https URLs"));
+        }
+        if !e.variant_indexes.is_empty() && e.kind != "python-uv" {
+            return Err(invalid(id, "variantIndexes needs kind python-uv"));
+        }
+        for (variant, platforms) in &e.variant_indexes {
+            if !file.variants.contains(variant) || platforms.is_empty() {
+                return Err(invalid(
+                    id,
+                    format!("variantIndexes.{variant}: not in variants, or no platforms"),
+                ));
+            }
+            for platform in platforms.keys() {
+                if catalog["support"].get(platform).is_none() {
+                    return Err(invalid(
+                        id,
+                        format!("variantIndexes.{variant}: {platform} is not supported"),
+                    ));
+                }
+            }
         }
         if file.variants.is_empty()
             || file
@@ -500,6 +530,17 @@ impl DataRecipe {
             return Err(invalid(id, "${sourceDir} needs environment.source"));
         }
         file.service.run.validate(id, &e.kind)?;
+        for (variant, args) in &file.service.variant_args {
+            if !file.variants.contains(variant) {
+                return Err(invalid(
+                    id,
+                    format!("service.variantArgs: {variant} is not in variants"),
+                ));
+            }
+            if args.iter().any(|a| a.contains("${")) {
+                return Err(invalid(id, "service.variantArgs: plain arguments only"));
+            }
+        }
         for step in &file.install {
             step.validate(id, &e.kind)?;
         }
@@ -605,6 +646,36 @@ impl DataRecipe {
             })
         {
             return Err(invalid(id, "unverifiedVariants must be some of variants"));
+        }
+        // ciVariants: unverified builds that CI installs (and starts where it
+        // can), which the package page says.
+        if catalog["ciVariants"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|v| {
+                !catalog["unverifiedVariants"]
+                    .as_array()
+                    .is_some_and(|u| u.contains(v))
+            })
+        {
+            return Err(invalid(id, "ciVariants must be some of unverifiedVariants"));
+        }
+        // smokeVariant: per platform, the build CI's smoke test runs where the
+        // runner cannot run the one Flint would pick.
+        if let Some(pick) = catalog["smokeVariant"].as_object() {
+            let support = catalog["support"].as_object();
+            if pick.iter().any(|(platform, v)| {
+                !support.is_some_and(|s| s.contains_key(platform))
+                    || !v
+                        .as_str()
+                        .is_some_and(|v| file.variants.iter().any(|f| f == v))
+            }) {
+                return Err(invalid(
+                    id,
+                    "smokeVariant must map supported platforms to variants",
+                ));
+            }
         }
         catalog["variants"] = json!(file.variants);
         let first = if e.kind == "binary" {
@@ -827,10 +898,13 @@ impl DataRecipe {
     /// install any variant from the platform's lock; binary ones need an
     /// archive for it in the newest release (catalogs list oldest first).
     fn has_variant(&self, variant: &str) -> bool {
+        let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
+        if let Some(platforms) = self.file.environment.variant_indexes.get(variant) {
+            return platforms.contains_key(&platform);
+        }
         if self.file.environment.kind != "binary" {
             return true;
         }
-        let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
         self.catalog["releases"]
             .as_array()
             .and_then(|r| r.last())
@@ -892,9 +966,14 @@ impl DataRecipe {
     /// `--extra-index-url` arguments for this platform's extra indexes. The
     /// locks pin exact versions, so taking the best match across indexes is
     /// safe and lets e.g. `torch==2.x+cpu` come from PyTorch's index.
-    fn index_args(&self) -> Vec<String> {
+    fn index_args(&self, variant: &str) -> Vec<String> {
         let platform = platform_key(std::env::consts::OS, std::env::consts::ARCH);
-        let urls = self.file.environment.indexes.get(&platform);
+        let env = &self.file.environment;
+        let urls = env
+            .variant_indexes
+            .get(variant)
+            .and_then(|p| p.get(&platform))
+            .or_else(|| env.indexes.get(&platform));
         let mut args: Vec<String> = urls
             .into_iter()
             .flatten()
@@ -1000,6 +1079,15 @@ impl DataRecipe {
             .envs(step.env.iter().map(|(k, v)| (k, expand(v))))
             .current_dir(cwd);
         Ok(cmd)
+    }
+
+    /// The service's extra arguments for the variant it runs on.
+    fn variant_args(&self, c: &Config) -> &[String] {
+        c.runtime
+            .as_deref()
+            .and_then(crate::engine::runtimes::parse)
+            .and_then(|(_, _, variant)| self.file.service.variant_args.get(variant))
+            .map_or(&[], Vec::as_slice)
     }
 
     /// The value at dotted `path` (`a.b.0`) in `body`.
@@ -1118,10 +1206,8 @@ impl Recipe for DataRecipe {
         }
     }
     fn command_preview(&self, c: &Config) -> String {
-        self.file
-            .service
-            .run
-            .preview()
+        let extra = self.variant_args(c).join(" ");
+        format!("{} {extra}", self.file.service.run.preview())
             .replace("${model}", &self.model_args(c).join(" "))
             .replace("${port}", &c.port.to_string())
             .replace("${host}", "127.0.0.1")
@@ -1261,8 +1347,11 @@ impl Recipe for DataRecipe {
         // before_start checked this; if files vanished since, spawning the
         // bare name fails with "not found".
         let run = &self.file.service.run;
-        self.command(engine, c, run)
-            .unwrap_or_else(|_| Command::new(run.binary.as_deref().unwrap_or("missing-command")))
+        let mut cmd = self
+            .command(engine, c, run)
+            .unwrap_or_else(|_| Command::new(run.binary.as_deref().unwrap_or("missing-command")));
+        cmd.args(self.variant_args(c));
+        cmd
     }
     fn verify_api(
         &self,
@@ -1327,7 +1416,7 @@ impl DataRecipe {
             Command::new(&engine.uv)
                 .args(["pip", "sync", "--python"])
                 .arg(engine.bin(c, "python"))
-                .args(self.index_args())
+                .args(self.index_args(variant))
                 .arg(&lock),
         )
     }

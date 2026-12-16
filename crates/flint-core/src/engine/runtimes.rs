@@ -14,7 +14,9 @@
 use super::*;
 
 /// Hardware variants a runtime can be built for.
-pub const VARIANTS: [&str; 6] = ["cpu", "metal", "cuda12", "directml", "vulkan", "rocm"];
+pub const VARIANTS: [&str; 7] = [
+    "cpu", "metal", "cuda12", "cuda13", "directml", "vulkan", "rocm",
+];
 
 /// `<package>/<version>+<variant>`, the value of `Config::runtime`.
 pub(crate) fn reference(package: &str, version: &str, variant: &str) -> String {

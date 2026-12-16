@@ -72,7 +72,20 @@ static HARDWARE: std::sync::OnceLock<flint_platform::hardware::Hardware> =
 
 /// This machine's hardware, probed once per process (a few seconds at most).
 pub fn hardware() -> &'static flint_platform::hardware::Hardware {
-    HARDWARE.get_or_init(flint_platform::hardware::probe)
+    HARDWARE.get_or_init(|| {
+        let mut h = flint_platform::hardware::probe();
+        // CI only: `flint recipe test --variant` installs a build this
+        // machine cannot run (CUDA on a runner without a GPU) to prove it
+        // resolves and installs, and a catalog's `smokeVariant` tests the
+        // CPU build where the runner cannot use the GPU (macOS VMs have no
+        // Metal device for PyTorch). Flint then offers that variant only.
+        if let Ok(only) = std::env::var("FLINT_TEST_VARIANT") {
+            if !only.is_empty() {
+                h.variants = vec![only];
+            }
+        }
+        h
+    })
 }
 
 /// What `flint doctor` reports: the hardware probe, plus the runtime variant

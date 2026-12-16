@@ -274,12 +274,59 @@ pub(crate) fn availability(
             .as_array()
             .is_some_and(|u| u.iter().any(|x| x == v))
     });
+    // Says what has been checked: a build CI installs (`ciVariants`) or
+    // nothing beyond the archive existing.
+    let note = variant.filter(|_| !verified).map(|v| {
+        let hardware = match v {
+            "cuda12" | "cuda13" => "NVIDIA GPU",
+            "rocm" => "AMD GPU",
+            "metal" => "Apple GPU",
+            _ => "GPU",
+        };
+        let in_ci = package["ciVariants"]
+            .as_array()
+            .is_some_and(|u| u.iter().any(|x| x == v));
+        if in_ci {
+            msg!("variant_untested_ci", hardware = hardware)
+        } else {
+            msg!("variant_untested", hardware = hardware)
+        }
+    });
     serde_json::json!({
         "platform": platform,
         "available": reason.is_none(),
         "variant": variant,
         "verified": verified,
+        "note": note,
+        "fallback": variant.and_then(|v| nvidia_fallback(package, v, hw)),
         "reason": reason,
+    })
+}
+
+/// Why a package with an NVIDIA build runs on another one here: this
+/// machine has an NVIDIA GPU whose driver is too old for that build.
+fn nvidia_fallback(
+    package: &Value,
+    variant: &str,
+    hw: &flint_platform::hardware::Hardware,
+) -> Option<crate::message::Message> {
+    if variant.starts_with("cuda") {
+        return None;
+    }
+    let found = hw.nvidia_driver.as_deref()?;
+    let major: u32 = found.split('.').next()?.parse().ok()?;
+    let offered = package["variants"].as_array()?;
+    // The NVIDIA build this package offers that needs the oldest driver.
+    let required = [("cuda12", 525), ("cuda13", 580)]
+        .into_iter()
+        .find(|(v, _)| offered.iter().any(|o| o == v))
+        .map(|(_, r)| r)?;
+    (major < required).then(|| {
+        msg!(
+            "nvidia_driver_too_old",
+            found = found,
+            required = required.to_string()
+        )
     })
 }
 
@@ -551,10 +598,9 @@ mod tests {
                 "{id}: provides must be a list of names"
             );
             assert!(ids.insert(id.to_owned()), "duplicate package {id}");
-            assert!(std::ptr::eq(
-                find(id).unwrap() as *const dyn Recipe as *const u8,
-                recipe as *const dyn Recipe as *const u8
-            ));
+            // By ID, not by address: catalog tests running at the same time
+            // may swap in an online index's copy of the same recipe.
+            assert_eq!(find(id).map(|r| r.id()), Some(recipe.id()));
             for key in ["name", "description", "upstream", "protocol"] {
                 assert!(p[key].as_str().is_some_and(|v| !v.is_empty()), "{id}.{key}");
             }
@@ -606,6 +652,26 @@ mod tests {
                 recipe.new_instance(version).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn an_old_nvidia_driver_is_explained() {
+        use flint_platform::hardware::Hardware;
+        let p = serde_json::json!({
+            "support": {"linux-x64": "ci"},
+            "variants": ["cuda13", "cpu"]
+        });
+        let hw = |driver: &str| Hardware {
+            os: "linux".into(),
+            arch: "x86_64".into(),
+            nvidia_driver: Some(driver.into()),
+            ..Default::default()
+        };
+        let a = availability(&p, Some("cpu"), &hw("570.10"));
+        assert_eq!(a["fallback"]["code"], "nvidia_driver_too_old");
+        assert_eq!(a["fallback"]["params"]["required"], "580");
+        assert!(availability(&p, Some("cpu"), &hw("580.1"))["fallback"].is_null());
+        assert!(availability(&p, Some("cuda13"), &hw("590.1"))["fallback"].is_null());
     }
 
     #[test]

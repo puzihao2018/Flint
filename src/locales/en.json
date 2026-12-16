@@ -218,7 +218,6 @@
   "Converts documents with Docling's standard pipeline: layout analysis, tables, and OCR for scanned pages.": "Converts documents with Docling's standard pipeline: layout analysis, tables, and OCR for scanned pages.",
   "安装 {name}": "Install {name}",
   "尚未在真实硬件上验证": "Not yet verified on real hardware",
-  "此变体尚未在真实硬件上验证；如遇问题，可在设置中查看硬件信息并反馈。": "This variant has not been verified on real hardware yet. If something goes wrong, check the hardware details in Settings and let us know.",
   "需要选择模型": "Needs a model",
   "选择模型": "Choose a model",
   "模型": "Model",
@@ -348,5 +347,8 @@
   "颜色": "Colours",
   "浅色": "Light",
   "深色": "Dark",
-  "主窗口和快捷面板都会使用这个设置。": "Used by the main window and the quick panel."
+  "主窗口和快捷面板都会使用这个设置。": "Used by the main window and the quick panel.",
+  "改用 CPU 版本": "Use the CPU build instead",
+  "{note}。如遇问题，可改用 CPU 版本，并在设置中查看硬件信息后反馈。": "{note}. If something goes wrong, switch to the CPU build and tell us your hardware (Settings).",
+  "此版本尚未在真实硬件上测试": "This build has not been tested on real hardware yet"
 }
