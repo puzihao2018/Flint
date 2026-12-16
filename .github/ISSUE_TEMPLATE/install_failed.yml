@@ -1,0 +1,38 @@
+name: A tool failed to install / 工具安装失败
+description: An app from the catalog does not install, or does not start after installing. / 应用市场中的应用无法安装，或安装后无法启动。
+title: "[Install failed] "
+labels: ["install failed"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The diagnostics answer most of our first questions. In Flint: **Settings & storage → Report a problem → Copy diagnostics**, or run `flint doctor --bundle` and attach the file. Secrets and your home folder are masked, but please read it before posting.
+
+        请附上诊断信息：Flint 中「设置与存储 → 报告问题 → 复制诊断信息」，或运行 `flint doctor --bundle` 并附上文件。密钥和个人目录已隐藏，发布前请再检查一遍。
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and version / 工具和版本
+      placeholder: MinerU 4.1.2
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: What did Flint say? / Flint 显示了什么？
+      description: The message on the service page, as it appears. / 服务页上显示的消息原文。
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics / 诊断信息
+      description: Paste the copied diagnostics, or drag in the file from `flint doctor --bundle`. / 粘贴复制的诊断信息，或拖入 `flint doctor --bundle` 生成的文件。
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else / 其他
+      description: Did Retry help? Did an earlier version install? / 「重试」有没有用？旧版本能否安装？

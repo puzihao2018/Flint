@@ -6,6 +6,8 @@
 
 Agents as first-class users. `flint agent-guide` prints a short guide for coding agents: find a tool in the catalog, install it, start it and wait until it is healthy, read its address and examples, read logs, and what each error code means with the next step. It is built from the real command set (a test fails if a command it names is gone, or the docs copy differs), and docs/EN/AGENT-GUIDE.md is the same text as a ready-to-save skill file. The **Use it** box links to it as **Let an agent use this**.
 
+Ask for what is missing. **Request a tool** at the end of the App catalog, and under a search with no results, opens a GitHub form for a new tool (name, official link, how it is started, licence). When a catalog app fails to install, **Report this failure** copies the diagnostics and opens the new "A tool failed to install" form with the app and version filled in.
+
 Reporting a problem is one click. **Settings & storage → Report a problem** copies (or saves) a diagnostics report: versions, the hardware check, each service's state and last error, runtimes and recent logs, with secrets and the home folder masked. `flint doctor --bundle` writes the same file, and the GitHub bug form now asks for it.
 
 ## 0.1.19 — 2026-12-16

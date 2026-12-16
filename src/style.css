@@ -1463,6 +1463,17 @@ html[lang="en"] .sidebar {
   color: var(--t-8c9680);
   font-size: 12px;
 }
+.market-empty p {
+  margin: 0 0 6px;
+}
+.market-request {
+  margin: 22px 0 0;
+  color: var(--t-8c9680);
+  font-size: 12px;
+}
+.market-request .text-button {
+  margin-left: 6px;
+}
 .back-button {
   display: inline-flex;
   gap: 6px;
