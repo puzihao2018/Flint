@@ -1133,3 +1133,61 @@ fn start_all_starts_included_services_after_the_ones_they_use() {
     assert!(loaded.view(&left_out).unwrap().config.skip_start_all);
     assert!(!loaded.view(&consumer).unwrap().config.skip_start_all);
 }
+
+#[test]
+fn a_service_that_stops_unexpectedly_is_restarted_until_it_keeps_failing() {
+    std::env::set_var("FLINT_RESTART_DELAY_MS", "50");
+    let (root, e) = engine();
+    // Custom services do not restart unless asked to.
+    let id = add(&e, root.path(), "http");
+    assert!(!e.view(&id).unwrap().config.restarts());
+    let request =
+        |json: serde_json::Value| e.handle(serde_json::from_value::<Request>(json).unwrap());
+    let view = request(serde_json::json!(
+        {"method":"set_restart","params":{"id":id,"enabled":true}}
+    ))
+    .unwrap();
+    assert_eq!(view["config"]["restartOnFailure"], true);
+    e.start(&id).unwrap();
+    wait(&e, &id, "running");
+    let first = e.view(&id).unwrap().pid;
+    let port = e.view(&id).unwrap().config.port;
+    let _ = std::net::TcpStream::connect(("127.0.0.1", port)).and_then(|mut s| {
+        use std::io::Write;
+        s.write_all(b"GET /exit HTTP/1.0\r\n\r\n")
+    });
+    // It comes back by itself, as a new process.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let v = e.view(&id).unwrap();
+        if v.status == "running" && v.pid.is_some() && v.pid != first {
+            break;
+        }
+        assert!(Instant::now() < deadline, "not restarted: {v:?}");
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert!(e.logs(&id).unwrap().contains("restarting in"));
+    e.stop(&id).unwrap();
+    wait(&e, &id, "stopped");
+
+    // One that keeps stopping is given up on, with the reason.
+    let dies = add(&e, root.path(), "dies");
+    e.set_restart(&dies, true).unwrap();
+    e.start(&dies).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let v = loop {
+        let v = e.view(&dies).unwrap();
+        if v.status == "error" {
+            break v;
+        }
+        assert!(Instant::now() < deadline, "still restarting: {v:?}");
+        thread::sleep(Duration::from_millis(100));
+    };
+    assert_eq!(v.error.unwrap().code(), "restart_gave_up");
+    // A service that never got running is not restarted.
+    let crash = add(&e, root.path(), "crash");
+    e.set_restart(&crash, true).unwrap();
+    e.start(&crash).unwrap();
+    wait(&e, &crash, "error");
+    assert!(!e.logs(&crash).unwrap().contains("restarting in"));
+}

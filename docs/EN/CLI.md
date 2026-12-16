@@ -47,6 +47,7 @@ The app ships `flint` next to itself:
 | `flint option <id> <name> on\|off` | Change one of a built-in service's settings (listed by `flint catalog`), e.g. `flint option open-webui keep-admin-settings on`. Used from its next start |
 | `flint auto-start <id> on\|off` | Start it whenever Flint (the app or `flint serve`) starts, or stop doing so |
 | `flint start --all`, `flint stop --all` | Start every installed service in Start all (services they use first) and wait until each runs; or stop every running service. Prints one line per service (`--json`: a list of `{id, outcome, reason}`, outcome `running`/`stopped`/`skipped`/`failed`); exits non-zero if any failed |
+| `flint auto-restart <id> on\|off` | Restart it when it stops unexpectedly after it was running (on by default for catalog tools, off for your own apps). Waits 2, 4, 8, 16, then 32 s; after 6 unexpected stops within 10 minutes it gives up with `restart_gave_up` and the last error. Unset means the default (`restartOnFailure` absent) |
 | `flint in-start-all <id> on\|off` | Put a service in Start all (the default) or leave it out; a service another one in Start all uses still starts |
 | `flint events` | Print every change as it happens |
 | `flint call <method> [json]` | Send a raw request (see below) |

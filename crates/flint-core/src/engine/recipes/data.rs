@@ -1164,6 +1164,7 @@ impl Recipe for DataRecipe {
             models_ready: !self.needs_model(),
             auto_start: false,
             skip_start_all: false,
+            restart_on_failure: None,
             runtime: None,
             model: None,
             previous_runtime: None,

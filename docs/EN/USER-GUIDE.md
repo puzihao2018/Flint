@@ -40,6 +40,8 @@ To have Flint ready after you log in, turn on **Open Flint in the background whe
 
 To start a service whenever Flint starts, tick **Start with Flint** on the service's page, or run `flint auto-start <id> on`. Flint starts those services each time it opens, at login or not, and `flint serve` does too. If one cannot start, for example because its port is taken, it shows why and the others still start. When Flint did not get to stop a service last time, it clears that record and starts the service only if the old process has ended and the port is free; otherwise it waits for you to check.
 
+If a running service stops on its own, Flint starts it again (**Restart if it stops unexpectedly**, on by default for catalog tools and off for your own apps). It waits a little longer each time, and after repeated failures in a short time it stops trying and shows the last error. While a service runs, Flint checks it every few seconds; if the checks keep failing it shows **Check failed** with what the check saw.
+
 To start everything at once, use **Start all** (the play button above the service list, in the quick panel, or in the tray menu), or run `flint start --all`. It starts every installed service, and services that another one uses, such as the llama.cpp server behind Open WebUI, start first. Untick **Include in Start all** on a service to leave it out. **Stop all** stops every running service.
 
 ### Updates

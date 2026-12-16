@@ -449,16 +449,14 @@ impl Engine {
             let cancel = cancel.clone();
             let verifying = verifying.clone();
             thread::spawn(move || {
-                let result = engine.run(&c, &cancel);
+                let mut ready = false;
+                let result = engine.run(&c, &cancel, &mut ready);
                 if verifying.swap(false, Ordering::SeqCst) {
                     // Still being checked: the switch decides what happens.
                     let _ = tx.send(result);
                     return;
                 }
-                if let Err(ref e) = result {
-                    engine.log(&c.id, e)
-                };
-                engine.finish(&c.id, result, cancel.load(Ordering::SeqCst));
+                engine.supervise(&c, &cancel, result, ready);
             });
         }
         loop {

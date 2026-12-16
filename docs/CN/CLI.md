@@ -47,6 +47,7 @@
 | `flint option <id> <name> on\|off` | 修改内置服务的某项设置（`flint catalog` 会列出），例如 `flint option open-webui keep-admin-settings on`。下次启动起生效 |
 | `flint auto-start <id> on\|off` | 设置 Flint（应用或 `flint serve`）启动时是否自动启动它 |
 | `flint start --all`、`flint stop --all` | 启动「全部启动」中所有已安装的服务（先启动它们使用的服务）并等待每个都运行起来；或停止所有正在运行的服务。每个服务输出一行（`--json`：`{id, outcome, reason}` 列表，outcome 为 `running`/`stopped`/`skipped`/`failed`）；有任一失败时以非零状态退出 |
+| `flint auto-restart <id> on\|off` | 服务在运行后意外停止时自动重启（应用市场中的工具默认开启，自己的应用默认关闭）。依次等待 2、4、8、16、32 秒；10 分钟内意外停止 6 次后放弃，并以 `restart_gave_up` 给出最后的错误。未设置时使用默认值（没有 `restartOnFailure`） |
 | `flint in-start-all <id> on\|off` | 让服务参与「全部启动」（默认）或不参与；「全部启动」中的服务所使用的服务仍会启动 |
 | `flint events` | 实时输出每一次变化 |
 | `flint call <方法> [json]` | 发送原始请求（见下文） |

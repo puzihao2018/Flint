@@ -142,6 +142,12 @@ pub enum Request {
         id: String,
         included: bool,
     },
+    /// Restart a service when it stops unexpectedly (default: on for
+    /// built-in services, off for custom ones).
+    SetRestart {
+        id: String,
+        enabled: bool,
+    },
     /// Start (or stop starting) a service whenever Flint starts.
     SetAutoStart {
         id: String,
@@ -236,6 +242,7 @@ impl Engine {
             }
             Request::SetOption { id, name, enabled } => ok(self.set_option(&id, &name, enabled)?),
             Request::SetAutoStart { id, enabled } => ok(self.set_auto_start(&id, enabled)?),
+            Request::SetRestart { id, enabled } => ok(self.set_restart(&id, enabled)?),
             Request::StartAll => ok(self.start_all()),
             Request::StopAll => ok(self.stop_all()),
             Request::SetStartAll { id, included } => ok(self.set_start_all(&id, included)?),

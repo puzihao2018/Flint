@@ -75,6 +75,7 @@ pub fn default_config() -> Config {
         models_ready: false,
         auto_start: false,
         skip_start_all: false,
+        restart_on_failure: None,
         runtime: None,
         model: None,
         previous_runtime: None,

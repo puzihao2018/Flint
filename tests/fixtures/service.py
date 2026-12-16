@@ -11,12 +11,17 @@ if a.mode=='tree':
     open('child.pid','w').write(str(child.pid))
     child.wait();sys.exit()
 if a.mode=='stubborn': signal.signal(signal.SIGINT,signal.SIG_IGN)
+if a.mode=='dies':
+    # Passes its checks, then exits on its own after a moment.
+    import threading;threading.Timer(1.5,lambda:os._exit(3)).start()
 class Handler(BaseHTTPRequestHandler):
     def send(self,code,body=b'',mime='application/json',session=False):
         self.send_response(code);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(body)))
         if session:self.send_header('Mcp-Session-Id','test-session')
         self.end_headers();self.wfile.write(body)
-    def do_GET(self):self.send(500 if a.mode=='bad-health' else 200,b'{"ok":true}')
+    def do_GET(self):
+        if self.path=='/exit':os._exit(3)
+        self.send(500 if a.mode=='bad-health' else 200,b'{"ok":true}')
     def do_POST(self):
         msg=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         if msg.get('method')=='initialize':

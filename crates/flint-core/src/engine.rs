@@ -42,6 +42,11 @@ pub use updates::{Change, ReleaseNote, UpdateInfo, UpdatePolicy};
 
 pub use crate::message::Message;
 pub type Result<T> = std::result::Result<T, Message>;
+
+/// A service that stops unexpectedly more than this many times within
+/// [`RESTART_WINDOW`] is not restarted again.
+const RESTART_LIMIT: usize = 5;
+const RESTART_WINDOW: Duration = Duration::from_secs(600);
 fn err(e: impl std::fmt::Display) -> Message {
     Message::raw(e)
 }
@@ -155,6 +160,11 @@ pub struct Config {
     /// default). It still starts when a service in Start all uses it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub skip_start_all: bool,
+    /// Restart the service when it stops unexpectedly after it was running.
+    /// Unset means the default: on for built-in (catalog) services, off for
+    /// custom ones. See [`Config::restarts`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart_on_failure: Option<bool>,
     /// A built-in recipe's on/off settings that differ from its default
     /// (recipe `options`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -177,6 +187,10 @@ fn legacy_release() -> String {
 }
 
 impl Config {
+    /// Whether Flint restarts this service after an unexpected stop.
+    pub fn restarts(&self) -> bool {
+        self.restart_on_failure.unwrap_or(self.recipe != "custom")
+    }
     /// The default MinerU service (the built-in recipe Flint ships with).
     pub fn mineru() -> Self {
         recipes::mineru::default_config()
@@ -977,12 +991,105 @@ sys.exit(p[0].load()())";
     fn launch(&self, c: Config, cancel: Arc<AtomicBool>) {
         let engine = self.clone();
         thread::spawn(move || {
-            let result = engine.run(&c, &cancel);
-            if let Err(ref e) = result {
-                engine.log(&c.id, e)
-            };
-            engine.finish(&c.id, result, cancel.load(Ordering::SeqCst));
+            let mut ready = false;
+            let result = engine.run(&c, &cancel, &mut ready);
+            engine.supervise(&c, &cancel, result, ready);
         });
+    }
+    /// After a run ends: restart a service that was running and stopped on
+    /// its own (when its setting allows, with backoff and a cap), otherwise
+    /// record how it ended.
+    pub(crate) fn supervise(
+        &self,
+        c: &Config,
+        cancel: &AtomicBool,
+        mut result: Result<()>,
+        mut ready: bool,
+    ) {
+        let mut stops: Vec<Instant> = Vec::new();
+        let result = loop {
+            if let Err(ref e) = result {
+                self.log(&c.id, e)
+            };
+            // Only a service that was running and then stopped on its own is
+            // restarted; one that cannot start would fail again.
+            let Err(error) = result else { break result };
+            if !ready
+                || cancel.load(Ordering::SeqCst)
+                || self.closing.load(Ordering::SeqCst)
+                || !self.restart_wanted(&c.id)
+            {
+                break Err(error);
+            }
+            stops.retain(|t| t.elapsed() < RESTART_WINDOW);
+            stops.push(Instant::now());
+            if stops.len() > RESTART_LIMIT {
+                let error = msg!(
+                    "restart_gave_up",
+                    count = RESTART_LIMIT + 1,
+                    minutes = RESTART_WINDOW.as_secs() / 60,
+                    error = &error
+                );
+                self.log(&c.id, &error);
+                break Err(error);
+            }
+            let attempt = stops.len();
+            // 2, 4, 8, 16, 32 s (tests shorten the base step).
+            let base = std::env::var("FLINT_RESTART_DELAY_MS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(2000u64);
+            let delay = Duration::from_millis(base << (attempt - 1).min(5));
+            let note = msg!(
+                "restarting",
+                seconds = delay.as_secs().max(1),
+                attempt = attempt,
+                limit = RESTART_LIMIT
+            );
+            self.log(&c.id, &note);
+            self.update(&c.id, |e| {
+                e.view.status = Status::Starting;
+                e.view.pid = None;
+                e.view.started_at = None;
+                e.view.stage = Some(note);
+                e.view.error = Some(error);
+            });
+            let until = Instant::now() + delay;
+            while Instant::now() < until && !cancel.load(Ordering::SeqCst) {
+                thread::sleep(Duration::from_millis(100));
+            }
+            if cancel.load(Ordering::SeqCst) {
+                self.log(&c.id, msg!("service_stopped"));
+                break Ok(());
+            }
+            ready = false;
+            result = self.run(c, cancel, &mut ready);
+        };
+        self.finish(&c.id, result, cancel.load(Ordering::SeqCst));
+    }
+    /// The service's current restart setting (it may change while it runs).
+    fn restart_wanted(&self, id: &str) -> bool {
+        self.state()
+            .get(id)
+            .is_some_and(|e| e.view.config.restarts())
+    }
+    /// Turn "restart if it stops unexpectedly" on or off; takes effect at
+    /// once, also while the service runs.
+    pub fn set_restart(&self, id: &str, enabled: bool) -> Result<View> {
+        let mut inner = self.state();
+        let e = inner.get_mut(id).ok_or_else(|| msg!("service_not_found"))?;
+        if e.removing {
+            return Err(msg!("service_being_removed"));
+        }
+        let old = e.view.config.restart_on_failure;
+        e.view.config.restart_on_failure = Some(enabled);
+        if let Err(error) = self.save_entries(&inner) {
+            if let Some(e) = inner.get_mut(id) {
+                e.view.config.restart_on_failure = old;
+            }
+            return Err(error);
+        }
+        Ok(inner[id].view.clone())
     }
     /// A port that is taken says which free port to use instead
     /// (`suggestedPort`), so a person or an agent recovers in one step.
@@ -1006,7 +1113,7 @@ sys.exit(p[0].load()())";
             }
         })
     }
-    fn run(&self, c: &Config, cancel: &AtomicBool) -> Result<()> {
+    fn run(&self, c: &Config, cancel: &AtomicBool, ready: &mut bool) -> Result<()> {
         self.port_free(c)?;
         let startup_timeout = recipes::find(&c.recipe).map_or(300, |r| r.startup_timeout());
         let mut cmd = if let Some(recipe) = recipes::find(&c.recipe) {
@@ -1028,7 +1135,6 @@ sys.exit(p[0].load()())";
         let log_offset = fs::metadata(&log_path).map(|m| m.len()).unwrap_or(0);
         let mut child = self.spawn(c, &mut cmd)?;
         let beginning = Instant::now();
-        let mut ready = false;
         let mut last_probe = Instant::now() - Duration::from_secs(3);
         let mut misses = 0;
         loop {
@@ -1046,19 +1152,26 @@ sys.exit(p[0].load()())";
             } {
                 child.kill_remaining();
                 return Err(ports::exit_error(
-                    c.port, exit, ready, &log_path, log_offset,
+                    c.port, exit, *ready, &log_path, log_offset,
                 ));
             }
-            if !ready && beginning.elapsed() > Duration::from_secs(startup_timeout) {
+            if !*ready && beginning.elapsed() > Duration::from_secs(startup_timeout) {
                 child.terminate(GRACE);
                 return Err(msg!("startup_timeout"));
             }
-            if last_probe.elapsed() > Duration::from_secs(if ready { 5 } else { 1 }) {
+            if last_probe.elapsed() > Duration::from_secs(if *ready { 5 } else { 1 }) {
                 last_probe = Instant::now();
-                if probe(c, ready).is_ok() && ports::owned_by(&child, c.port) {
+                let check = probe(c, *ready).and_then(|()| {
+                    if ports::owned_by(&child, c.port) {
+                        Ok(())
+                    } else {
+                        Err(msg!("port_not_owned", port = c.port))
+                    }
+                });
+                if check.is_ok() {
                     misses = 0;
-                    if !ready {
-                        ready = true;
+                    if !*ready {
+                        *ready = true;
                         self.update(&c.id, |e| {
                             e.view.status = Status::Running;
                             e.view.started_at = Some(now());
@@ -1072,12 +1185,20 @@ sys.exit(p[0].load()())";
                             e.view.error = None;
                         });
                     }
-                } else if ready {
+                } else if *ready {
                     misses += 1;
                     if misses >= 3 {
+                        // Say what the check saw, in plain words.
+                        let error = match check {
+                            Err(why) => msg!("unhealthy_because", error = &why),
+                            Ok(()) => msg!("unhealthy"),
+                        };
+                        if misses == 3 {
+                            self.log(&c.id, &error);
+                        }
                         self.update(&c.id, |e| {
                             e.view.status = Status::Unhealthy;
-                            e.view.error = Some(msg!("unhealthy"));
+                            e.view.error = Some(error);
                         });
                     }
                 }
