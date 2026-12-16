@@ -90,6 +90,8 @@ const zh = {
   downloadLinux: "Linux · .deb",
   downloadAppImage: "Linux AppImage",
   downloadApt: "通过 apt 安装",
+  downloadAptFallback:
+    "Linux：如果从 0.1.17 或更早版本的应用内更新失败，请下载并安装一次 0.1.18 的 .deb，之后由 apt 保持 Flint 为最新。",
   releasePage: "发布说明与校验值",
   installationGuide: "使用指南",
   faqTitle: "常见问题",
