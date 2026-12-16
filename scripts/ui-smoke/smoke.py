@@ -12,7 +12,8 @@ removing the old version, and the dark theme. On every screen it checks:
 - the controls a person needs are there, visible, inside the window and not
   covered by something else;
 - nothing makes the page scroll sideways;
-- body text has enough contrast with its background (light and dark).
+- every piece of text, hints included, has at least 4.5:1 contrast with its
+  background (3:1 for large text), in light and dark.
 
 Usage (Linux, after installing the app, `cargo install tauri-driver` and
 `npx vite build` from the same commit, for --dist):
@@ -108,7 +109,8 @@ for (const el of document.querySelectorAll('main, .sidebar')) {
   if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible')
     problems.push(`<${el.tagName.toLowerCase()} class="${el.className}"> scrolls sideways (${el.scrollWidth} > ${el.clientWidth} px)`);
 }
-// Contrast of headings and body text against what is behind them.
+// Contrast of every visible piece of text, hints included (WCAG AA: 4.5:1,
+// 3:1 for large text; disabled controls are exempt).
 const rgb = (c) => (c.match(/[\\d.]+/g) || []).map(Number);
 const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
 const background = (el) => {
@@ -118,11 +120,24 @@ const background = (el) => {
   }
   return [255, 255, 255];
 };
-for (const el of [...document.querySelectorAll('main h1, main h2, .lead, .sidebar nav button, .button.primary')].slice(0, 40)) {
-  if (!el.offsetParent || !el.textContent.trim()) continue;
-  const fg = lum(rgb(getComputedStyle(el).color)), bg = lum(background(el));
-  const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
-  if (ratio < 3) problems.push(`low contrast ${ratio.toFixed(2)}:1 for <${el.tagName.toLowerCase()}> "${el.textContent.trim().slice(0, 40)}"`);
+const seen = new Set();
+// With a dialog open, only the dialog is readable; the page behind it is dimmed.
+const root = document.querySelector('.modal-backdrop .modal') || document.body;
+for (const el of root.querySelectorAll('*')) {
+  if (!el.getClientRects().length || el.closest('[disabled], [aria-disabled=true]')) continue;
+  const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ').trim();
+  if (!text) continue;
+  const s = getComputedStyle(el);
+  if (s.visibility === 'hidden' || Number(s.opacity) === 0) continue;
+  const bg = background(el), c = rgb(s.color);
+  const fg = c.length === 4 ? c.slice(0, 3).map((v, i) => v * c[3] + bg[i] * (1 - c[3])) : c;
+  const a = lum(fg), b = lum(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const size = parseFloat(s.fontSize), large = size >= 24 || (Number(s.fontWeight) >= 700 && size >= 18.66);
+  const key = `${s.color}|${bg}`;
+  if (ratio < (large ? 3 : 4.5) && !seen.has(key)) {
+    seen.add(key);
+    problems.push(`low contrast ${ratio.toFixed(2)}:1 (${s.color} on rgb(${bg.join(', ')})) for <${el.tagName.toLowerCase()}> "${text.slice(0, 40)}"`);
+  }
 }
 return problems;
 """
@@ -325,7 +340,12 @@ class Smoke:
         self.check("removed", [[".version-manage li", "1.16.0", "the version in use"]])
         self.d.js("document.querySelector('.removal-modal').dispatchEvent("
                   "new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))")
-        time.sleep(0.5)
+        self.wait("return !document.querySelector('.removal-modal')", "the versions dialog to close", 10)
+        # Never offer to switch back to a version that is gone.
+        offers = self.d.js("return [...document.querySelectorAll('.switch-note button')].map((b) => b.textContent)")
+        print("    switch offers after removing 1.17.0:", offers, flush=True)
+        if any("Switch back to 1.17.0" in o for o in offers):
+            self.problems.append(f"removed: still offers to switch back to the removed 1.17.0: {offers}")
 
     def dark(self):
         self.d.js("return window.__TAURI_INTERNALS__.invoke('set_theme', {theme: 'dark'})")

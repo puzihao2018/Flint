@@ -8,6 +8,8 @@ Agents as first-class users. `flint agent-guide` prints a short guide for coding
 
 Ask for what is missing. **Request a tool** at the end of the App catalog, and under a search with no results, opens a GitHub form for a new tool (name, official link, how it is started, licence). When a catalog app fails to install, **Report this failure** copies the diagnostics and opens the new "A tool failed to install" form with the app and version filled in.
 
+Easier to read. Hints, labels, ports and other secondary text now have at least 4.5:1 contrast in the light and dark themes (some were under 3:1), and the UI smoke test fails if any text drops below that. After an old version is removed, the service page no longer offers to switch back to it; it offers **Switch to <version> (downloads it again)** instead.
+
 Reporting a problem is one click. **Settings & storage → Report a problem** copies (or saves) a diagnostics report: versions, the hardware check, each service's state and last error, runtimes and recent logs, with secrets and the home folder masked. `flint doctor --bundle` writes the same file, and the GitHub bug form now asks for it.
 
 ## 0.1.19 — 2026-12-16
