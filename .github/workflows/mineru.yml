@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025]
-        version: ["4.1.2", "4.0.12"]
+        version: ["4.4.6", "4.1.2", "4.0.12"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:

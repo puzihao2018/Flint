@@ -73,10 +73,14 @@ pub(crate) trait ReleaseSource: Sync {
 struct Bundled;
 impl ReleaseSource for Bundled {
     fn releases(&self, recipe: &dyn recipes::Recipe) -> Vec<Value> {
+        // Never offer an update this machine can't run (a release that needs a newer OS).
         recipe.catalog()["releases"]
             .as_array()
             .cloned()
             .unwrap_or_default()
+            .into_iter()
+            .filter(|r| recipes::release_requires(r, crate::engine::hardware()).is_none())
+            .collect()
     }
 }
 
@@ -223,9 +227,13 @@ mod tests {
         let mut c = Config::mineru();
         c.version = "4.0.12".into();
         let u = update_for(&c).unwrap();
-        assert_eq!((u.version.as_str(), u.change), ("4.1.2", Change::Breaking));
-        assert_eq!(u.releases.len(), 1);
+        // The update is as big as its biggest step: 4.1.2 changed the API.
+        assert_eq!((u.version.as_str(), u.change), ("4.4.6", Change::Breaking));
+        assert_eq!(u.releases.len(), 2);
         c.version = "4.1.2".into();
+        let u = update_for(&c).unwrap();
+        assert_eq!((u.version.as_str(), u.change), ("4.4.6", Change::Minor));
+        c.version = "4.4.6".into();
         assert!(update_for(&c).is_none());
         c.version = "4.0.12".into();
         c.update_policy = UpdatePolicy::Off;

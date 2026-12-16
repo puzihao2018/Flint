@@ -141,6 +141,11 @@ impl Engine {
         }
         for r in &releases {
             let version = r["version"].as_str().unwrap_or_default();
+            // A release this machine cannot run (e.g. too old a macOS) is
+            // not offered; one already installed still shows below.
+            if recipes::release_requires(r, hardware()).is_some() {
+                continue;
+            }
             if let Some(variant) = variant {
                 push(
                     version,
@@ -218,6 +223,15 @@ impl Engine {
             None => (target, None),
         };
         recipe.new_instance(version)?;
+        if !self
+            .installed_runtimes(&c.recipe)
+            .iter()
+            .any(|(v, _)| v == version)
+        {
+            if let Some(why) = recipes::release_blocked(recipe, version, hardware()) {
+                return Err(why);
+            }
+        }
         let variant = match variant {
             Some(wanted) => {
                 let offered = recipe.variants();

@@ -722,5 +722,13 @@
   "download_resumed": {
     "en": "Continuing the download of {name} from {done} MB",
     "zh-CN": "从 {done} MB 处继续下载 {name}"
+  },
+  "release_macos_too_old": {
+    "zh-CN": "{version} 需要 macOS {required} 或更新版本，本机为 {found}。请使用较早的版本。",
+    "en": "{version} needs macOS {required} or newer; this Mac has {found}. Use an earlier version."
+  },
+  "release_glibc_too_old": {
+    "zh-CN": "{version} 需要 glibc {required} 或更新版本，本机为 {found}。请使用较早的版本。",
+    "en": "{version} needs glibc {required} or newer; this system has {found}. Use an earlier version."
   }
 }

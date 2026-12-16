@@ -119,6 +119,19 @@
           }
         }
       }
+    },
+    {
+      "version": "4.4.6",
+      "label": "4.4.6 · Tasks API",
+      "api": "4.1 Tasks API",
+      "dataCompat": "4.1",
+      "change": "minor",
+      "python": "3.12.12",
+      "releaseUrl": "https://github.com/opendatalab/MinerU/releases/tag/mineru-4.4.6-released",
+      "notes": "Same /v1/tasks protocol as 4.1. Long pages are now split into pages by default, and layout and table recognition are better. Needs macOS 14 or newer.",
+      "requires": {
+        "macos": "14.0"
+      }
     }
   ],
   "translations": {

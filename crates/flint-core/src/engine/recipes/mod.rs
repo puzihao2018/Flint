@@ -196,6 +196,56 @@ pub(crate) fn every() -> Vec<&'static dyn Recipe> {
 pub(crate) static TEST_RECIPES: std::sync::Mutex<Vec<&'static dyn Recipe>> =
     std::sync::Mutex::new(Vec::new());
 
+/// Why one release can't run on this machine although its package can: a
+/// release may require a newer OS than the package (`requires.macos` or
+/// `requires.glibc` on the release, e.g. MinerU 4.4 needs macOS 14). `None`
+/// when it runs here, or the release isn't in the catalog.
+pub(crate) fn release_blocked(
+    recipe: &dyn Recipe,
+    version: &str,
+    hw: &flint_platform::hardware::Hardware,
+) -> Option<crate::message::Message> {
+    let catalog = recipe.catalog();
+    let release = catalog["releases"]
+        .as_array()?
+        .iter()
+        .find(|r| r["version"] == version)?;
+    release_requires(release, hw)
+}
+
+/// [`release_blocked`] for one catalog release.
+pub(crate) fn release_requires(
+    release: &Value,
+    hw: &flint_platform::hardware::Hardware,
+) -> Option<crate::message::Message> {
+    let requires = &release["requires"];
+    if hw.os == "macos" {
+        let required = requires["macos"].as_str()?;
+        let found = hw.macos.as_deref()?;
+        return older(found, required).then(|| {
+            msg!(
+                "release_macos_too_old",
+                version = release["version"].as_str().unwrap_or_default(),
+                required = required,
+                found = found
+            )
+        });
+    }
+    if hw.os == "linux" {
+        let required = requires["glibc"].as_str()?;
+        let found = hw.glibc.as_deref()?;
+        return older(found, required).then(|| {
+            msg!(
+                "release_glibc_too_old",
+                version = release["version"].as_str().unwrap_or_default(),
+                required = required,
+                found = found
+            )
+        });
+    }
+    None
+}
+
 /// The data-compatibility group of a release (`dataCompat` in the catalog).
 /// Releases in the same group read each other's data folder; a release
 /// without one shares the package's default group.
@@ -778,6 +828,20 @@ mod tests {
             availability(&p, None, &mac("15.1"))["reason"]["code"],
             "package_no_variant"
         );
+        // A single release may need a newer OS than its package (MinerU 4.4).
+        let release = serde_json::json!({"version": "4.4.6", "requires": {"macos": "14.0"}});
+        let why = release_requires(&release, &mac("13.6")).unwrap();
+        assert_eq!(why.code(), "release_macos_too_old");
+        assert!(release_requires(&release, &mac("14.0")).is_none());
+        let linux = Hardware {
+            os: "linux".into(),
+            glibc: Some("2.31".into()),
+            ..Default::default()
+        };
+        assert!(release_requires(&release, &linux).is_none());
+        let mineru = find("mineru").unwrap();
+        assert!(release_blocked(mineru, "4.4.6", &mac("13.6")).is_some());
+        assert!(release_blocked(mineru, "4.1.2", &mac("13.6")).is_none());
         let p = serde_json::json!({"support": {"macos-arm64": "ok"},
             "unverifiedVariants": ["metal"]});
         assert_eq!(

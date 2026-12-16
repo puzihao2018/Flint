@@ -71,6 +71,11 @@ pub fn catalog() -> Vec<Value> {
             let platform = recipes::platform_key(&hardware().os, &hardware().arch);
             // The size of the build Flint would install here, per release.
             let variant = p["availability"]["variant"].as_str().map(str::to_owned);
+            // A release this machine can't run (it needs a newer OS than the
+            // package does) is left out, so the newest one offered runs here.
+            if let Some(releases) = p["releases"].as_array_mut() {
+                releases.retain(|r| recipes::release_requires(r, hardware()).is_none());
+            }
             for release in p["releases"].as_array_mut().into_iter().flatten() {
                 release["size"] = recipes::measured_size(release, &platform, variant.as_deref())
                     .unwrap_or(Value::Null);
@@ -578,6 +583,9 @@ sys.exit(p[0].load()())";
     /// Select an adapted release without replacing another installed version.
     pub fn add_release(&self, recipe: &str, version: &str) -> Result<String> {
         let package = recipes::find(recipe).ok_or_else(|| msg!("recipe_unknown"))?;
+        if let Some(why) = recipes::release_blocked(package, version, hardware()) {
+            return Err(why);
+        }
         let mut c = package.new_instance(version)?;
         let variant = package.variant().ok_or_else(|| {
             msg!(

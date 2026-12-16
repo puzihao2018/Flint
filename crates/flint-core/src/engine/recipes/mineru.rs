@@ -35,20 +35,33 @@ fn release(version: &str) -> Result<Value> {
 /// Linux locks target manylinux_2_34 (glibc 2.34 or newer).
 fn lock(version: &str) -> Result<&'static str> {
     macro_rules! locks {
-        ($v40:literal, $v41:literal) => {
+        ($v40:literal, $v41:literal, $v44:literal) => {
             match version {
                 "4.0.12" => Ok(include_str!(concat!("../../../../../registry/", $v40))),
                 "4.1.2" => Ok(include_str!(concat!("../../../../../registry/", $v41))),
+                "4.4.6" => Ok(include_str!(concat!("../../../../../registry/", $v44))),
                 _ => Err(msg!("release_lock_missing")),
             }
         };
     }
     if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        locks!("mineru-4.0.12-macos-arm64.lock", "mineru-macos-arm64.lock")
+        locks!(
+            "mineru-4.0.12-macos-arm64.lock",
+            "mineru-macos-arm64.lock",
+            "mineru-4.4.6-macos-arm64.lock"
+        )
     } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        locks!("mineru-4.0.12-linux-x64.lock", "mineru-linux-x64.lock")
+        locks!(
+            "mineru-4.0.12-linux-x64.lock",
+            "mineru-linux-x64.lock",
+            "mineru-4.4.6-linux-x64.lock"
+        )
     } else if cfg!(all(windows, target_arch = "x86_64")) {
-        locks!("mineru-4.0.12-windows-x64.lock", "mineru-windows-x64.lock")
+        locks!(
+            "mineru-4.0.12-windows-x64.lock",
+            "mineru-windows-x64.lock",
+            "mineru-4.4.6-windows-x64.lock"
+        )
     } else {
         Err(msg!("mineru_platform_unsupported"))
     }
