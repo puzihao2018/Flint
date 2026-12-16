@@ -4,9 +4,11 @@
 
 ## Unreleased
 
-Clearer failures. When an install or start fails because there is no internet connection, a download broke off, the disk is full or a system library is missing, the service says so in plain words, with what to do next (for a missing library, its name and the command to install it) and a **Retry** button that continues where it stopped: finished downloads are kept, and app archives now resume mid-file. Codes: `fail_no_network`, `fail_download_interrupted`, `fail_disk_full`, `fail_missing_library` (with `retry: "resume"`; the original error stays in `error`).
+## 0.1.19 — 2026-12-16
 
-## 0.1.18 — 2026-12-16
+0.1.18 was tagged but never released: its build failed, so its changes ship here.
+
+Clearer failures. When an install or start fails because there is no internet connection, a download broke off, the disk is full or a system library is missing, the service says so in plain words, with what to do next (for a missing library, its name and the command to install it) and a **Retry** button that continues where it stopped: finished downloads are kept, and app archives now resume mid-file. Codes: `fail_no_network`, `fail_download_interrupted`, `fail_disk_full`, `fail_missing_library` (with `retry: "resume"`; the original error stays in `error`).
 
 Old versions can be removed where you look for them. **Manage installed versions** on the service page lists every installed version of that app with its size including models and who uses it, each with **Remove**. The version kept for **Switch back** can now be removed (switching back downloads it again), removing a version also deletes the models only it used (MinerU keeps several GB per version) and says how much space was freed, and Flint asks before deleting service data saved for that version. An old version that is its own service (as each MinerU version was before 0.1.16) goes in one step: **Remove version and service**, after stopping it if it runs (`flint runtime rm --services`). Settings → Runtimes and `flint runtime ls`/`flint versions` show the same sizes and states; `flint runtime rm --data`. Confirmations (remove, quit, install update) now wait for your answer.
 

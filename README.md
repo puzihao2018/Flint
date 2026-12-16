@@ -170,7 +170,7 @@ printf 'Types: deb\nURIs: https://puzihao2018.github.io/Flint/apt\nSuites: stabl
 sudo apt update && sudo apt install flint
 ```
 
-Installing the .deb by hand does the same: from 0.1.18 on, the package adds this repository itself, and `sudo apt remove flint` removes it again. If the in-app update from 0.1.17 or earlier fails, download and install the 0.1.18 .deb once; after that apt keeps Flint updated.
+Installing the .deb by hand does the same: from 0.1.19 on, the package adds this repository itself, and `sudo apt remove flint` removes it again. If the in-app update from 0.1.17 or earlier fails, download and install the 0.1.19 .deb once; after that apt keeps Flint updated.
 
 > [!NOTE]
 > **Builds are not code-signed yet.** The Mac app is ad-hoc signed and not Apple-notarized, so macOS blocks the first launch: open **System Settings → Privacy & Security** and choose **Open Anyway**. Windows SmartScreen may warn; choose **More info → Run anyway**. Compare the download with the release's SHA-256 checksums if you want to be sure. Intel Macs are not supported yet. See the [user guide](docs/EN/USER-GUIDE.md) for details and removal.
