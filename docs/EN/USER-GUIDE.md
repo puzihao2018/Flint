@@ -72,6 +72,8 @@ Under **Settings & storage → Appearance**, choose Follow system, Light or Dark
 
 For the most common install and start failures, the service says what happened and what to do, with a **Retry** button: no internet connection, a download that broke off, a full disk (with a link to the space used by versions under **Runtimes**), and a missing system library (named, with the command to install it, such as `sudo apt install libgl1`). Retry continues where it stopped: finished package, archive and model downloads are kept. A taken port offers **Use port N and start**.
 
+To report a problem, use **Settings & storage → Report a problem**: **Copy diagnostics** (or **Save as file**, or `flint doctor --bundle`) gives one report with versions, the hardware check, each service's state and recent logs, with secrets and your home folder masked, and **Report a problem on GitHub** opens the issue form that asks for it.
+
 ### Removing a service
 
 Click **Remove service** on the service detail page. You can separately select the isolated environment, models for that version, and service data/logs/dedicated cache for removal. Leave all options unchecked to remove only the registration. Running services or installation tasks are stopped first.

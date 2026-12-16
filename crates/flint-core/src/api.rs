@@ -38,6 +38,12 @@ pub enum Request {
     },
     /// Installed runtimes (environments) and the services using each.
     Runtimes,
+    /// A diagnostics report to attach to an issue, secrets masked
+    /// (`{"text": ...}`); `host` names the program asking.
+    Diagnostics {
+        #[serde(default)]
+        host: Option<String>,
+    },
     /// Install a runtime, `<package>/<version>[+<variant>]`, and wait.
     RuntimeGet {
         runtime: String,
@@ -219,6 +225,9 @@ impl Engine {
             Request::RefreshCatalog => ok(self.refresh_catalog()?),
             Request::SetOnlineCatalog { enabled } => ok(self.set_online_catalog(enabled)?),
             Request::Runtimes => ok(self.runtimes()?),
+            Request::Diagnostics { host } => {
+                ok(json!({ "text": self.diagnostics(host.as_deref().unwrap_or("flint")) }))
+            }
             Request::RuntimeGet { runtime } => ok(self.runtime_get(&runtime)?),
             Request::RuntimeUpdate { runtime } => ok(self.runtime_update(runtime.as_deref())?),
             Request::RuntimeRepair { runtime } => ok(self.runtime_repair(&runtime)?),

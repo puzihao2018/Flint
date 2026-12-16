@@ -194,7 +194,14 @@ enum Command {
     },
     /// Describe this machine: OS, CPU architecture, GPUs, the GPU interfaces
     /// available and the runtime variants Flint can install. No Flint needed.
-    Doctor,
+    Doctor {
+        /// Write a diagnostics report to attach to a GitHub issue: versions,
+        /// this check, service states and recent logs, secrets masked.
+        /// Default file: flint-diagnostics-<time>.txt in this folder.
+        #[arg(long, value_name = "FILE")]
+        #[allow(clippy::option_option)]
+        bundle: Option<Option<PathBuf>>,
+    },
     /// Inspect the runtime store: installed environments per package,
     /// version and hardware variant.
     Runtime {
@@ -329,7 +336,8 @@ fn main() -> ExitCode {
         Command::Catalog { .. } => Some(print_catalog),
         Command::Recipe { .. } => Some(print_recipe),
         Command::CatalogOnline { .. } => Some(print_catalog_status),
-        Command::Doctor => Some(print_doctor),
+        Command::Doctor { bundle: Some(_) } => Some(print_bundle),
+        Command::Doctor { .. } => Some(print_doctor),
         Command::Runtime { .. } => Some(print_runtimes),
         Command::Versions { .. } => Some(print_versions),
         Command::Switch { .. } | Command::UpdatePolicy { .. } => Some(print_service),
@@ -353,7 +361,7 @@ fn main() -> ExitCode {
         Command::Recipe { command } => recipe::run(command, data_dir, json),
         Command::Catalog { refresh } => catalog(&root, refresh),
         Command::CatalogOnline { state } => catalog_online(&root, state),
-        Command::Doctor => {
+        Command::Doctor { bundle: None } => {
             let mut report = flint_core::engine::doctor();
             report["flint"] = json!({
                 "version": env!("CARGO_PKG_VERSION"),
@@ -361,6 +369,7 @@ fn main() -> ExitCode {
             });
             Ok(report)
         }
+        Command::Doctor { bundle: Some(path) } => bundle(&root, path),
         command => run(&root, command, json),
     };
     report(json, result, printer)
@@ -421,6 +430,41 @@ fn report(json: bool, result: Outcome, printer: Option<fn(&Value)>) -> ExitCode 
     }
 }
 
+/// Write the diagnostics report, from the running Flint or, when none runs,
+/// from the data folder directly (holding it while reading).
+fn bundle(root: &std::path::Path, path: Option<PathBuf>) -> Outcome {
+    let text = match Client::connect(root) {
+        Ok(mut client) => call(&mut client, "diagnostics", json!({ "host": "cli" }))?["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        Err(_) => {
+            let fail = |e: flint_core::message::Message| Failure::Other(e.render("en"));
+            let _lock = host::lock(root).map_err(fail)?;
+            let engine = Engine::new(root.to_path_buf(), uv()).map_err(fail)?;
+            let text = engine.diagnostics("cli");
+            engine.shutdown();
+            text
+        }
+    };
+    let path = if let Some(path) = path {
+        path
+    } else {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        PathBuf::from(format!("flint-diagnostics-{secs}.txt"))
+    };
+    std::fs::write(&path, text)?;
+    let path = std::fs::canonicalize(&path).unwrap_or(path);
+    Ok(json!({ "bundle": path }))
+}
+fn print_bundle(v: &Value) {
+    println!(
+        "Wrote {}. Secrets are masked; read it before attaching it to an issue at https://github.com/puzihao2018/Flint/issues/new/choose",
+        text(&v["bundle"])
+    );
+}
 fn connect(root: &std::path::Path) -> Result<Client, Failure> {
     Client::connect(root).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => Failure::NotRunning(format!(
@@ -686,7 +730,7 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
         | Command::Recipe { .. }
         | Command::Catalog { .. }
         | Command::CatalogOnline { .. }
-        | Command::Doctor => unreachable!(),
+        | Command::Doctor { .. } => unreachable!(),
     }
 }
 

@@ -24,6 +24,7 @@ mod groups;
 pub use commands::CommandSpec;
 pub use events::Event;
 pub use groups::GroupResult;
+mod diagnostics;
 mod failures;
 mod ports;
 pub(crate) mod recipes;

@@ -28,6 +28,7 @@
 | `flint catalog [--refresh]` | 列出应用包、各版本及已登记的服务。每个包标明 `tier`（`verified`：每周在列出的每个平台上测试；`community`）和 `source`（`bundled` 内置，或 `online` 在线并带 `indexSerial`）。`--refresh` 先检查是否有更新的已签名在线目录，获取失败时以退出码 1 报告原因。Flint 未运行时也可用 |
 | `flint catalog-online [on\|off]` | 显示目录来源（正在使用的在线目录 `serial`、`checkedAt`、上次的 `error`、来自在线目录的包以及被 `skipped` 的包），或开启/关闭每日在线检查。关闭后仍保留正在使用的在线目录 |
 | `flint doctor` | 描述本机：系统、CPU 架构、glibc、内存、显卡及显存、可用的 GPU 接口（Metal、CUDA、DirectML、Vulkan、ROCm）、Flint 可安装的运行时变体，以及各内置应用包使用的变体；Flint 未运行时也可用 |
+| `flint doctor --bundle [文件]` | 生成可附在 GitHub 问题中的诊断报告：版本、本机检查、每个服务的状态和最近错误、运行时、目录状态，以及每个服务最近 150 行日志。密钥（生成的密钥、名为 key/token/secret/password 的键和参数的值、常见令牌格式、URL 中的凭据）和个人目录会被隐藏。默认文件为当前目录下的 `flint-diagnostics-<时间>.txt` |
 | `flint runtime ls` | 列出已安装的运行时（每个应用包、版本和硬件变体一个），含大小、路径、使用它的服务、最近使用时间和 `upToDate`（本版 Flint 带有更新的依赖锁时为 false） |
 | `flint runtime get <应用包> <版本>[+<变体>]` | 提前安装运行时，例如在切换前。会等待完成；已安装且为最新的运行时保持不变 |
 | `flint runtime update [<运行时>]` | 重新安装用旧依赖锁安装的运行时：指定一个（`mineru/4.1.2+metal`）或全部过期的 |

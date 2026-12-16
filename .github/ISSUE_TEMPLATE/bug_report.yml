@@ -1,30 +1,44 @@
-name: 问题反馈
-description: 报告安装、启动、停止或界面问题
-title: '[Bug] '
+name: Bug report / 问题反馈
+description: Something fails to install, start, stop or show correctly. / 安装、启动、停止或界面出了问题。
+title: "[Bug] "
+labels: ["bug"]
 body:
-  - type: input
-    id: version
+  - type: markdown
     attributes:
-      label: Flint 版本
-      placeholder: 0.1.5
-    validations:
-      required: true
-  - type: input
-    id: platform
+      value: |
+        Thanks for reporting! The diagnostics below answer most of our first questions.
+        **Flint app:** Settings & storage → Report a problem → Copy diagnostics.
+        **Command line:** `flint doctor --bundle` writes a file you can attach.
+        Secrets and your home folder are masked, but please read it before posting.
+
+        感谢反馈！请附上诊断信息：Flint 应用中「设置与存储 → 报告问题 → 复制诊断信息」，或在终端运行 `flint doctor --bundle`。密钥和个人目录已隐藏，发布前请再检查一遍。
+  - type: textarea
+    id: what
     attributes:
-      label: macOS 版本与芯片
-      placeholder: macOS 15 / Apple M3
+      label: What happened? / 发生了什么？
+      description: What you did, what you expected, and what happened instead. / 你做了什么、预期结果和实际结果。
+      placeholder: |
+        1. Installed MinerU from the App catalog
+        2. Clicked Start
+        3. It showed "..."
     validations:
       required: true
   - type: textarea
-    id: steps
+    id: diagnostics
     attributes:
-      label: 复现步骤、预期和实际结果
-    validations:
-      required: true
-  - type: textarea
-    id: logs
-    attributes:
-      label: 相关日志
-      description: 请删去 API Key、个人文件路径、文献内容及其他隐私信息。
+      label: Diagnostics / 诊断信息
+      description: Paste the copied diagnostics, or drag in the file from `flint doctor --bundle`. / 粘贴复制的诊断信息，或拖入 `flint doctor --bundle` 生成的文件。
       render: text
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System / 系统
+      description: Only if the diagnostics are missing. / 仅在没有诊断信息时填写。
+      placeholder: macOS 15 on M3 · Windows 11 · Ubuntu 24.04
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else / 其他
+      description: Screenshots, or whether it worked in an earlier version. / 截图，或旧版本是否正常。
