@@ -93,7 +93,9 @@ class Capture:
         time.sleep(2)
         self.d = WebDriver(Path(self.args.app).resolve())
         self.main = self.d.windows()
-        self.d.wait("return document.querySelector('.sidebar') && document.querySelector('.sidebar-services button')", 60)
+        # A clean data folder has no services since 0.1.19 and opens on the welcome page.
+        self.d.wait("return document.querySelector('.sidebar') && "
+                    "(document.querySelector('.sidebar-services button') || document.querySelector('.welcome'))", 60)
         for handle in self.main:
             self.d.switch(handle)
             if self.d.js("return !location.search.includes('tray')"):
