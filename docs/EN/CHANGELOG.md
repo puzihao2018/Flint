@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+**Install command line tool** in Settings puts `flint` on your PATH on macOS and Windows, without admin rights; `flint doctor` says whether it is on PATH.
+
 Services stay up. A running service that stops on its own is restarted (**Restart if it stops unexpectedly**, `flint auto-restart`; on by default for catalog tools), waiting 2 to 32 s between tries and giving up with the reason after 6 stops in 10 minutes. When health checks keep failing, the service shows what the check saw, not just that it failed.
 
 A first-run welcome. With no services, Flint opens on a short welcome: what it does, three tools suggested for this computer (from the hardware check) with one-click **Install**, and **Add my own app**. When that first install finishes, the service page points at **Use it**. A new data folder no longer starts with a MinerU service already added.

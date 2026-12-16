@@ -142,6 +142,23 @@ const HIDDEN_ARG: &str = "--hidden";
 /// Whether Flint opens when the user logs in. The operating system's login
 /// item (a LaunchAgent on macOS, the Run key on Windows, an XDG autostart
 /// entry on Linux) is the only record, so this always reads it.
+/// Put the bundled `flint` command on PATH for this user (no admin rights).
+#[tauri::command]
+fn install_cli() -> Result<flint_platform::cli::Installed, Message> {
+    // An AppImage runs from a temporary mount, so a link would break.
+    if std::env::var_os("APPIMAGE").is_some() {
+        return Err(Message::raw(
+            "The AppImage cannot install the flint command. Use the .deb package, \
+             or build it with `cargo install --path crates/flint-cli`.",
+        ));
+    }
+    let exe = std::env::current_exe().map_err(Message::raw)?;
+    let binary = exe
+        .parent()
+        .map(|dir| dir.join(flint_platform::cli::NAME))
+        .ok_or_else(|| Message::raw("no app folder"))?;
+    flint_platform::cli::install(&binary).map_err(Message::raw)
+}
 #[tauri::command]
 fn launch_at_login(app: tauri::AppHandle) -> Result<bool, Message> {
     app.autolaunch().is_enabled().map_err(Message::raw)
@@ -537,6 +554,7 @@ fn main() {
             set_theme,
             launch_at_login,
             set_launch_at_login,
+            install_cli,
             update_status,
             check_for_updates,
             install_update,

@@ -109,6 +109,8 @@ pub fn doctor() -> Value {
         .iter()
         .map(|r| json!({ "id": r.id(), "variant": r.variant() }))
         .collect();
+    // Whether a new terminal finds the `flint` command, and which one.
+    report["cli"] = json!({ "onPath": flint_platform::cli::on_path() });
     report
 }
 

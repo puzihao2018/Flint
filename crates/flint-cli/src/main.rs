@@ -1280,6 +1280,12 @@ fn print_doctor(d: &Value) {
     if let Some(driver) = d["nvidiaDriver"].as_str() {
         println!("nvidia:      driver {driver}");
     }
+    match d["cli"]["onPath"].as_str() {
+        Some(path) => println!("command:     flint on PATH ({path})"),
+        None => println!(
+            "command:     flint is not on PATH (Flint app: Settings > Command line > Install)"
+        ),
+    }
     let available: Vec<&str> = ["metal", "cuda", "directml", "vulkan", "rocm"]
         .into_iter()
         .filter(|k| d["accelerators"][*k] == true)

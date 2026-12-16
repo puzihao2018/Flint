@@ -3,6 +3,7 @@
 //! Each module exposes one small, OS-neutral API with macOS, Linux and Windows
 //! implementations behind it. Callers (flint-core and the front ends) must not
 //! need `cfg(target_os)` for anything covered here.
+pub mod cli;
 pub mod dirs;
 pub mod hardware;
 pub mod ports;

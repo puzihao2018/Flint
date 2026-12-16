@@ -8,9 +8,9 @@
 
 ## `flint` 在哪里
 
-应用把 `flint` 安装在自身旁边：
+应用把 `flint` 安装在自身旁边。要加入 PATH，请使用 **设置 → 命令行 → 安装命令行工具**（不需要管理员权限）。在 macOS 和 Linux 上，若你可以写入 `/usr/local/bin`，会把 `flint` 链接到那里，否则链接到 `~/.local/bin`，并在需要时把它加入 shell 配置文件（`~/.zprofile`、`~/.bash_profile` 或 `~/.profile`）。在 Windows 上会把安装目录加入你的用户 `Path`。之后请打开新的终端窗口。`flint doctor` 会显示 `flint` 是否在 PATH 中。
 
-- **macOS：** `/Applications/Flint.app/Contents/MacOS/flint`。加入 PATH：`sudo ln -s /Applications/Flint.app/Contents/MacOS/flint /usr/local/bin/flint`。
+- **macOS：** `/Applications/Flint.app/Contents/MacOS/flint`。
 - **Windows：** `%LOCALAPPDATA%\Flint\flint.exe`（安装目录）。
 - **Linux：** 使用 .deb 安装时为 `/usr/bin/flint`；使用 AppImage 时请从源码构建（`cargo install --path crates/flint-cli`）。
 
