@@ -96,7 +96,7 @@ options:
 
 ## 锁文件
 
-`uv run --with pyyaml python scripts/lock-recipe.py <id>` 会为每个版本和 `support` 中的每个平台生成 `<id>-<版本>-<平台>.lock`，依据 `packages`、`python`、该平台的 `indexes` 和 `lockedAt`。Linux 目标遵循目录中的 `requires.glibc`，macOS 遵循 `requires.macos`。加 `--check` 校验已提交的锁文件，CI 会执行。
+`uv run --with pyyaml python scripts/lock-recipe.py <id>` 会为每个版本和 `support` 中的每个平台生成 `<id>-<版本>-<平台>.lock`，依据 `packages`、`python`、该平台的 `indexes` 和 `lockedAt`。Linux 目标遵循目录中的 `requires.glibc`，macOS 遵循 `requires.macos`。加 `--check` 校验已提交的锁文件，CI 会执行。对 python-uv，`<id>.json` 中的版本可以设置自己的 `lockedAt`，这样在新版本发布后加入它时，旧版本的锁文件保持不变。
 
 ## Flint 如何使用它
 

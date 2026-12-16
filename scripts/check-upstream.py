@@ -11,7 +11,7 @@ Where it looks, per app:
 - a source archive from a GitHub tag: the GitHub repository's latest release;
 - llama.cpp: its newest stable vX.Y.Z tag;
 - SearXNG (no releases; Flint names a dated commit): the date of the newest
-  commit on its default branch.
+  commit on its default branch, reported once it is 30 days past ours.
 
 Usage: python3 scripts/check-upstream.py [--json FILE] [--out FILE]
 Set GITHUB_TOKEN to avoid GitHub's anonymous rate limit.
@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import urllib.request
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +31,9 @@ REGISTRY = ROOT / "registry"
 # Where a version comes from when the recipe doesn't say: MinerU's recipe is
 # code, and llama.cpp's GitHub releases are nightly builds (bNNNN) while Flint
 # names its stable vX.Y.Z tags.
+# A dated-commit pin (SearXNG) counts as behind only after this many days.
+ROLLING_DAYS = 30
+
 OVERRIDES = {"mineru": ("pypi", "mineru"), "llama-cpp": ("github-tag", "ggml-org/llama.cpp")}
 
 
@@ -90,8 +94,12 @@ def newest(kind, name, include_pre):
         versions = [v for v in data["versions"] if include_pre or not prerelease(v)]
         return max(versions, key=parse), f"https://www.npmjs.com/package/{name}"
     if kind == "github-release":
-        data = get(f"https://api.github.com/repos/{name}/releases/latest")
-        return data["tag_name"].lstrip("v"), data["html_url"]
+        # releases/latest can be a release candidate that upstream didn't flag
+        # as a pre-release (Speaches v0.9.0-rc.3), so filter by tag too.
+        releases = [r for r in get(f"https://api.github.com/repos/{name}/releases?per_page=30")
+                    if not r["draft"] and (include_pre or not (r["prerelease"] or prerelease(r["tag_name"])))]
+        best = max(releases, key=lambda r: parse(r["tag_name"].lstrip("v")))
+        return best["tag_name"].lstrip("v"), best["html_url"]
     if kind == "github-tag":
         tags = [t["name"].lstrip("v") for t in get(f"https://api.github.com/repos/{name}/tags?per_page=100")]
         tags = [t for t in tags if re.fullmatch(r"\d+\.\d+(\.\d+)?", t)]
@@ -117,8 +125,12 @@ def check():
         row = {"id": app_id, "name": data.get("name", app_id), "flint": ours, "source": kind}
         try:
             latest, link = newest(kind, name, include_pre=prerelease(ours))
-            row.update(upstream=latest, link=link,
-                       newer=parse(latest) > parse(ours))
+            newer = parse(latest) > parse(ours)
+            if kind == "github-commit":
+                # Rolling projects commit daily; only a month-old pin is news.
+                gap = date.fromisoformat(latest.replace(".", "-")) - date.fromisoformat(ours.replace(".", "-"))
+                newer = gap.days >= ROLLING_DAYS
+            row.update(upstream=latest, link=link, newer=newer)
         except Exception as e:  # network, rate limit, an upstream that moved
             row.update(error=f"{type(e).__name__}: {e}"[:200])
         rows.append(row)

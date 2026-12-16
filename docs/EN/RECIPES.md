@@ -97,7 +97,7 @@ options:
 
 ## Locks
 
-`uv run --with pyyaml python scripts/lock-recipe.py <id>` writes `<id>-<version>-<platform>.lock` for every release and every platform in `support`, using `packages`, `python`, the platform's `indexes` and `lockedAt`. The Linux target follows `requires.glibc` in the catalog and macOS follows `requires.macos`. Add `--check` to verify committed locks; CI runs it.
+`uv run --with pyyaml python scripts/lock-recipe.py <id>` writes `<id>-<version>-<platform>.lock` for every release and every platform in `support`, using `packages`, `python`, the platform's `indexes` and `lockedAt`. For python-uv, a release in `<id>.json` may set its own `lockedAt`, so adding a newer release (locked after it was published) leaves the older releases' locks unchanged. The Linux target follows `requires.glibc` in the catalog and macOS follows `requires.macos`. Add `--check` to verify committed locks; CI runs it.
 
 ## What Flint does with it
 

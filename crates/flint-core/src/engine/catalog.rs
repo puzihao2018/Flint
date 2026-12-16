@@ -552,7 +552,11 @@ mod tests {
             .iter()
             .map(|r| r["version"].as_str().unwrap())
             .collect();
-        assert_eq!(versions, ["1.42.0", "9.0.0"], "built-in releases stay");
+        assert_eq!(
+            versions,
+            ["1.42.0", "1.43.0", "9.0.0"],
+            "built-in releases stay"
+        );
         assert_eq!(
             (docling["source"].as_str(), docling["indexSerial"].as_u64()),
             (Some("online"), Some(7))
