@@ -278,7 +278,7 @@ pub(crate) fn availability(
     // nothing beyond the archive existing.
     let note = variant.filter(|_| !verified).map(|v| {
         let hardware = match v {
-            "cuda12" => "NVIDIA GPU",
+            "cuda12" | "cuda13" => "NVIDIA GPU",
             "rocm" => "AMD GPU",
             "metal" => "Apple GPU",
             _ => "GPU",

@@ -185,6 +185,7 @@ const variantNames: Record<string, string> = {
   cpu: "CPU",
   metal: "Apple GPU",
   cuda12: "NVIDIA GPU",
+  cuda13: "NVIDIA GPU",
   cuda: "NVIDIA GPU",
   directml: "DirectML",
   vulkan: "Vulkan",

@@ -75,7 +75,7 @@ uses:
 
 `${use.baseUrl}`（`http://127.0.0.1:<端口>`）、`${use.endpoint}` 和 `${use.port}` 在本服务每次启动时从另一个服务读取，因此端口变化会在下次启动时生效，并写入日志。未连接时不设置这些变量，应用使用自己的默认值。用户可以在服务页或用 `flint connect <id> <other>` 连接服务。
 
-`environment.variantIndexes`（可选，python-uv）为某个变体提供单独的构建，例如 `cuda12` 使用 CUDA 版 PyTorch：按平台列出替代 `indexes` 的包索引。该变体有自己的锁文件 `<id>-<version>-<platform>-<variant>.lock`，并且只在列出的平台上提供。在有人用真实硬件运行过之前，把它列入目录的 `unverifiedVariants`；CI 会安装它时再列入 `ciVariants`：CI 运行 `flint recipe test <id> --variant cuda12`，在没有该硬件的机器上安装这个构建，并运行 `scripts/smoke/<id>-<variant>.py --runtime <文件夹>` 代替启动。应用页面会显示“在 CI 中可以安装，但尚未在真实的 NVIDIA GPU 上测试”，每个服务都提供 **改用 CPU 版本**。
+`environment.variantIndexes`（可选，python-uv）为某个变体提供单独的构建，例如 `cuda13` 使用 CUDA 版 PyTorch：按平台列出替代 `indexes` 的包索引。该变体有自己的锁文件 `<id>-<version>-<platform>-<variant>.lock`，并且只在列出的平台上提供。在有人用真实硬件运行过之前，把它列入目录的 `unverifiedVariants`；CI 会安装它时再列入 `ciVariants`：CI 运行 `flint recipe test <id> --variant cuda13`，在没有该硬件的机器上安装这个构建，并运行 `scripts/smoke/<id>-<variant>.py --runtime <文件夹>` 代替启动。应用页面会显示“在 CI 中可以安装，但尚未在真实的 NVIDIA GPU 上测试”，每个服务都提供 **改用 CPU 版本**。
 
 `smokeVariant`（可选，目录）按平台指定 CI 冒烟测试运行的变体，用于运行器无法运行 Flint 本会选择的变体的情况：GitHub 的 macOS 运行器是虚拟机，没有可供 PyTorch 使用的 Metal 设备，因此 ComfyUI 在 macOS 上的冒烟测试运行 `cpu` 构建（`{"macos-arm64": "cpu"}`），`metal` 仍列在 `unverifiedVariants` 中。
 

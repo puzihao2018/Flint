@@ -62,7 +62,7 @@ pub(crate) enum RecipeCommand {
         #[arg(long, default_value_t = 3600, value_name = "SECONDS")]
         timeout: u64,
         /// Install this runtime variant even if this machine cannot run it
-        /// (e.g. cuda12 on a runner without a GPU), then check it with
+        /// (e.g. cuda13 on a runner without a GPU), then check it with
         /// scripts/smoke/<id>-<variant>.py instead of starting it.
         #[arg(long)]
         variant: Option<String>,

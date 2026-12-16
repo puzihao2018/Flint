@@ -47,7 +47,7 @@
   "releases": [
     {
       "label": "0.49.1",
-      "notes": "ComfyUI with its web editor. Runs on an NVIDIA GPU (CUDA 12.8, driver 570 or newer), on the Apple GPU on Apple Silicon Macs, or on the CPU; you can switch to the CPU build at any time. Models, workflows and outputs are kept in the service's data folder. Custom nodes and ComfyUI-Manager are not supported yet.",
+      "notes": "ComfyUI with its web editor. Runs on an NVIDIA GPU (CUDA 13.2, driver 580 or newer), on the Apple GPU on Apple Silicon Macs, or on the CPU; you can switch to the CPU build at any time. Models, workflows and outputs are kept in the service's data folder. Custom nodes and ComfyUI-Manager are not supported yet.",
       "version": "0.49.1",
       "releaseUrl": "https://github.com/comfyanonymous/ComfyUI/releases/tag/v0.49.1",
       "source": {
@@ -75,15 +75,15 @@
       "Where to put models": "模型放在哪里",
       "Put checkpoint files in the models/checkpoints folder inside this service's data folder (Settings & storage, or `flint get comfyui`), then refresh the editor.": "把模型（checkpoint）文件放到该服务数据文件夹中的 models/checkpoints 文件夹（见“设置与存储”或 `flint get comfyui`），然后刷新编辑器。",
       "Queue a saved workflow (API format)": "提交保存的工作流（API 格式）",
-      "ComfyUI with its web editor. Runs on an NVIDIA GPU (CUDA 12.8, driver 570 or newer), on the Apple GPU on Apple Silicon Macs, or on the CPU; you can switch to the CPU build at any time. Models, workflows and outputs are kept in the service's data folder. Custom nodes and ComfyUI-Manager are not supported yet.": "带网页编辑器的 ComfyUI。可在 NVIDIA GPU（CUDA 12.8，驱动 570 或更新）、Apple Silicon Mac 的 Apple GPU 或 CPU 上运行；随时可以改用 CPU 版本。模型、工作流和输出保存在服务的数据文件夹中。暂不支持自定义节点和 ComfyUI-Manager。"
+      "ComfyUI with its web editor. Runs on an NVIDIA GPU (CUDA 13.2, driver 580 or newer), on the Apple GPU on Apple Silicon Macs, or on the CPU; you can switch to the CPU build at any time. Models, workflows and outputs are kept in the service's data folder. Custom nodes and ComfyUI-Manager are not supported yet.": "带网页编辑器的 ComfyUI。可在 NVIDIA GPU（CUDA 13.2，驱动 580 或更新）、Apple Silicon Mac 的 Apple GPU 或 CPU 上运行；随时可以改用 CPU 版本。模型、工作流和输出保存在服务的数据文件夹中。暂不支持自定义节点和 ComfyUI-Manager。"
     }
   },
   "unverifiedVariants": [
-    "cuda12",
+    "cuda13",
     "metal"
   ],
   "ciVariants": [
-    "cuda12"
+    "cuda13"
   ],
   "smokeVariant": {
     "macos-arm64": "cpu"

@@ -518,6 +518,7 @@
               "cpu",
               "metal",
               "cuda12",
+              "cuda13",
               "directml",
               "vulkan",
               "rocm"

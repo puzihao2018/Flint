@@ -12,7 +12,7 @@
 
 新应用：**ComfyUI** 0.49.1，基于节点的图像生成编辑器（CPU，或 Apple Silicon 上的 Apple GPU；macOS 14+、Windows、Linux；社区维护）。模型、工作流、输出和设置都保存在服务的数据文件夹中（`--base-directory`）；暂不支持自定义节点，NVIDIA 版本稍后提供。配方可以按运行时变体添加参数（`service.variantArgs`，例如 `--cpu`）。
 
-Python 应用支持 NVIDIA 版本。配方可以为某个变体提供单独的构建和锁文件（`environment.variantIndexes`）；ComfyUI 现在提供 NVIDIA GPU 版本（CUDA 12.8），在有 NVIDIA GPU 的电脑上自动选用。它已在 CI 中安装，但尚未在真实的 NVIDIA GPU 上测试，应用页面会说明这一点；服务页的 **改用 CPU 版本** 一键切回，版本列表会显示这台电脑能运行的所有构建。
+Python 应用支持 NVIDIA 版本。配方可以为某个变体提供单独的构建和锁文件（`environment.variantIndexes`）；ComfyUI 现在提供 NVIDIA GPU 版本（CUDA 13.2，需要 NVIDIA 驱动 580 或更新），在有 NVIDIA GPU 的电脑上自动选用。它已在 CI 中安装，但尚未在真实的 NVIDIA GPU 上测试，应用页面会说明这一点；服务页的 **改用 CPU 版本** 一键切回，版本列表会显示这台电脑能运行的所有构建。
 
 新增深色主题。Flint 跟随系统的浅色或深色设置，也可以在 设置 → 外观 中选择 **浅色** 或 **深色**；主窗口、快捷面板和标题栏都会随之变化。
 
