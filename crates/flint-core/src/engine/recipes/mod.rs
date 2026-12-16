@@ -330,6 +330,38 @@ fn nvidia_fallback(
     })
 }
 
+/// The measured disk use of a release for one build on one platform:
+/// `sizes["<platform>+<variant>"]`, else `sizes["<platform>"]` unless that
+/// was measured for another variant (its `variant`).
+pub(crate) fn measured_size(
+    release: &Value,
+    platform: &str,
+    variant: Option<&str>,
+) -> Option<Value> {
+    let sizes = &release["sizes"];
+    if let Some(v) = variant {
+        let own = &sizes[format!("{platform}+{v}")];
+        if own.is_object() {
+            return Some(own.clone());
+        }
+    }
+    let s = &sizes[platform];
+    let other = s["variant"]
+        .as_str()
+        .is_some_and(|measured| Some(measured) != variant);
+    (s.is_object() && !other).then(|| s.clone())
+}
+
+/// The bytes a measured size adds up to: the environment, its downloads
+/// and the smallest model tier.
+pub(crate) fn size_bytes(size: &Value) -> Option<u64> {
+    let models = size["models"]
+        .as_object()
+        .and_then(|m| m.values().filter_map(Value::as_u64).min())
+        .unwrap_or(0);
+    Some(size["environment"].as_u64()? + size["downloads"].as_u64().unwrap_or(0) + models)
+}
+
 /// A hand validation counts for this many days.
 pub(crate) const VALIDATION_DAYS: i64 = 183;
 
@@ -634,8 +666,17 @@ mod tests {
             let releases = p["releases"].as_array().unwrap();
             assert!(!releases.is_empty(), "{id} has no release");
             for r in releases {
-                // Measured sizes: bytes per platform, models per tier.
-                for (platform, s) in r["sizes"].as_object().into_iter().flatten() {
+                // Measured sizes: bytes per platform (or `<platform>+<variant>`
+                // for one build), models per tier.
+                for (key, s) in r["sizes"].as_object().into_iter().flatten() {
+                    let (platform, variant) = key.split_once('+').unwrap_or((key, ""));
+                    assert!(
+                        variant.is_empty()
+                            || p["variants"]
+                                .as_array()
+                                .is_some_and(|v| v.iter().any(|x| x == variant)),
+                        "{id}: sizes for {key}"
+                    );
                     assert!(
                         p["support"].get(platform).is_some(),
                         "{id}: sizes for {platform}"
@@ -652,6 +693,20 @@ mod tests {
                 recipe.new_instance(version).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn sizes_follow_the_build() {
+        let r = serde_json::json!({"sizes": {
+            "linux-x64": {"environment": 2, "downloads": 1, "variant": "cpu"},
+            "linux-x64+cuda13": {"environment": 7},
+            "macos-arm64": {"environment": 3, "models": {"a": 5, "b": 4}}
+        }});
+        let bytes = |p: &str, v: &str| measured_size(&r, p, Some(v)).and_then(|s| size_bytes(&s));
+        assert_eq!(bytes("linux-x64", "cpu"), Some(3));
+        assert_eq!(bytes("linux-x64", "cuda13"), Some(7));
+        assert_eq!(bytes("linux-x64", "vulkan"), None);
+        assert_eq!(bytes("macos-arm64", "metal"), Some(7));
     }
 
     #[test]

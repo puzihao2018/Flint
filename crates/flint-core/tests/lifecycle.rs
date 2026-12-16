@@ -62,7 +62,9 @@ fn add(e: &Engine, dir: &std::path::Path, mode: &str) -> String {
     e.upsert(c).unwrap()
 }
 fn wait(e: &Engine, id: &str, status: &str) {
-    let deadline = Instant::now() + Duration::from_secs(18);
+    // Generous: the bundled examples run `npm install`, which can take
+    // more than 18 s on a Windows runner.
+    let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
         if e.view(id).unwrap().status == status {
             return;

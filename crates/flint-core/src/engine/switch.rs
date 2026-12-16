@@ -68,6 +68,9 @@ pub struct VersionChoice {
     pub available: bool,
     /// Switching keeps the current data folder.
     pub same_data: bool,
+    /// Measured disk use of this build here, when CI measured it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
 }
 
 /// `data@<group>`, with the group reduced to characters safe in a file name.
@@ -97,6 +100,7 @@ impl Engine {
         let catalog = recipe.catalog();
         let releases = catalog["releases"].as_array().cloned().unwrap_or_default();
         let mut list = Vec::new();
+        let platform = recipes::platform_key(&hardware().os, &hardware().arch);
         let mut push = |version: &str, variant: &str, label: &str, available: bool| {
             let reference = runtimes::reference(&c.recipe, version, variant);
             if list.iter().any(|v: &VersionChoice| v.runtime == reference) {
@@ -114,6 +118,11 @@ impl Engine {
                 same_data: recipes::data_compat(recipe, version) == group,
                 label: label.into(),
                 runtime: reference,
+                bytes: releases
+                    .iter()
+                    .find(|r| r["version"] == version)
+                    .and_then(|r| recipes::measured_size(r, &platform, Some(variant)))
+                    .and_then(|s| recipes::size_bytes(&s)),
             });
         };
         if let Some((_, version, variant)) = c.runtime.as_deref().and_then(runtimes::parse) {
