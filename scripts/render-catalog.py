@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 START, END = "<!-- catalog:start", "<!-- catalog:end -->"
 JS_START, JS_END = "/* catalog:start", "/* catalog:end */"
 
-# Registry text is English. Chinese copy for the README and website lives here;
-# --check fails when a package has no entry.
+# Registry text is English. Chinese copy for the README and website lives here,
+# or in the entry's own `translations["zh-CN"]`; --check fails when neither has it.
 ZH = {
     "mineru": "把 PDF、扫描件和图片解析为 Markdown 和结构化内容。独立环境，本地 HTTP API。",
     "docling": "通过本地 HTTP API 把 PDF、Word、PowerPoint、HTML 和图片转换为 Markdown、JSON 或 HTML。使用 CPU 运行。",
@@ -39,7 +39,7 @@ ZH = {
 PROTOCOL = {"http-api": ("HTTP API", "HTTP API"), "mcp-http": ("MCP (Streamable HTTP)", "MCP（Streamable HTTP）")}
 EXPOSES = {"web-ui": ("web UI", "网页界面")}
 PLATFORMS = [("macos-arm64", "macOS"), ("windows-x64", "Windows"), ("linux-x64", "Linux")]
-GPU = {"metal": "Metal", "cuda12": "CUDA 12", "cuda13": "CUDA 13", "vulkan": "Vulkan", "rocm": "ROCm", "directml": "DirectML"}
+GPU = {"metal": "Metal", "cuda12": "CUDA 12", "cuda13": "CUDA 13", "cuda13": "CUDA 13", "vulkan": "Vulkan", "rocm": "ROCm", "directml": "DirectML"}
 
 
 REF = None  # a git ref to read registry/ from, instead of the working tree
@@ -93,6 +93,10 @@ def gpu_note(p, zh):
     return ("；" if zh else "; ").join(notes)
 
 
+def zh_description(p):
+    return ZH.get(p["id"]) or p.get("translations", {}).get("zh-CN", {}).get(p["description"])
+
+
 def versions(p):
     return ", ".join(r["version"] for r in p["releases"])
 
@@ -104,7 +108,7 @@ def table(zh):
         head = "| Tool | What it does | Interface | Versions | Disk | License |\n| --- | --- | --- | --- | --- | --- |"
     rows = []
     for p in packages():
-        desc = ZH[p["id"]] if zh else p["description"]
+        desc = zh_description(p) if zh else p["description"]
         note = gpu_note(p, zh)
         if note:
             desc += f" *{note}.*" if not zh else f"*{note}。*"
@@ -143,7 +147,7 @@ def cards():
 def zh_strings():
     lines = []
     for p in packages():
-        lines.append(f'  "cat-{p["id"]}": {json.dumps(ZH[p["id"]], ensure_ascii=False)},')
+        lines.append(f'  "cat-{p["id"]}": {json.dumps(zh_description(p), ensure_ascii=False)},')
         note = gpu_note(p, True)
         if note:
             lines.append(f'  "cat-{p["id"]}-note": {json.dumps(note + "。", ensure_ascii=False)},')
@@ -176,7 +180,7 @@ def main():
         REF = sys.argv[sys.argv.index("--ref") + 1]
     elif check:
         REF = recorded_ref()
-    missing = [p["id"] for p in packages() if p["id"] not in ZH]
+    missing = [p["id"] for p in packages() if not zh_description(p)]
     if missing:
         sys.exit(f"Add Chinese descriptions to scripts/render-catalog.py for: {', '.join(missing)}")
     targets = [

@@ -10,6 +10,7 @@ Playwright MCP (playwright-mcp)
   status:   stopped
   version:  0.0.87+cpu
   endpoint: http://127.0.0.1:8931/mcp
+  restarts if it stops: yes
   command:  playwright-mcp --host 127.0.0.1 --port 8931 --browser chromium --headless --output-dir ${dataDir}
   use it:   MCP client config
             {
@@ -26,7 +27,8 @@ Playwright MCP (playwright-mcp)
   status:   running
   version:  0.0.87+cpu
   endpoint: http://127.0.0.1:8931/mcp
-  pid:      16922
+  restarts if it stops: yes
+  pid:      17322
   command:  playwright-mcp --host 127.0.0.1 --port 8931 --browser chromium --headless --output-dir ${dataDir}
   use it:   MCP client config
             {
@@ -41,7 +43,6 @@ Playwright MCP (playwright-mcp)
 $ flint status
 ID              NAME            STATUS   PORT  ENDPOINT
 docling         Docling Serve   running  5001  http://127.0.0.1:5001
-mineru          MinerU          stopped  8000
 playwright-mcp  Playwright MCP  running  8931  http://127.0.0.1:8931/mcp
 
 $ flint mcp-config playwright-mcp
@@ -61,12 +62,32 @@ MinerU (mineru)
   update:   4.1.2 available (breaking); `flint update mineru`
   switch:   switched to 4.0.12+cpu, check passed
   endpoint: http://127.0.0.1:8000
-  pid:      17240
+  restarts if it stops: yes
+  pid:      17672
   command:  mineru-kit api-server --host 127.0.0.1 --port 8000 --tier standard
   open:     API docs http://127.0.0.1:8000/docs
   use it:   Check that it is ready
             curl http://127.0.0.1:8000/v1/health
 
 $ flint versions mineru
-4.0.12+cpu                current, installed
-4.1.2+cpu                 previous, installed, new data folder
+4.0.12+cpu                about 600.7 MiB, current, installed, 2.53 GiB with models
+4.1.2+cpu                 about 624.6 MiB, kept for switch back, installed, 2.55 GiB with models, remove: flint runtime rm mineru/4.1.2+cpu, new data folder
+
+$ flint connect open-webui llama-cpp
+Open WebUI (open-webui)
+  status:   stopped
+  version:  0.14.0+cpu
+  uses:     llama-cpp for openai-api (http://127.0.0.1:8080)
+  endpoint: http://127.0.0.1:3000
+  restarts if it stops: yes
+  command:  open-webui serve --host 127.0.0.1 --port 3000
+  open:     Chat page http://127.0.0.1:3000/
+  use it:   Open in your browser
+            http://127.0.0.1:3000
+
+$ flint start --all
+docling                  running
+llama-cpp                running
+mineru                   running
+open-webui               running
+playwright-mcp           running

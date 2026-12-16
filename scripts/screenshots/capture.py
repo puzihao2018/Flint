@@ -215,7 +215,8 @@ class Capture:
         self.frame(1.6)
         self.shot("service-running")
         if self.d.js("return !!document.querySelector('.use-it')"):
-            self.d.js("document.querySelector('.use-it').scrollIntoView({block: 'center'})")
+            # The endpoint card at the top, Use it below it: no half-cut heading.
+            self.d.js("document.querySelector('.endpoint-card').scrollIntoView({block: 'start'})")
             self.shot("use-it")
             self.d.js("document.querySelector('.endpoint-card').scrollIntoView({block: 'center'})")
             time.sleep(0.3)
