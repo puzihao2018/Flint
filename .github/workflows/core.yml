@@ -27,6 +27,14 @@ jobs:
         run: |
           rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
           rustup default 1.99.1
+      - name: No merge conflict markers
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if git grep -nE '^(<<<<<<<|>>>>>>>)( |$)|^=======$' -- . ':!*.md'; then
+            echo "::error::Unresolved merge conflict markers"
+            exit 1
+          fi
       - name: Format
         if: runner.os == 'Linux'
         run: cargo fmt --all --check

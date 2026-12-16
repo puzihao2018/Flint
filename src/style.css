@@ -1803,7 +1803,6 @@ html[lang="en"] .sidebar {
   margin-top: 4px;
   color: var(--t-8a6d2e);
 }
-<<<<<<< HEAD
 .version-manage {
   list-style: none;
   margin: 0 0 14px;
@@ -1825,7 +1824,6 @@ html[lang="en"] .sidebar {
   color: var(--t-8b9680);
   font-size: 12px;
 }
-=======
 .host-note {
   display: flex;
   gap: 10px;
@@ -1840,4 +1838,3 @@ html[lang="en"] .sidebar {
 .host-note svg {
   flex-shrink: 0;
 }
->>>>>>> 6e0ce54 (One owner of the data folder: the app attaches to flint serve, flint serve stands by for the app)
