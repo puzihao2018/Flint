@@ -14,6 +14,8 @@ New app: **ComfyUI** 0.49.1, the node-based image generation editor (CPU, or the
 
 NVIDIA builds for Python apps. A recipe can give a variant its own build and lock (`environment.variantIndexes`); ComfyUI now offers an NVIDIA GPU build (CUDA 13.2, NVIDIA driver 580 or newer), picked automatically on computers with an NVIDIA GPU. It installs in CI but has not yet been tested on a real NVIDIA GPU, which its page says; With an older NVIDIA driver, the package page says so and that Flint uses the CPU build. **Use the CPU build instead** on the service page (and in the error, if a GPU build fails to start) switches back in one click, and the version list shows every build this computer can run.
 
+**Start all** and **Stop all**, in the service list, the quick panel and the tray menu (or `flint start --all`, `flint stop --all`). Start all starts every installed service, and the services one uses (such as the llama.cpp server behind Open WebUI) start first. Untick **Include in Start all** on a service, or run `flint in-start-all <id> off`, to leave it out.
+
 A dark theme. Flint follows the system's light or dark setting, or choose **Light** or **Dark** in Settings → Appearance; the main window, the quick panel and the title bar all follow.
 
 ## 0.1.17 — 2026-12-15

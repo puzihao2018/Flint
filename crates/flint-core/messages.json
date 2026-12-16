@@ -674,5 +674,9 @@
   "nvidia_driver_too_old": {
     "zh-CN": "不会使用 NVIDIA GPU：你的 NVIDIA 驱动（{found}）低于 {required}。将驱动更新到 {required} 或更新版本后即可使用",
     "en": "Won't use the NVIDIA GPU: your NVIDIA driver ({found}) is older than {required}. Update the driver to {required} or newer to use it"
+  },
+  "group_starting": {
+    "zh-CN": "正在启动（全部启动）",
+    "en": "Starting (Start all)"
   }
 }

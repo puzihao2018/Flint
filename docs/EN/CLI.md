@@ -46,6 +46,8 @@ The app ships `flint` next to itself:
 | `flint connect <id> <other>` | Let a service use another, e.g. `flint connect open-webui llama-cpp` (`--uses <what>` when several fit, `--off` to disconnect). Used from its next start; the other service's current address is read at every start |
 | `flint option <id> <name> on\|off` | Change one of a built-in service's settings (listed by `flint catalog`), e.g. `flint option open-webui keep-admin-settings on`. Used from its next start |
 | `flint auto-start <id> on\|off` | Start it whenever Flint (the app or `flint serve`) starts, or stop doing so |
+| `flint start --all`, `flint stop --all` | Start every installed service in Start all (services they use first) and wait until each runs; or stop every running service. Prints one line per service (`--json`: a list of `{id, outcome, reason}`, outcome `running`/`stopped`/`skipped`/`failed`); exits non-zero if any failed |
+| `flint in-start-all <id> on\|off` | Put a service in Start all (the default) or leave it out; a service another one in Start all uses still starts |
 | `flint events` | Print every change as it happens |
 | `flint call <method> [json]` | Send a raw request (see below) |
 | `flint serve` | Manage services without the app, until Ctrl-C or SIGTERM. Starts the services marked with `auto-start` (skip with `--no-auto-start`) and stops its services on exit. `--recipe-dir <folder or .recipe.yaml>` also offers local data recipes (`source: local`) and turns off online catalog checks. |

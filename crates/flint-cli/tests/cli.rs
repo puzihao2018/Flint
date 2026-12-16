@@ -140,6 +140,21 @@ fn agents_can_add_start_inspect_stop_and_remove_a_service() {
     let out = flint(&data, &["stop", &id, "--timeout", "5"]);
     assert!(out.status.success(), "{out:?}");
 
+    // Start all and Stop all, and leaving a service out of Start all.
+    let out = flint(&data, &["start", "--all", "--timeout", "30"]);
+    assert!(out.status.success(), "{out:?}");
+    let results = json(&out);
+    assert_eq!(results[0]["id"], id.as_str());
+    assert_eq!(results[0]["outcome"], "running");
+    let out = flint(&data, &["stop", "--all", "--timeout", "30"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(json(&out)[0]["outcome"], "stopped");
+    let out = flint(&data, &["in-start-all", &id, "off"]);
+    assert_eq!(json(&out)["config"]["skipStartAll"], true);
+    let out = flint(&data, &["start", "--all"]);
+    assert_eq!(json(&out), serde_json::json!([]));
+    flint(&data, &["in-start-all", &id, "on"]);
+
     // Removal of a running service stops it first.
     let out = flint(&data, &["start", &id, "--timeout", "30"]);
     assert!(out.status.success(), "{out:?}");

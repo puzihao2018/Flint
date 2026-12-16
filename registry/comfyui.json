@@ -57,13 +57,19 @@
         "size": 13190574
       },
       "sizes": {
+        "macos-arm64": {
+          "environment": 1962543337,
+          "downloads": 0
+        },
         "windows-x64": {
           "environment": 2236471707,
-          "downloads": 0
+          "downloads": 0,
+          "variant": "cpu"
         },
         "linux-x64": {
           "environment": 2595058319,
-          "downloads": 0
+          "downloads": 0,
+          "variant": "cpu"
         }
       }
     }

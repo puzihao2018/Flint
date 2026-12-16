@@ -74,6 +74,7 @@ pub fn default_config() -> Config {
         installed: false,
         models_ready: false,
         auto_start: false,
+        skip_start_all: false,
         runtime: None,
         model: None,
         previous_runtime: None,

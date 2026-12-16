@@ -350,5 +350,11 @@
   "主窗口和快捷面板都会使用这个设置。": "Used by the main window and the quick panel.",
   "改用 CPU 版本": "Use the CPU build instead",
   "{note}。如遇问题，可改用 CPU 版本，并在设置中查看硬件信息后反馈。": "{note}. If something goes wrong, switch to the CPU build and tell us your hardware (Settings).",
-  "此版本尚未在真实硬件上测试": "This build has not been tested on real hardware yet"
+  "此版本尚未在真实硬件上测试": "This build has not been tested on real hardware yet",
+  "全部启动": "Start all",
+  "全部停止": "Stop all",
+  "所有服务都已在运行": "All services are already running",
+  "没有正在运行的服务": "No services are running",
+  "包含在“全部启动”中": "Include in Start all",
+  "“全部启动”会启动所有已安装的服务，它所使用的服务会先启动": "Start all starts every installed service; the services it uses start first"
 }

@@ -20,8 +20,10 @@ mod catalog;
 mod commands;
 mod connections;
 mod events;
+mod groups;
 pub use commands::CommandSpec;
 pub use events::Event;
+pub use groups::GroupResult;
 mod ports;
 pub(crate) mod recipes;
 mod removal;
@@ -143,6 +145,10 @@ pub struct Config {
     /// `flint serve`) starts.
     #[serde(default)]
     pub auto_start: bool,
+    /// Leave this service out of "Start all" (every service is in it by
+    /// default). It still starts when a service in Start all uses it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub skip_start_all: bool,
     /// A built-in recipe's on/off settings that differ from its default
     /// (recipe `options`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -682,21 +688,7 @@ sys.exit(p[0].load()())";
         ids.into_iter()
             .map(|id| {
                 self.log(&id, msg!("auto_starting"));
-                let result = match self.view(&id) {
-                    Ok(v) if v.status == "interrupted" => {
-                        if self.stale_record(&id, v.config.port) {
-                            // Typically a shutdown or logout that did not let
-                            // Flint stop the service: its process is gone and
-                            // its port is free, so the record is safe to clear.
-                            self.log(&id, msg!("auto_start_cleared_record"));
-                            self.acknowledge(&id).and_then(|()| self.start(&id))
-                        } else {
-                            Err(msg!("auto_start_interrupted"))
-                        }
-                    }
-                    Ok(_) => self.start(&id),
-                    Err(e) => Err(e),
-                };
+                let result = self.start_unattended(&id);
                 if let Err(ref error) = result {
                     let error = msg!("auto_start_failed", error = error);
                     self.log(&id, &error);
@@ -705,6 +697,23 @@ sys.exit(p[0].load()())";
                 (id, result)
             })
             .collect()
+    }
+    /// Start a service nobody is watching (at launch, or with Start all).
+    /// A record left by a run Flint could not stop is cleared first when that
+    /// process has ended and its port is free.
+    fn start_unattended(&self, id: &str) -> Result<()> {
+        let v = self.view(id)?;
+        if v.status == "interrupted" {
+            if !self.stale_record(id, v.config.port) {
+                return Err(msg!("auto_start_interrupted"));
+            }
+            // Typically a shutdown or logout that did not let Flint stop the
+            // service: its process is gone and its port is free, so the
+            // record is safe to clear.
+            self.log(id, msg!("auto_start_cleared_record"));
+            self.acknowledge(id)?;
+        }
+        self.start(id)
     }
     /// Whether an interrupted run's process has ended and its port is free.
     /// An unreadable record, or a PID that is alive (maybe reused), is not stale.

@@ -133,6 +133,15 @@ pub enum Request {
         name: String,
         enabled: bool,
     },
+    /// Start every installed service in Start all (services they use first).
+    StartAll,
+    /// Stop every service that runs or is starting.
+    StopAll,
+    /// Put a service in Start all, or leave it out.
+    SetStartAll {
+        id: String,
+        included: bool,
+    },
     /// Start (or stop starting) a service whenever Flint starts.
     SetAutoStart {
         id: String,
@@ -227,6 +236,9 @@ impl Engine {
             }
             Request::SetOption { id, name, enabled } => ok(self.set_option(&id, &name, enabled)?),
             Request::SetAutoStart { id, enabled } => ok(self.set_auto_start(&id, enabled)?),
+            Request::StartAll => ok(self.start_all()),
+            Request::StopAll => ok(self.stop_all()),
+            Request::SetStartAll { id, included } => ok(self.set_start_all(&id, included)?),
             Request::Acknowledge { id } => ok(self.acknowledge(&id)?),
             Request::RemovalPreview { id } => ok(self.removal_preview(&id)?),
             Request::Remove { id, options } => ok(self.remove_with_options(&id, options)?),

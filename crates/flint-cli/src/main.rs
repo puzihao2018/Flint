@@ -48,15 +48,23 @@ enum Command {
     Status,
     /// Show one service in full.
     Get { id: String },
-    /// Start a service and wait until it is healthy.
+    /// Start a service and wait until it is healthy. `--all` starts every
+    /// installed service in Start all, services they use first.
     Start {
-        id: String,
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        id: Option<String>,
+        #[arg(long)]
+        all: bool,
         #[command(flatten)]
         wait: Wait,
     },
-    /// Stop a service and wait until it has exited.
+    /// Stop a service and wait until it has exited. `--all` stops every
+    /// service that runs.
     Stop {
-        id: String,
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        id: Option<String>,
+        #[arg(long)]
+        all: bool,
         #[command(flatten)]
         wait: Wait,
     },
@@ -128,6 +136,12 @@ enum Command {
         state: String,
     },
     AutoStart {
+        id: String,
+        #[arg(value_parser = ["on", "off"])]
+        state: String,
+    },
+    /// Put a service in Start all (`on`, the default) or leave it out.
+    InStartAll {
         id: String,
         #[arg(value_parser = ["on", "off"])]
         state: String,
@@ -304,10 +318,12 @@ fn main() -> ExitCode {
         Command::Versions { .. } => Some(print_versions),
         Command::Switch { .. } | Command::UpdatePolicy { .. } => Some(print_service),
         Command::Update { .. } => Some(print_updates),
+        Command::Start { all: true, .. } | Command::Stop { all: true, .. } => Some(print_group),
         Command::Get { .. } | Command::Start { .. } | Command::Stop { .. } => Some(print_service),
         Command::Install { .. }
         | Command::Acknowledge { .. }
         | Command::AutoStart { .. }
+        | Command::InStartAll { .. }
         | Command::Connect { .. }
         | Command::Option { .. } => Some(print_service),
         _ => None,
@@ -400,8 +416,14 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
     match command {
         Command::Status => call(&mut client, "snapshot", Value::Null),
         Command::Get { id } => call(&mut client, "get", json!({ "id": id })),
-        Command::Start { id, wait } => act(root, &mut client, "start", &id, &wait),
-        Command::Stop { id, wait } => act(root, &mut client, "stop", &id, &wait),
+        Command::Start {
+            id: Some(id), wait, ..
+        } => act(root, &mut client, "start", &id, &wait),
+        Command::Stop {
+            id: Some(id), wait, ..
+        } => act(root, &mut client, "stop", &id, &wait),
+        Command::Start { wait, .. } => act_all(root, &mut client, "start", &wait),
+        Command::Stop { wait, .. } => act_all(root, &mut client, "stop", &wait),
         Command::Install { id, wait } => act(root, &mut client, "install", &id, &wait),
         Command::Versions { id } => call(&mut client, "versions", json!({ "id": id })),
         Command::UpdatePolicy { id, policy } => call(
@@ -497,6 +519,11 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             &mut client,
             "set_auto_start",
             json!({ "id": id, "enabled": state == "on" }),
+        ),
+        Command::InStartAll { id, state } => call(
+            &mut client,
+            "set_start_all",
+            json!({ "id": id, "included": state == "on" }),
         ),
         Command::Model { id, model, .. } => {
             let mut view = call(&mut client, "get", json!({ "id": id }))?;
@@ -686,22 +713,71 @@ fn act(
     wait: &Wait,
 ) -> Outcome {
     // Subscribe first, on a second connection, so no change is missed.
-    let mut events = if wait.no_wait {
-        None
-    } else {
-        Some(connect(root)?)
-    };
-    if let Some(events) = &mut events {
-        events.subscribe()?;
-    }
+    let events = watch(root, wait)?;
     call(client, method, json!({ "id": id }))?;
-    let mut service = call(client, "get", json!({ "id": id }))?;
-    let Some(mut events) = events else {
-        return Ok(service);
+    let service = call(client, "get", json!({ "id": id }))?;
+    match events {
+        Some(rx) => settle(&rx, service, method, id, deadline(wait)),
+        None => Ok(service),
+    }
+}
+/// `start --all` / `stop --all`: one request, then wait for each service
+/// it started or is stopping. Prints every result; fails if any did.
+fn act_all(root: &std::path::Path, client: &mut Client, method: &str, wait: &Wait) -> Outcome {
+    let events = watch(root, wait)?;
+    let mut results = call(client, &format!("{method}_all"), Value::Null)?;
+    let Some(rx) = events else {
+        return Ok(results);
     };
-    let deadline = wait
-        .timeout
-        .map(|s| Instant::now() + Duration::from_secs(s));
+    let deadline = deadline(wait);
+    for r in results.as_array_mut().into_iter().flatten() {
+        if r["outcome"] != "started" && r["outcome"] != "stopping" {
+            continue;
+        }
+        let id = r["id"].as_str().unwrap_or_default().to_owned();
+        let service = call(client, "get", json!({ "id": id }))?;
+        match settle(&rx, service, method, &id, deadline) {
+            Ok(_) => {
+                r["outcome"] = if method == "start" {
+                    "running"
+                } else {
+                    "stopped"
+                }
+                .into()
+            }
+            Err(Failure::Remote(e)) => {
+                r["outcome"] = "failed".into();
+                r["reason"] = json!({ "code": e.code, "params": e.params, "message": e.message });
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    let failures: Vec<String> = results
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| r["outcome"] == "failed")
+        .map(|r| format!("{} ({})", text(&r["id"]), text(&r["reason"]["message"])))
+        .collect();
+    if !failures.is_empty() {
+        return Err(Failure::Other(format!(
+            "did not {method}: {}",
+            failures.join(", ")
+        )));
+    }
+    Ok(results)
+}
+fn deadline(wait: &Wait) -> Option<Instant> {
+    wait.timeout
+        .map(|s| Instant::now() + Duration::from_secs(s))
+}
+/// Subscribe to service changes on a second connection (unless `--no-wait`).
+fn watch(root: &std::path::Path, wait: &Wait) -> Result<Option<mpsc::Receiver<Value>>, Failure> {
+    if wait.no_wait {
+        return Ok(None);
+    }
+    let mut events = connect(root)?;
+    events.subscribe()?;
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         while let Ok(event) = events.next_event() {
@@ -710,6 +786,16 @@ fn act(
             }
         }
     });
+    Ok(Some(rx))
+}
+/// Follow one service's changes until it settles after `method`.
+fn settle(
+    rx: &mpsc::Receiver<Value>,
+    mut service: Value,
+    method: &str,
+    id: &str,
+    deadline: Option<Instant>,
+) -> Outcome {
     let wanted = |service: &Value| match method {
         "start" => service["status"] == "running",
         "stop" => service["status"] == "stopped",
@@ -1365,6 +1451,28 @@ fn size(bytes: u64) -> String {
     }
 }
 
+/// `start --all` / `stop --all`: one line per service.
+fn print_group(results: &Value) {
+    let results = results.as_array().cloned().unwrap_or_default();
+    if results.is_empty() {
+        println!("nothing to do");
+    }
+    for r in results {
+        let reason = r["reason"]["message"]
+            .as_str()
+            .map(|m| format!(": {m}"))
+            .unwrap_or_default();
+        let outcome = match r["outcome"].as_str().unwrap_or_default() {
+            "running" => "running",
+            "stopped" => "stopped",
+            "started" => "starting",
+            "stopping" => "stopping",
+            "skipped" => "skipped",
+            _ => "failed",
+        };
+        println!("{:<24} {outcome}{reason}", text(&r["id"]));
+    }
+}
 fn print_service(s: &Value) {
     println!(
         "{} ({})",
@@ -1428,6 +1536,9 @@ fn print_service(s: &Value) {
     println!("  endpoint: {}", text(&s["endpoint"]));
     if s["config"]["autoStart"] == true {
         println!("  starts with Flint: yes");
+    }
+    if s["config"]["skipStartAll"] == true {
+        println!("  in Start all: no");
     }
     if let Some(pid) = s["pid"].as_u64() {
         println!("  pid:      {pid}");

@@ -40,6 +40,8 @@ To have Flint ready after you log in, turn on **Open Flint in the background whe
 
 To start a service whenever Flint starts, tick **Start with Flint** on the service's page, or run `flint auto-start <id> on`. Flint starts those services each time it opens, at login or not, and `flint serve` does too. If one cannot start, for example because its port is taken, it shows why and the others still start. When Flint did not get to stop a service last time, it clears that record and starts the service only if the old process has ended and the port is free; otherwise it waits for you to check.
 
+To start everything at once, use **Start all** (the play button above the service list, in the quick panel, or in the tray menu), or run `flint start --all`. It starts every installed service, and services that another one uses, such as the llama.cpp server behind Open WebUI, start first. Untick **Include in Start all** on a service to leave it out. **Stop all** stops every running service.
+
 ### Updates
 
 Flint checks its GitHub releases shortly after launch and twice a day. When a newer release is published, **Update to …** appears in the sidebar, the menu bar panel, and **Settings & storage → Updates**. One click downloads the update, verifies its signature, installs it, stops the services Flint started, and relaunches Flint; if services are running, Flint asks first. Turn off **Check for updates automatically** to only check by hand. Drafts are never offered. Builds released before in-app updates existed (0.1.13 and earlier) must be replaced by hand once.
