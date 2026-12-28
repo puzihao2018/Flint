@@ -54,7 +54,21 @@
       "lockedAt": "2026-12-18T00:00:00Z",
       "api": "MCP Streamable HTTP at /mcp",
       "releaseUrl": "https://github.com/microsoft/playwright-mcp/releases",
-      "notes": "Built on a newer Playwright; the network request list keeps the 1000 most recent requests. Same tools and browser profile as 0.0.87."
+      "notes": "Built on a newer Playwright; the network request list keeps the 1000 most recent requests. Same tools and browser profile as 0.0.87.",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 19396062,
+          "downloads": 615815913
+        },
+        "linux-x64": {
+          "environment": 19396062,
+          "downloads": 751369203
+        },
+        "windows-x64": {
+          "environment": 19400682,
+          "downloads": 1024729715
+        }
+      }
     }
   ],
   "translations": {
