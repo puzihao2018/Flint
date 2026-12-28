@@ -69,7 +69,21 @@
       "lockedAt": "2026-12-19T00:00:00Z",
       "notes": "Security fixes, faster chats, notes and knowledge searches, and saved artifacts, shared canvases and linked notes. It upgrades its database, so the first switch from 0.14.0 works on a copy of your chats and documents; 0.14.0 keeps the original, and changes made in 0.14.3 don't carry back.",
       "releaseUrl": "https://github.com/open-webui/open-webui/releases/tag/v0.14.3",
-      "dataCompat": "0.14.2"
+      "dataCompat": "0.14.2",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 2048710838,
+          "downloads": 931188590
+        },
+        "windows-x64": {
+          "environment": 2104827261,
+          "downloads": 930904807
+        },
+        "linux-x64": {
+          "environment": 2656278639,
+          "downloads": 931184254
+        }
+      }
     }
   ],
   "translations": {
