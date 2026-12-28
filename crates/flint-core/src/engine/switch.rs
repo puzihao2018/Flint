@@ -13,6 +13,12 @@
 //! current folder is parked as `data@<group>` and the target group's folder
 //! (fresh, or parked by an earlier switch) takes its place, so a rollback or
 //! a later switch back finds the old data untouched.
+//!
+//! A group may upgrade an older group's data one way (`dataUpgrades` in the
+//! recipe, e.g. a database migration). Switching into it the first time
+//! copies the data folder instead of starting empty: the original is parked
+//! for the older releases as it was, so a rollback or switching back is safe,
+//! and only changes made after the switch stay with the newer group.
 use super::*;
 use std::sync::mpsc;
 
@@ -68,6 +74,12 @@ pub struct VersionChoice {
     pub available: bool,
     /// Switching keeps the current data folder.
     pub same_data: bool,
+    /// Switching copies the current data folder for this release, which
+    /// upgrades the copy one way; the current release keeps the original.
+    pub copies_data: bool,
+    /// This release goes back to the data as it was before the current one
+    /// upgraded a copy of it; changes made since stay with the current one.
+    pub older_data: bool,
     /// Why this machine can't run the release (e.g. it needs a newer macOS);
     /// listed so the catalog looks complete, but it can't be chosen.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -125,6 +137,12 @@ impl Engine {
                 installed: installed_here,
                 available,
                 same_data: recipes::data_compat(recipe, version) == group,
+                copies_data: self.would_copy_data(id, recipe, &group, version),
+                older_data: recipes::copies_data(
+                    recipe,
+                    &recipes::data_compat(recipe, version),
+                    &group,
+                ),
                 label: label.into(),
                 unavailable: if installed_here {
                     None
@@ -344,6 +362,79 @@ impl Engine {
     /// Move the data folder between compatibility groups: park the current
     /// one as `data@<from>` and bring back `data@<to>` if an earlier switch
     /// parked it (otherwise the new version starts with an empty folder).
+    /// Refuses a switch (or, without `target`, the available update) that
+    /// copies the data for a one-way upgrade unless the caller says it told
+    /// the person (`allow`): changes made after it don't carry back.
+    pub fn confirm_data_copy(&self, id: &str, target: Option<&str>, allow: bool) -> Result<()> {
+        if allow {
+            return Ok(());
+        }
+        let c = self.view(id)?.config;
+        let Some(recipe) = recipes::find(&c.recipe) else {
+            return Ok(());
+        };
+        let version = match target {
+            Some(t) => t.split_once('+').map_or(t, |(v, _)| v).to_owned(),
+            None => {
+                let mut asked = c.clone();
+                asked.update_policy = UpdatePolicy::Notify;
+                match updates::update_for(&asked) {
+                    Some(u) => u.version,
+                    None => return Ok(()),
+                }
+            }
+        };
+        let group = recipes::data_compat(recipe, &c.version);
+        if self.would_copy_data(id, recipe, &group, &version) {
+            return Err(msg!(
+                "switch_copies_data",
+                name = &c.name,
+                version = &version,
+                current = &c.version
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether switching service `id` (data group `group`) to `version`
+    /// copies its data: the target group upgrades this one and has no
+    /// parked folder of its own yet.
+    fn would_copy_data(
+        &self,
+        id: &str,
+        recipe: &dyn recipes::Recipe,
+        group: &str,
+        version: &str,
+    ) -> bool {
+        let to = recipes::data_compat(recipe, version);
+        let dir = self.instance_dir(id);
+        recipes::copies_data(recipe, group, &to)
+            && dir.join("data").exists()
+            && !dir.join(parked(&to)).exists()
+    }
+
+    /// [`Self::swap_data`] for a group that upgrades `from`'s data one way:
+    /// park the data folder as it is and give `to` a copy of it.
+    fn copy_data(&self, id: &str, from: &str, to: &str) -> Result<()> {
+        let dir = self.instance_dir(id);
+        let data = dir.join("data");
+        let mut kept = dir.join(parked(from));
+        if kept.exists() {
+            kept = dir.join(format!("{}-{}", parked(from), now()));
+        }
+        fs::rename(&data, &kept).map_err(err)?;
+        if let Err(error) = copy_tree(&kept, &data) {
+            let _ = fs::remove_dir_all(&data);
+            fs::rename(&kept, &data).map_err(err)?;
+            return Err(msg!(
+                "switch_data_copy_failed",
+                group = to,
+                error = error.to_string()
+            ));
+        }
+        Ok(())
+    }
+
     fn swap_data(&self, id: &str, from: &str, to: &str) -> Result<()> {
         let dir = self.instance_dir(id);
         let data = dir.join("data");
@@ -421,9 +512,11 @@ impl Engine {
         let from_group = recipes::data_compat(recipe, &old.version);
         let to_group = recipes::data_compat(recipe, &new.version);
         let fresh = from_group != to_group;
+        let copied = self.would_copy_data(id, recipe, &from_group, &new.version);
         let undo = Undo {
             old: old.clone(),
             fresh,
+            copied,
             from_group: from_group.clone(),
             to_group: to_group.clone(),
             restart: was_running,
@@ -431,7 +524,13 @@ impl Engine {
 
         // Repoint, then install what the new version needs.
         let prepared = (|| {
-            if fresh {
+            if copied {
+                self.copy_data(id, &from_group, &to_group)?;
+                self.log(
+                    id,
+                    msg!("switch_data_copied", group = &to_group, from = &from_group),
+                );
+            } else if fresh {
                 self.swap_data(id, &from_group, &to_group)?;
                 self.log(id, msg!("switch_data_folder", group = &to_group));
             }
@@ -522,6 +621,10 @@ impl Engine {
         if undo.fresh {
             if let Err(error) = self.swap_data(id, &undo.to_group, &undo.from_group) {
                 problems.push(error);
+            } else if undo.copied {
+                // The copy may be half upgraded; the original is back in
+                // place, so the next try copies it again.
+                let _ = fs::remove_dir_all(self.instance_dir(id).join(parked(&undo.to_group)));
             }
         }
         let old = undo.old;
@@ -585,9 +688,39 @@ impl Engine {
 struct Undo {
     old: Config,
     fresh: bool,
+    /// The new group got a copy of the data folder (see [`Engine::copy_data`]).
+    copied: bool,
     from_group: String,
     to_group: String,
     restart: bool,
+}
+
+/// Copies a folder and everything in it (files, folders, symlinks as links).
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let (src, dst) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            copy_tree(&src, &dst)?;
+        } else if kind.is_symlink() {
+            let target = fs::read_link(&src)?;
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(&target, &dst)?;
+            #[cfg(windows)]
+            {
+                if src.is_dir() {
+                    std::os::windows::fs::symlink_dir(&target, &dst)?;
+                } else {
+                    std::os::windows::fs::symlink_file(&target, &dst)?;
+                }
+            }
+        } else {
+            fs::copy(&src, &dst)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -601,28 +734,50 @@ mod tests {
 
     /// A recipe whose releases run the lifecycle fixture: 1 and 2 share data,
     /// 3 has its own, 4 crashes at start.
-    struct Fixture;
+    struct Fixture {
+        id: &'static str,
+        catalog: &'static str,
+    }
+    const SWITCHY: Fixture = Fixture {
+        id: "switchy",
+        catalog: CATALOG,
+    };
+    /// 1 runs in the default group; 5 and 6 upgrade its data one way
+    /// (`upgradesDataFrom`, as `dataUpgrades` in a recipe puts it), and 6
+    /// crashes at start.
+    const UPGRADY: Fixture = Fixture {
+        id: "upgrady",
+        catalog: r#"{"id":"upgrady","name":"Upgrady","variants":["cpu"],
+        "releases":[{"version":"1","label":"1"},
+        {"version":"5","label":"5","dataCompat":"v5","upgradesDataFrom":["default"]},
+        {"version":"6","label":"6","dataCompat":"v5","upgradesDataFrom":["default"]}]}"#,
+    };
     const CATALOG: &str = r#"{"id":"switchy","name":"Switchy","variants":["cpu"],
         "releases":[{"version":"1","label":"1"},{"version":"2","label":"2","change":"patch"},
         {"version":"3","label":"3","dataCompat":"v3","change":"breaking","notes":"New API"},
         {"version":"4","label":"4","dataCompat":"v3","change":"patch"}]}"#;
     impl Recipe for Fixture {
         fn id(&self) -> &'static str {
-            "switchy"
+            self.id
         }
         fn variant(&self) -> Option<&'static str> {
             Some("cpu")
         }
         fn catalog(&self) -> Value {
-            serde_json::from_str(CATALOG).unwrap()
+            serde_json::from_str(self.catalog).unwrap()
         }
         fn new_instance(&self, version: &str) -> Result<Config> {
-            if !["1", "2", "3", "4"].contains(&version) {
+            let known = self.catalog()["releases"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["version"] == version);
+            if !known {
                 return Err(msg!("release_not_adapted"));
             }
             let mut c = Config::mineru();
-            c.recipe = "switchy".into();
-            c.id = "switchy".into();
+            c.recipe = self.id.into();
+            c.id = self.id.into();
             c.version = version.into();
             c.name = "Switchy".into();
             c.health_path = "/health".into();
@@ -670,7 +825,11 @@ mod tests {
             let mut cmd = Command::new(python);
             cmd.arg(fixture)
                 .args(["--port", &c.port.to_string(), "--mode"])
-                .arg(if c.version == "4" { "crash" } else { "http" })
+                .arg(if c.version == "4" || c.version == "6" {
+                    "crash"
+                } else {
+                    "http"
+                })
                 .current_dir(engine.instance_dir(&c.id));
             cmd
         }
@@ -688,7 +847,9 @@ mod tests {
                 ("environment", engine.runtime_dir(c)),
                 (
                     "models",
-                    engine.root.join(format!("models/switchy-{}", c.version)),
+                    engine
+                        .root
+                        .join(format!("models/{}-{}", self.id, c.version)),
                 ),
             ]
         }
@@ -700,8 +861,10 @@ mod tests {
         static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let mut list = recipes::TEST_RECIPES.lock().unwrap();
-        if !list.iter().any(|r| r.id() == "switchy") {
-            list.push(&Fixture);
+        for fixture in [&SWITCHY, &UPGRADY] {
+            if !list.iter().any(|r| r.id() == fixture.id) {
+                list.push(fixture);
+            }
         }
         guard
     }
@@ -742,6 +905,89 @@ mod tests {
             assert!(Instant::now() < deadline, "{:?}", engine.view(id).unwrap());
             thread::sleep(Duration::from_millis(100));
         }
+    }
+
+    #[test]
+    fn a_one_way_upgrade_works_on_a_copy_and_needs_consent() {
+        let _serial = register();
+        let root = tempfile::tempdir().unwrap();
+        let engine = Engine::new(root.path().to_path_buf(), root.path().join("no-uv")).unwrap();
+        let id = engine.add_release("upgrady", "1").unwrap();
+        engine.install(&id).unwrap();
+        assert!(engine.wait_idle(&id, Duration::from_secs(30)));
+        let dir = engine.instance_dir(&id);
+        let data = dir.join("data");
+        fs::create_dir_all(data.join("db")).unwrap();
+        fs::write(data.join("db/chats"), "before").unwrap();
+
+        // The way there copies the data; the update says so and needs consent.
+        let find = |v: &str| {
+            engine
+                .versions(&id)
+                .unwrap()
+                .into_iter()
+                .find(|c| c.version == v)
+                .unwrap()
+        };
+        assert!(find("5").copies_data && !find("5").same_data && !find("5").older_data);
+        assert!(engine.view(&id).unwrap().update.unwrap().copies_data);
+        for target in [Some("5"), Some("5+cpu"), None] {
+            assert_eq!(
+                engine
+                    .confirm_data_copy(&id, target, false)
+                    .unwrap_err()
+                    .code(),
+                "switch_copies_data"
+            );
+        }
+        engine.confirm_data_copy(&id, Some("5"), true).unwrap();
+        // Auto-patch never applies it.
+        engine
+            .set_update_policy(&id, UpdatePolicy::AutoPatch)
+            .unwrap();
+        assert!(engine.apply_auto_updates().is_empty());
+
+        // 1 -> 6 crashes: the original comes back and the copy is gone.
+        engine.start(&id).unwrap();
+        wait_status(&engine, &id, Status::Running);
+        engine.switch(&id, "6").unwrap();
+        let v = settle(&engine, &id);
+        assert_eq!(
+            v.switch.as_ref().unwrap().state,
+            SwitchState::RolledBack,
+            "{v:?}"
+        );
+        assert_eq!(fs::read_to_string(data.join("db/chats")).unwrap(), "before");
+        assert!(!dir.join("data@v5").exists() && !dir.join("data@default").exists());
+        wait_status(&engine, &id, Status::Running);
+
+        // 1 -> 5: works on a copy; the original is parked untouched.
+        engine.switch(&id, "5").unwrap();
+        let v = settle(&engine, &id);
+        let s = v.switch.unwrap();
+        assert_eq!((s.state, s.fresh_data), (SwitchState::Switched, true));
+        assert_eq!(fs::read_to_string(data.join("db/chats")).unwrap(), "before");
+        fs::write(data.join("db/chats"), "upgraded").unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join("data@default/db/chats")).unwrap(),
+            "before"
+        );
+        // The way back goes to the data as it was, without asking.
+        assert!(find("1").older_data && !find("1").copies_data);
+        engine.confirm_data_copy(&id, Some("1"), false).unwrap();
+        engine.switch(&id, "1").unwrap();
+        settle(&engine, &id);
+        assert_eq!(fs::read_to_string(data.join("db/chats")).unwrap(), "before");
+        // Going forward again finds 5's own data: no second copy, no question.
+        assert!(!find("5").copies_data);
+        engine.confirm_data_copy(&id, Some("5"), false).unwrap();
+        engine.switch(&id, "5").unwrap();
+        settle(&engine, &id);
+        assert_eq!(
+            fs::read_to_string(data.join("db/chats")).unwrap(),
+            "upgraded"
+        );
+        engine.shutdown();
     }
 
     #[test]

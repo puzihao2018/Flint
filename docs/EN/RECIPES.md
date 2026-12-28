@@ -95,6 +95,13 @@ options:
       off: {ENABLE_PERSISTENT_CONFIG: "False"}
 ```
 
+`dataUpgrades` (optional) names data groups (`dataCompat` in the catalog) whose releases upgrade older groups' data one way, such as a database migration. The first switch into such a group works on a copy of the data and keeps the original for the older releases; the person confirms it first (see [releases](RELEASES.md)). Use it, with a new `dataCompat` on the release, whenever an older release can't open the data after a newer one has run:
+
+```yaml
+dataUpgrades:
+  "0.14.2": [default]
+```
+
 ## Locks
 
 `uv run --with pyyaml python scripts/lock-recipe.py <id>` writes `<id>-<version>-<platform>.lock` for every release and every platform in `support`, using `packages`, `python`, the platform's `indexes` and `lockedAt`. For python-uv, a release in `<id>.json` may set its own `lockedAt`, so adding a newer release (locked after it was published) leaves the older releases' locks unchanged. The Linux target follows `requires.glibc` in the catalog and macOS follows `requires.macos`. Add `--check` to verify committed locks; CI runs it.

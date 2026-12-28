@@ -94,6 +94,13 @@ options:
       off: {ENABLE_PERSISTENT_CONFIG: "False"}
 ```
 
+`dataUpgrades`（可选）列出会单向升级旧组数据（例如数据库迁移）的数据组（目录中的 `dataCompat`）。首次切换到这类组时使用数据的副本，原数据保留给旧版本；切换前会先请用户确认（见[版本](RELEASES.md)）。只要新版本运行过之后旧版本就无法打开数据，就应给该版本设置新的 `dataCompat` 并使用它：
+
+```yaml
+dataUpgrades:
+  "0.14.2": [default]
+```
+
 ## 锁文件
 
 `uv run --with pyyaml python scripts/lock-recipe.py <id>` 会为每个版本和 `support` 中的每个平台生成 `<id>-<版本>-<平台>.lock`，依据 `packages`、`python`、该平台的 `indexes` 和 `lockedAt`。Linux 目标遵循目录中的 `requires.glibc`，macOS 遵循 `requires.macos`。加 `--check` 校验已提交的锁文件，CI 会执行。对 python-uv，`<id>.json` 中的版本可以设置自己的 `lockedAt`，这样在新版本发布后加入它时，旧版本的锁文件保持不变。

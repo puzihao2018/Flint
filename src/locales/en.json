@@ -405,5 +405,7 @@
   "没有找到想要的工具？": "Can’t find a tool you want?",
   "报告安装失败": "Report this failure",
   "诊断信息已复制，请粘贴到 GitHub 表单中": "Diagnostics copied: paste them into the GitHub form",
-  "切换到 {version}（需重新下载）": "Switch to {version} (downloads it again)"
+  "切换到 {version}（需重新下载）": "Switch to {version} (downloads it again)",
+  "{version} 会单向升级数据：Flint 先复制一份当前数据给它用，{current} 保留原数据。切换后所做的更改不会带回 {current}。": "{version} upgrades the data one way, so Flint gives it a copy of the current data and {current} keeps the original. Changes made after switching don't carry back to {current}.",
+  "{version} 会回到升级前的数据；在 {current} 中所做的更改留在 {current}，切换回去时还在。": "{version} goes back to the data as it was before the upgrade. Changes made in {current} stay with {current} and are there when you switch back."
 }

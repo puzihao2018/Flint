@@ -61,6 +61,10 @@ pub struct UpdateInfo {
     pub change: Change,
     /// Every release on the way, oldest first.
     pub releases: Vec<ReleaseNote>,
+    /// The newest release upgrades a copy of the data one way (`dataUpgrades`
+    /// in the recipe): the current version keeps the original, and changes
+    /// made after updating don't carry back. Never applied automatically.
+    pub copies_data: bool,
 }
 
 /// Where Flint learns about releases.
@@ -109,10 +113,16 @@ pub(crate) fn update_for(c: &Config) -> Option<UpdateInfo> {
         })
         .collect();
     let last = newer.last()?;
+    let copies_data = recipes::copies_data(
+        recipe,
+        &recipes::data_compat(recipe, &c.version),
+        &recipes::data_compat(recipe, &last.version),
+    );
     Some(UpdateInfo {
         version: last.version.clone(),
         change: newer.iter().map(|r| r.change).max()?,
         releases: newer,
+        copies_data,
     })
 }
 
@@ -176,7 +186,9 @@ impl Engine {
             .filter(|v| {
                 v.config.update_policy == UpdatePolicy::AutoPatch
                     && v.status != Status::Interrupted
-                    && v.update.as_ref().is_some_and(|u| u.change == Change::Patch)
+                    && v.update
+                        .as_ref()
+                        .is_some_and(|u| u.change == Change::Patch && !u.copies_data)
             })
             .map(|v| v.config.id)
             .collect();

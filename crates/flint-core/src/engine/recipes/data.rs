@@ -50,6 +50,14 @@ pub(crate) struct RecipeFile {
     /// environment variables (`on` / `off`), shown on the service page.
     #[serde(default)]
     options: BTreeMap<String, RecipeOption>,
+    /// Data groups (`dataCompat` in the catalog) whose releases upgrade the
+    /// data of older groups one way, e.g. a database migration: group ->
+    /// the groups it takes data from. Switching into such a group copies the
+    /// data folder, so the older releases keep theirs as it was. Flint
+    /// versions that don't know this field skip the whole recipe and keep
+    /// their built-in one, so they never offer such a release.
+    #[serde(default)]
+    data_upgrades: BTreeMap<String, Vec<String>>,
 }
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -634,6 +642,23 @@ impl DataRecipe {
                     json!({"name": name, "label": o.label, "help": o.help, "default": o.default})
                 })
                 .collect();
+        }
+        // One-way data upgrades go on each release of the group, where the
+        // engine and the app read `dataCompat` too.
+        for (group, from) in &file.data_upgrades {
+            let mut found = false;
+            for release in catalog["releases"].as_array_mut().into_iter().flatten() {
+                if release["dataCompat"].as_str().unwrap_or("default") == group {
+                    release["upgradesDataFrom"] = json!(from);
+                    found = true;
+                }
+            }
+            if !found || from.is_empty() || from.contains(group) {
+                return Err(invalid(
+                    id,
+                    format!("dataUpgrades.{group}: needs a release in that group and other groups to take data from"),
+                ));
+            }
         }
         // The catalog shows what installing will run, and which variants exist.
         if catalog["unverifiedVariants"]
