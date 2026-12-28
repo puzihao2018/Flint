@@ -169,7 +169,7 @@ service:
 - Flint downloads that Node.js from nodejs.org, checks its SHA-256 against `registry/node.json` (update it with `scripts/pin-node.py <version>`), and keeps it in `runtimes/node/<version>/`, shared by every node app.
 - Install runs `npm ci --ignore-scripts` from `registry/<id>-<version>.lock` (a package-lock.json, the same on every platform). Package install scripts never run; anything an app needs is a visible install step.
 - `script` names a bin from the installed packages' package.json and runs it with the managed Node, which is also first on `PATH`.
-- `scripts/lock-recipe.py <id>` writes the lock with `npm install --package-lock-only --before lockedAt`; run it with the recipe's Node version first on `PATH` (CI does).
+- `scripts/lock-recipe.py <id>` writes the lock with `npm install --package-lock-only --before lockedAt` (or the release's own `lockedAt` in `<id>.json`, as for python-uv); run it with the recipe's Node version first on `PATH` (CI does).
 
 ## Apps that run from their source tree (environment.source)
 

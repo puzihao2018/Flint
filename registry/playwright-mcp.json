@@ -46,11 +46,35 @@
           "downloads": 1024729715
         }
       }
+    },
+    {
+      "version": "0.0.88",
+      "label": "0.0.88",
+      "change": "patch",
+      "lockedAt": "2026-12-18T00:00:00Z",
+      "api": "MCP Streamable HTTP at /mcp",
+      "releaseUrl": "https://github.com/microsoft/playwright-mcp/releases",
+      "notes": "Built on a newer Playwright; the network request list keeps the 1000 most recent requests. Same tools and browser profile as 0.0.87.",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 19396062,
+          "downloads": 615815913
+        },
+        "linux-x64": {
+          "environment": 19396062,
+          "downloads": 751369203
+        },
+        "windows-x64": {
+          "environment": 19400682,
+          "downloads": 1024729715
+        }
+      }
     }
   ],
   "translations": {
     "zh-CN": {
-      "MCP client config": "MCP 客户端配置"
+      "MCP client config": "MCP 客户端配置",
+      "Built on a newer Playwright; the network request list keeps the 1000 most recent requests. Same tools and browser profile as 0.0.87.": "基于更新的 Playwright；网络请求列表保留最近的 1000 条请求。工具和浏览器配置文件与 0.0.87 相同。"
     }
   }
 }
