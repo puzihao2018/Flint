@@ -6,7 +6,7 @@
 For every release in registry/<id>.json and every platform it supports,
 writes registry/<id>-<version>-<platform>.lock from the recipe's
 environment.packages, its Python, its extra indexes for that platform and
-environment.lockedAt, or a python-uv release's own `lockedAt` in the catalog (packages
+environment.lockedAt, or a release's own `lockedAt` in the catalog (packages
 published later are ignored, so the result is
 reproducible). Variants with their own builds (environment.variantIndexes,
 e.g. CUDA PyTorch) also get registry/<id>-<version>-<platform>-<variant>.lock. --check compiles into memory and fails if a lock differs,
@@ -19,7 +19,8 @@ size and SHA-256 (downloaded and hashed here). A package line `-r <file>`
 reads that requirements file from the release's source archive.
 
 kind: node recipes get one registry/<id>-<version>.lock per release: the
-package-lock.json of `npm install --package-lock-only --before lockedAt`, run
+package-lock.json of `npm install --package-lock-only --before lockedAt` (the
+release's own `lockedAt` when it has one), run
 with the npm of the recipe's Node version (put that Node first on PATH).
 """
 import argparse, difflib, hashlib, json, os, pathlib, subprocess, sys, tempfile
@@ -156,8 +157,9 @@ def check_sources(recipe, catalog):
     return False
 
 
-def node_lock(recipe, version):
+def node_lock(recipe, release):
     env = recipe["environment"]
+    version = release["version"]
     dependencies = {}
     for spec in env["packages"]:
         spec = spec.replace("${version}", version)
@@ -170,7 +172,7 @@ def node_lock(recipe, version):
         npm = "npm.cmd" if os.name == "nt" else "npm"
         subprocess.run(
             [npm, "install", "--package-lock-only", "--ignore-scripts", "--no-audit",
-             "--no-fund", "--before", env["lockedAt"]],
+             "--no-fund", "--before", release.get("lockedAt", env["lockedAt"])],
             cwd=tmp, check=True, stdout=subprocess.DEVNULL,
         )
         return (pathlib.Path(tmp) / "package-lock.json").read_text()
@@ -213,7 +215,7 @@ def main():
         for release in catalog["releases"]:
             version = release["version"]
             path = REGISTRY / f"{args.id}-{version}.lock"
-            failed |= not check_or_write(path, node_lock(recipe, version), args.check)
+            failed |= not check_or_write(path, node_lock(recipe, release), args.check)
         sys.exit(1 if failed else 0)
     for release in catalog["releases"]:
         version = release["version"]

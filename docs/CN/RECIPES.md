@@ -168,7 +168,7 @@ service:
 - Flint 从 nodejs.org 下载该版本 Node.js，按 `registry/node.json` 校验 SHA-256（用 `scripts/pin-node.py <版本>` 更新），存放在 `runtimes/node/<版本>/`，所有 Node 应用共享。
 - 安装时根据 `registry/<id>-<版本>.lock`（package-lock.json，各平台相同）运行 `npm ci --ignore-scripts`。包自带的安装脚本不会运行；应用需要的准备工作都写成可见的安装步骤。
 - `script` 指已安装包 package.json 中的 bin，由 Flint 管理的 Node 运行，该 Node 也位于 `PATH` 最前面。
-- `scripts/lock-recipe.py <id>` 使用 `npm install --package-lock-only --before lockedAt` 生成锁文件；运行时请把配方指定版本的 Node 放在 `PATH` 最前面（CI 会这样做）。
+- `scripts/lock-recipe.py <id>` 使用 `npm install --package-lock-only --before lockedAt`（若 `<id>.json` 中的版本设置了自己的 `lockedAt`，则用它，与 python-uv 相同）生成锁文件；运行时请把配方指定版本的 Node 放在 `PATH` 最前面（CI 会这样做）。
 
 ## 从源码树运行的应用（environment.source）
 
