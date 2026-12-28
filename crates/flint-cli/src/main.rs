@@ -77,7 +77,8 @@ enum Command {
     },
     /// List the versions a built-in service can switch to: installed ones
     /// switch without a download; "new data folder" ones start with an empty
-    /// data folder (the current one is kept for switching back).
+    /// data folder (the current one is kept for switching back); "copies
+    /// data" ones upgrade a copy of it one way and need --allow-data-copy.
     Versions { id: String },
     /// Switch a built-in service to another version, keeping its ID, port,
     /// settings and data, e.g. `flint switch mineru 4.0.12` or
@@ -1709,11 +1710,24 @@ fn print_service(s: &Value) {
         }
     }
     if let Some(version) = s["update"]["version"].as_str() {
+        let mut flags = String::new();
+        if s["update"]["change"] == "breaking" {
+            flags.push_str(" --allow-breaking");
+        }
+        if s["update"]["copiesData"] == true {
+            flags.push_str(" --allow-data-copy");
+        }
         println!(
-            "  update:   {version} available ({}); `flint update {}`",
+            "  update:   {version} available ({}); `flint update {}{flags}`",
             text(&s["update"]["change"]),
             text(&s["config"]["id"])
         );
+        if s["update"]["copiesData"] == true {
+            println!(
+                "            upgrades a copy of the data one way; {} keeps the original",
+                text(&s["config"]["version"])
+            );
+        }
     }
     if let Some(state) = s["switch"]["state"].as_str() {
         let to = text(&s["switch"]["to"]);

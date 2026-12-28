@@ -75,7 +75,7 @@ Generated from `flint --help`; `flint <command> --help` gives the details.
 - `flint start`: Start a service and wait until it is healthy.
 - `flint stop`: Stop a service and wait until it has exited.
 - `flint install`: Run a service's install steps and wait for them to finish.
-- `flint versions`: List the versions a built-in service can switch to: installed ones switch without a download; "new data folder" ones start with an empty data folder (the current one is kept for switching back).
+- `flint versions`: List the versions a built-in service can switch to: installed ones switch without a download; "new data folder" ones start with an empty data folder (the current one is kept for switching back); "copies data" ones upgrade a copy of it one way and need --allow-data-copy.
 - `flint switch`: Switch a built-in service to another version, keeping its ID, port, settings and data, e.g. `flint switch mineru 4.0.12` or `flint switch llama-cpp 1.1.1+cpu`.
 - `flint update`: Update built-in services to their newest release (a version switch that rolls back by itself on failure).
 - `flint update-policy`: What a built-in service does about new releases: `notify` (show "Update available"), `auto-patch` (also apply patch-only updates when Flint starts) or `off`.
