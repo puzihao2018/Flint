@@ -414,8 +414,11 @@ impl Engine {
     }
 
     /// [`Self::swap_data`] for a group that upgrades `from`'s data one way:
-    /// park the data folder as it is and give `to` a copy of it.
-    fn copy_data(&self, id: &str, from: &str, to: &str) -> Result<()> {
+    /// park the data folder as it is and give `to` a copy of it. Returns
+    /// where the original was parked. On failure the original is back as
+    /// `data` (or, if even that fails, the error says where it is) and no
+    /// copy is left.
+    fn copy_data(&self, id: &str, from: &str, to: &str) -> Result<PathBuf> {
         let dir = self.instance_dir(id);
         let data = dir.join("data");
         let mut kept = dir.join(parked(from));
@@ -423,15 +426,47 @@ impl Engine {
             kept = dir.join(format!("{}-{}", parked(from), now()));
         }
         fs::rename(&data, &kept).map_err(err)?;
-        if let Err(error) = copy_tree(&kept, &data) {
+        let copied = copy_tree(&kept, &data);
+        #[cfg(test)]
+        let copied = match tests::FAIL_NEXT_COPY.swap(false, Ordering::SeqCst) {
+            true => copied.and(Err(std::io::Error::other("simulated copy failure"))),
+            false => copied,
+        };
+        if let Err(error) = copied {
             let _ = fs::remove_dir_all(&data);
-            fs::rename(&kept, &data).map_err(err)?;
+            if let Err(restore) = fs::rename(&kept, &data) {
+                return Err(msg!(
+                    "switch_data_restore_failed",
+                    path = kept.display().to_string(),
+                    error = restore.to_string()
+                ));
+            }
             return Err(msg!(
                 "switch_data_copy_failed",
                 group = to,
                 error = error.to_string()
             ));
         }
+        Ok(kept)
+    }
+
+    /// Undoes [`Self::copy_data`]: the original goes back from `kept` and the
+    /// copy, which may be half upgraded, is deleted, so the next try copies
+    /// the original again. The copy is set aside before the original moves,
+    /// so a failed step never touches the original.
+    fn uncopy_data(&self, id: &str, kept: &Path) -> Result<()> {
+        let dir = self.instance_dir(id);
+        let data = dir.join("data");
+        let discard = dir.join(format!("data-discard-{}", now()));
+        if data.exists() {
+            fs::rename(&data, &discard).map_err(err)?;
+        }
+        if let Err(error) = fs::rename(kept, &data) {
+            // Put the copy back rather than leave no data folder.
+            let _ = fs::rename(&discard, &data);
+            return Err(err(error));
+        }
+        let _ = fs::remove_dir_all(&discard);
         Ok(())
     }
 
@@ -512,26 +547,29 @@ impl Engine {
         let from_group = recipes::data_compat(recipe, &old.version);
         let to_group = recipes::data_compat(recipe, &new.version);
         let fresh = from_group != to_group;
-        let copied = self.would_copy_data(id, recipe, &from_group, &new.version);
-        let undo = Undo {
+        let copies = self.would_copy_data(id, recipe, &from_group, &new.version);
+        let mut undo = Undo {
             old: old.clone(),
-            fresh,
-            copied,
+            data: DataMove::None,
             from_group: from_group.clone(),
             to_group: to_group.clone(),
             restart: was_running,
         };
 
         // Repoint, then install what the new version needs.
+        // What happened to the data folder so far: a rollback undoes exactly
+        // that, never what was only planned.
+        let mut moved = DataMove::None;
         let prepared = (|| {
-            if copied {
-                self.copy_data(id, &from_group, &to_group)?;
+            if copies {
+                moved = DataMove::Copied(self.copy_data(id, &from_group, &to_group)?);
                 self.log(
                     id,
                     msg!("switch_data_copied", group = &to_group, from = &from_group),
                 );
             } else if fresh {
                 self.swap_data(id, &from_group, &to_group)?;
+                moved = DataMove::Swapped;
                 self.log(id, msg!("switch_data_folder", group = &to_group));
             }
             self.set_switch(id, |s| s.fresh_data = fresh);
@@ -544,6 +582,7 @@ impl Engine {
             fs::create_dir_all(self.runtime_dir(&new)).map_err(err)?;
             self.install_inner(&new, &cancel)
         })();
+        undo.data = moved;
         if let Err(reason) = prepared {
             let cancelled = cancel.load(Ordering::SeqCst);
             return self.roll_back(id, &new, undo, reason, cancelled);
@@ -618,14 +657,13 @@ impl Engine {
         self.log(id, &reason);
         let _ = fs::remove_file(self.instance_dir(id).join("active.json"));
         let mut problems = Vec::new();
-        if undo.fresh {
-            if let Err(error) = self.swap_data(id, &undo.to_group, &undo.from_group) {
-                problems.push(error);
-            } else if undo.copied {
-                // The copy may be half upgraded; the original is back in
-                // place, so the next try copies it again.
-                let _ = fs::remove_dir_all(self.instance_dir(id).join(parked(&undo.to_group)));
-            }
+        let undone = match &undo.data {
+            DataMove::None => Ok(()),
+            DataMove::Swapped => self.swap_data(id, &undo.to_group, &undo.from_group),
+            DataMove::Copied(kept) => self.uncopy_data(id, kept),
+        };
+        if let Err(error) = undone {
+            problems.push(error);
         }
         let old = undo.old;
         let recipe = recipes::find(&old.recipe).expect("built-in");
@@ -685,11 +723,19 @@ impl Engine {
 }
 
 /// What a rollback needs to restore.
+/// What a switch has done to the data folder, for its rollback.
+enum DataMove {
+    None,
+    /// Parked for another group (see [`Engine::swap_data`]).
+    Swapped,
+    /// The new group got a copy; the original is parked here
+    /// (see [`Engine::copy_data`]).
+    Copied(PathBuf),
+}
+
 struct Undo {
     old: Config,
-    fresh: bool,
-    /// The new group got a copy of the data folder (see [`Engine::copy_data`]).
-    copied: bool,
+    data: DataMove,
     from_group: String,
     to_group: String,
     restart: bool,
@@ -727,6 +773,9 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
     use crate::engine::recipes::Recipe;
+
+    /// Makes the next [`Engine::copy_data`] fail after copying (a full disk).
+    pub(crate) static FAIL_NEXT_COPY: AtomicBool = AtomicBool::new(false);
 
     /// Bumping this makes every fixture runtime look outdated.
     pub(crate) static LOCK_EPOCH: std::sync::atomic::AtomicU32 =
@@ -987,6 +1036,97 @@ mod tests {
             fs::read_to_string(data.join("db/chats")).unwrap(),
             "upgraded"
         );
+        engine.shutdown();
+    }
+
+    #[test]
+    fn a_failed_copy_leaves_the_original_where_it_was() {
+        let _serial = register();
+        let root = tempfile::tempdir().unwrap();
+        let engine = Engine::new(root.path().to_path_buf(), root.path().join("no-uv")).unwrap();
+        let id = engine.add_release("upgrady", "1").unwrap();
+        engine.install(&id).unwrap();
+        assert!(engine.wait_idle(&id, Duration::from_secs(30)));
+        let dir = engine.instance_dir(&id);
+        let data = dir.join("data");
+        fs::create_dir_all(data.join("db")).unwrap();
+        fs::write(data.join("db/chats"), "before").unwrap();
+        engine.start(&id).unwrap();
+        wait_status(&engine, &id, Status::Running);
+        let folders = || {
+            let mut names: Vec<String> = fs::read_dir(&dir)
+                .unwrap()
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.starts_with("data"))
+                .collect();
+            names.sort();
+            names
+        };
+
+        // The copy fails part way: the switch rolls back, and the original
+        // is the data folder again, untouched, with nothing else left over.
+        FAIL_NEXT_COPY.store(true, Ordering::SeqCst);
+        engine.switch(&id, "5").unwrap();
+        let v = settle(&engine, &id);
+        let s = v.switch.clone().unwrap();
+        assert_eq!(s.state, SwitchState::RolledBack, "{v:?}");
+        assert!(
+            format!("{:?}", s.error).contains("switch_data_copy_failed"),
+            "{s:?}"
+        );
+        assert_eq!(fs::read_to_string(data.join("db/chats")).unwrap(), "before");
+        assert_eq!(folders(), ["data"]);
+        wait_status(&engine, &id, Status::Running);
+        assert_eq!(engine.view(&id).unwrap().config.version, "1");
+
+        // A later try copies again and works.
+        engine.switch(&id, "5").unwrap();
+        let v = settle(&engine, &id);
+        assert_eq!(v.switch.unwrap().state, SwitchState::Switched);
+        assert_eq!(folders(), ["data", "data@default"]);
+        assert_eq!(fs::read_to_string(data.join("db/chats")).unwrap(), "before");
+        engine.shutdown();
+    }
+
+    #[test]
+    fn a_rollback_restores_the_original_even_beside_older_parked_data() {
+        let _serial = register();
+        let root = tempfile::tempdir().unwrap();
+        let engine = Engine::new(root.path().to_path_buf(), root.path().join("no-uv")).unwrap();
+        let id = engine.add_release("upgrady", "1").unwrap();
+        engine.install(&id).unwrap();
+        assert!(engine.wait_idle(&id, Duration::from_secs(30)));
+        let dir = engine.instance_dir(&id);
+        let data = dir.join("data");
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("chats"), "current").unwrap();
+        // An older folder already parked under the name the original would get.
+        fs::create_dir_all(dir.join("data@default")).unwrap();
+        fs::write(dir.join("data@default/chats"), "older").unwrap();
+        engine.start(&id).unwrap();
+        wait_status(&engine, &id, Status::Running);
+
+        // 6 crashes: the rollback must bring back the current data, not the older folder.
+        engine.switch(&id, "6").unwrap();
+        let v = settle(&engine, &id);
+        assert_eq!(
+            v.switch.as_ref().unwrap().state,
+            SwitchState::RolledBack,
+            "{v:?}"
+        );
+        assert_eq!(fs::read_to_string(data.join("chats")).unwrap(), "current");
+        assert_eq!(
+            fs::read_to_string(dir.join("data@default/chats")).unwrap(),
+            "older"
+        );
+        let left: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("data"))
+            .collect();
+        assert_eq!(left.len(), 2, "{left:?}");
         engine.shutdown();
     }
 

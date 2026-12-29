@@ -551,6 +551,10 @@
     "zh-CN": "新版本使用当前数据的副本（{group}），并会单向升级它；原数据已原样保留给旧版本（{from}）",
     "en": "The new version works on a copy of the data ({group}) and upgrades it one way; the original is kept as it was for the older versions ({from})"
   },
+  "switch_data_restore_failed": {
+    "zh-CN": "复制失败后无法把原数据放回原处：{error}。原数据完好，位于 {path}",
+    "en": "After the copy failed, the original data could not be put back: {error}. It is intact at {path}"
+  },
   "switch_data_copy_failed": {
     "zh-CN": "无法为新版本复制数据（{group}）：{error}。原数据未改动",
     "en": "Could not copy the data for the new version ({group}): {error}. The original data is unchanged"
