@@ -543,6 +543,22 @@
     "zh-CN": "正在从 {from} 切换到 {to}",
     "en": "Switching from {from} to {to}"
   },
+  "switch_copies_data": {
+    "zh-CN": "{name} {version} 会把当前数据复制一份并单向升级。{current} 保留原数据，但切换后所做的更改不会带回 {current}。确认后再试（CLI：--allow-data-copy）",
+    "en": "{name} {version} copies the current data and upgrades the copy one way. {current} keeps the original, but changes made after switching don't carry back to {current}. Confirm to go ahead (CLI: --allow-data-copy)"
+  },
+  "switch_data_copied": {
+    "zh-CN": "新版本使用当前数据的副本（{group}），并会单向升级它；原数据已原样保留给旧版本（{from}）",
+    "en": "The new version works on a copy of the data ({group}) and upgrades it one way; the original is kept as it was for the older versions ({from})"
+  },
+  "switch_data_restore_failed": {
+    "zh-CN": "复制失败后无法把原数据放回原处：{error}。原数据完好，位于 {path}",
+    "en": "After the copy failed, the original data could not be put back: {error}. It is intact at {path}"
+  },
+  "switch_data_copy_failed": {
+    "zh-CN": "无法为新版本复制数据（{group}）：{error}。原数据未改动",
+    "en": "Could not copy the data for the new version ({group}): {error}. The original data is unchanged"
+  },
   "switch_data_folder": {
     "zh-CN": "新版本使用单独的数据文件夹（{group}）；原文件夹已保留，切换回去时恢复",
     "en": "The new version uses its own data folder ({group}); the old one is kept and comes back if you switch back"

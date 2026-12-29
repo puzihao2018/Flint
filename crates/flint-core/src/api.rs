@@ -112,6 +112,10 @@ pub enum Request {
     Switch {
         id: String,
         version: String,
+        /// Required when the target upgrades a copy of the data one way
+        /// (`copiesData` in `versions`): the caller showed that first.
+        #[serde(default, rename = "allowDataCopy")]
+        allow_data_copy: bool,
     },
     /// Services with an update available under their policy.
     Updates,
@@ -121,6 +125,10 @@ pub enum Request {
         id: String,
         #[serde(default, rename = "allowBreaking")]
         allow_breaking: bool,
+        /// Required when the update upgrades a copy of the data one way
+        /// (`update.copiesData`).
+        #[serde(default, rename = "allowDataCopy")]
+        allow_data_copy: bool,
     },
     /// What a built-in service does about new releases: `notify`,
     /// `auto-patch` or `off`.
@@ -254,9 +262,23 @@ impl Engine {
             Request::Start { id } => ok(self.start(&id)?),
             Request::Stop { id } => ok(self.stop(&id)?),
             Request::Versions { id } => ok(self.versions(&id)?),
-            Request::Switch { id, version } => ok(self.switch(&id, &version)?),
+            Request::Switch {
+                id,
+                version,
+                allow_data_copy,
+            } => {
+                self.confirm_data_copy(&id, Some(&version), allow_data_copy)?;
+                ok(self.switch(&id, &version)?)
+            }
             Request::Updates => ok(self.updates()),
-            Request::Update { id, allow_breaking } => ok(self.apply_update(&id, allow_breaking)?),
+            Request::Update {
+                id,
+                allow_breaking,
+                allow_data_copy,
+            } => {
+                self.confirm_data_copy(&id, None, allow_data_copy)?;
+                ok(self.apply_update(&id, allow_breaking)?)
+            }
             Request::SetUpdatePolicy { id, policy } => ok(self.set_update_policy(&id, policy)?),
             Request::Connect { id, uses, to } => {
                 ok(self.connect(&id, uses.as_deref(), to.as_deref())?)

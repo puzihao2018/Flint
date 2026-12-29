@@ -246,6 +246,23 @@ pub(crate) fn release_requires(
     None
 }
 
+/// Whether switching from data group `from` to `to` copies the data folder:
+/// `to` upgrades `from`'s data one way (`dataUpgrades` in the recipe), so the
+/// older releases keep the original.
+pub(crate) fn copies_data(recipe: &dyn Recipe, from: &str, to: &str) -> bool {
+    from != to
+        && recipe.catalog()["releases"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|r| r["dataCompat"].as_str().unwrap_or("default") == to)
+            .any(|r| {
+                r["upgradesDataFrom"]
+                    .as_array()
+                    .is_some_and(|f| f.iter().any(|g| g == from))
+            })
+}
+
 /// The data-compatibility group of a release (`dataCompat` in the catalog).
 /// Releases in the same group read each other's data folder; a release
 /// without one shares the package's default group.

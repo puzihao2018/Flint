@@ -43,6 +43,12 @@ options:
     env:
       on: {ENABLE_PERSISTENT_CONFIG: "True"}
       off: {ENABLE_PERSISTENT_CONFIG: "False"}
+# 0.14.2 changed the database schema, and 0.14.0 can't open it afterwards:
+# the first switch to 0.14.3 works on a copy of the data (0.14.0 keeps the
+# original). Flint 0.1.19 and older don't know this field and keep their
+# built-in Open WebUI 0.14.0.
+dataUpgrades:
+  "0.14.2": [default]
 variants: [cpu]
 parameters:
   port:

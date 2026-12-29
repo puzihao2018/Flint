@@ -1076,3 +1076,26 @@ fn variants_with_their_own_builds_have_their_own_indexes() {
         assert!(error.contains(why), "{error}");
     }
 }
+
+#[test]
+fn data_upgrades_mark_the_group_and_must_name_one() {
+    let catalog = r#"{"id":"fixture","name":"Fixture","description":"A test service.",
+"upstream":"https://example.com","protocol":"http-api","categories":["developer"],
+"support":{"linux-x64":"ci","windows-x64":"ci","macos-arm64":"ci"},
+"releases":[{"version":"1.0","label":"1.0"},{"version":"2.0","label":"2.0","dataCompat":"2"}]}"#;
+    let with = |rule: &str| recipe_yaml("3.12").replace("variants:", &format!("{rule}\nvariants:"));
+    let r = DataRecipe::parse(&with("dataUpgrades: {\"2\": [default]}"), catalog, &[]).unwrap();
+    let releases = r.catalog()["releases"].clone();
+    assert!(releases[0]["upgradesDataFrom"].is_null());
+    assert_eq!(releases[1]["upgradesDataFrom"], json!(["default"]));
+    assert!(super::super::copies_data(&r, "default", "2"));
+    assert!(!super::super::copies_data(&r, "2", "default"));
+    for bad in [
+        "dataUpgrades: {\"9\": [default]}",
+        "dataUpgrades: {\"2\": []}",
+        "dataUpgrades: {\"2\": [\"2\"]}",
+    ] {
+        let error = DataRecipe::parse(&with(bad), catalog, &[]).err().unwrap();
+        assert!(error.contains("dataUpgrades"), "{bad}: {error}");
+    }
+}

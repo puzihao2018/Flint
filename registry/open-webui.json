@@ -61,6 +61,29 @@
           "downloads": 931184254
         }
       }
+    },
+    {
+      "label": "0.14.3",
+      "version": "0.14.3",
+      "change": "minor",
+      "lockedAt": "2026-12-19T00:00:00Z",
+      "notes": "Security fixes, faster chats, notes and knowledge searches, and saved artifacts, shared canvases and linked notes. It upgrades its database, so the first switch from 0.14.0 works on a copy of your chats and documents; 0.14.0 keeps the original, and changes made in 0.14.3 don't carry back.",
+      "releaseUrl": "https://github.com/open-webui/open-webui/releases/tag/v0.14.3",
+      "dataCompat": "0.14.2",
+      "sizes": {
+        "macos-arm64": {
+          "environment": 2048710838,
+          "downloads": 931188590
+        },
+        "windows-x64": {
+          "environment": 2104827261,
+          "downloads": 930904807
+        },
+        "linux-x64": {
+          "environment": 2656278639,
+          "downloads": 931184254
+        }
+      }
     }
   ],
   "translations": {
@@ -70,7 +93,8 @@
       "Chat with the models of a connected llama.cpp server or another OpenAI-compatible API. One user and no sign-in: anyone using this computer account can open it (it listens on this computer only). Its admin settings are set by Flint at every start unless you choose to keep them; chats and documents are always kept.": "使用已连接的 llama.cpp server 或其他兼容 OpenAI 的 API 中的模型聊天。单用户，无需登录：使用这台电脑当前账户的任何人都能打开它（只在本机监听）。除非选择保留，管理设置会在每次启动时由 Flint 设定；聊天记录和文档始终保留。",
       "Open in your browser": "在浏览器中打开",
       "Keep changes made in Open WebUI's admin settings": "保留在 Open WebUI 管理设置中所做的更改",
-      "When this is on, a changed llama.cpp server address must be updated in Open WebUI's settings by hand.": "开启后，如果 llama.cpp server 的地址变了，需要在 Open WebUI 的设置中手动更新。"
+      "When this is on, a changed llama.cpp server address must be updated in Open WebUI's settings by hand.": "开启后，如果 llama.cpp server 的地址变了，需要在 Open WebUI 的设置中手动更新。",
+      "Security fixes, faster chats, notes and knowledge searches, and saved artifacts, shared canvases and linked notes. It upgrades its database, so the first switch from 0.14.0 works on a copy of your chats and documents; 0.14.0 keeps the original, and changes made in 0.14.3 don't carry back.": "安全修复；聊天、笔记和知识库搜索更快；新增已保存的 artifact、共享画布和笔记互链。它会升级自己的数据库，因此从 0.14.0 首次切换时会使用聊天记录和文档的副本；0.14.0 保留原数据，在 0.14.3 中所做的更改不会带回。"
     }
   }
 }

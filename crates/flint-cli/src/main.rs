@@ -77,30 +77,41 @@ enum Command {
     },
     /// List the versions a built-in service can switch to: installed ones
     /// switch without a download; "new data folder" ones start with an empty
-    /// data folder (the current one is kept for switching back).
+    /// data folder (the current one is kept for switching back); "copies
+    /// data" ones upgrade a copy of it one way and need --allow-data-copy.
     Versions { id: String },
     /// Switch a built-in service to another version, keeping its ID, port,
     /// settings and data, e.g. `flint switch mineru 4.0.12` or
     /// `flint switch llama-cpp 1.1.1+cpu`. Waits for the new version's
     /// health check; if it fails, Flint switches back by itself and this
-    /// exits with code 1 and the reason.
+    /// exits with code 1 and the reason. A version that upgrades a copy of
+    /// the data one way ("copies data" in `flint versions`) needs
+    /// --allow-data-copy.
     Switch {
         id: String,
         /// `<version>` or `<version>+<variant>`; see `flint versions <id>`.
         version: String,
+        /// Accept that the new version works on an upgraded copy of the data:
+        /// the current version keeps the original, and changes made after
+        /// switching don't carry back to it.
+        #[arg(long)]
+        allow_data_copy: bool,
         #[command(flatten)]
         wait: Wait,
     },
     /// Update built-in services to their newest release (a version switch
     /// that rolls back by itself on failure). With --check, only list
     /// available updates. Without an id, every service whose policy is not
-    /// `off`. Updates that change the API need --allow-breaking.
+    /// `off`. Updates that change the API need --allow-breaking; updates
+    /// that upgrade a copy of the data one way need --allow-data-copy.
     Update {
         id: Option<String>,
         #[arg(long)]
         check: bool,
         #[arg(long)]
         allow_breaking: bool,
+        #[arg(long)]
+        allow_data_copy: bool,
         #[command(flatten)]
         wait: Wait,
     },
@@ -508,6 +519,7 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             id,
             check,
             allow_breaking,
+            allow_data_copy,
             wait,
         } => {
             let mut list: Vec<Value> = call(&mut client, "updates", Value::Null)?
@@ -538,7 +550,11 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             let single = ids.len() == 1;
             let mut results = Vec::new();
             for sid in ids {
-                let params = json!({ "id": sid, "allowBreaking": allow_breaking });
+                let params = json!({
+                    "id": sid,
+                    "allowBreaking": allow_breaking,
+                    "allowDataCopy": allow_data_copy,
+                });
                 match follow_switch(root, &mut client, &sid, "update", params, &wait) {
                     Ok(view) => results.push(json!({
                         "id": sid,
@@ -547,12 +563,16 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
                         "service": view,
                     })),
                     Err(Failure::Remote(e)) if single => return Err(Failure::Remote(e)),
-                    Err(Failure::Remote(e)) if e.code == "update_breaking" => results.push(json!({
-                        "id": sid,
-                        "result": "skipped",
-                        "version": e.params["version"],
-                        "error": { "code": e.code, "message": e.message },
-                    })),
+                    Err(Failure::Remote(e))
+                        if e.code == "update_breaking" || e.code == "switch_copies_data" =>
+                    {
+                        results.push(json!({
+                            "id": sid,
+                            "result": "skipped",
+                            "version": e.params["version"],
+                            "error": { "code": e.code, "message": e.message },
+                        }))
+                    }
                     Err(Failure::Remote(e)) => results.push(json!({
                         "id": sid,
                         "result": "rolled_back",
@@ -564,12 +584,17 @@ fn run(root: &std::path::Path, command: Command, json: bool) -> Outcome {
             }
             Ok(json!(results))
         }
-        Command::Switch { id, version, wait } => follow_switch(
+        Command::Switch {
+            id,
+            version,
+            allow_data_copy,
+            wait,
+        } => follow_switch(
             root,
             &mut client,
             &id,
             "switch",
-            json!({ "id": id, "version": version }),
+            json!({ "id": id, "version": version, "allowDataCopy": allow_data_copy }),
             &wait,
         ),
         Command::Acknowledge { id } => {
@@ -1605,7 +1630,11 @@ fn print_versions(versions: &Value) {
                 .into(),
             );
         }
-        if v["sameData"] != true {
+        if v["copiesData"] == true {
+            notes.push("copies data (one-way upgrade, needs --allow-data-copy)".into());
+        } else if v["olderData"] == true {
+            notes.push("data as before the last upgrade".into());
+        } else if v["sameData"] != true {
             notes.push("new data folder".into());
         }
         if v["available"] != true {
@@ -1681,11 +1710,24 @@ fn print_service(s: &Value) {
         }
     }
     if let Some(version) = s["update"]["version"].as_str() {
+        let mut flags = String::new();
+        if s["update"]["change"] == "breaking" {
+            flags.push_str(" --allow-breaking");
+        }
+        if s["update"]["copiesData"] == true {
+            flags.push_str(" --allow-data-copy");
+        }
         println!(
-            "  update:   {version} available ({}); `flint update {}`",
+            "  update:   {version} available ({}); `flint update {}{flags}`",
             text(&s["update"]["change"]),
             text(&s["config"]["id"])
         );
+        if s["update"]["copiesData"] == true {
+            println!(
+                "            upgrades a copy of the data one way; {} keeps the original",
+                text(&s["config"]["version"])
+            );
+        }
     }
     if let Some(state) = s["switch"]["state"].as_str() {
         let to = text(&s["switch"]["to"]);

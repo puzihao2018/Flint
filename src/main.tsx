@@ -117,6 +117,8 @@ type UpdateInfo = {
   version: string;
   change: Change;
   releases: { version: string; change: Change; notes: string; api?: string }[];
+  /** The update upgrades a copy of the data one way; the current version keeps the original. */
+  copiesData?: boolean;
 };
 /** The latest version switch of a service. */
 type SwitchInfo = {
@@ -162,6 +164,10 @@ type VersionChoice = {
   installed: boolean;
   available: boolean;
   sameData: boolean;
+  /** Switching copies the data, and this version upgrades the copy one way. */
+  copiesData?: boolean;
+  /** Goes back to the data as it was before the current version upgraded a copy. */
+  olderData?: boolean;
   /** Why this machine can't run it; shown greyed out, not selectable. */
   unavailable?: EngineMessage;
   /** Measured disk use of this build here. */
@@ -1114,6 +1120,8 @@ function App() {
       await core("switch", {
         id: s.config.id,
         version: `${v.version}+${v.variant}`,
+        // The dialog showed what copying the data means.
+        allowDataCopy: Boolean(v.copiesData),
       });
     } catch (e) {
       setError(shown(e));
@@ -1128,6 +1136,7 @@ function App() {
       await core("update", {
         id: s.config.id,
         allowBreaking: s.update?.change === "breaking",
+        allowDataCopy: Boolean(s.update?.copiesData),
       });
     } catch (e) {
       setError(shown(e));
@@ -3474,6 +3483,17 @@ function App() {
                 })}
               </h2>
             </header>
+            {current.update.copiesData && (
+              <p className="removal-error" role="alert">
+                {t(
+                  "{version} 会单向升级数据：Flint 先复制一份当前数据给它用，{current} 保留原数据。切换后所做的更改不会带回 {current}。",
+                  {
+                    version: current.update.version,
+                    current: current.config.version,
+                  },
+                )}
+              </p>
+            )}
             {current.update.change === "breaking" && (
               <p className="removal-error" role="alert">
                 {t(
@@ -3687,13 +3707,35 @@ function App() {
                   ? t("此版本已安装，无需下载。")
                   : t("此版本尚未安装，切换时会先下载并安装。")}
               </li>
-              <li>
-                {switchTarget.sameData
-                  ? t("继续使用当前的数据。")
-                  : t(
-                      "此版本使用单独的数据文件夹。当前数据会保留，切换回来时恢复。",
-                    )}
-              </li>
+              {switchTarget.copiesData ? (
+                <li className="warning">
+                  {t(
+                    "{version} 会单向升级数据：Flint 先复制一份当前数据给它用，{current} 保留原数据。切换后所做的更改不会带回 {current}。",
+                    {
+                      version: switchTarget.version,
+                      current: current.config.version,
+                    },
+                  )}
+                </li>
+              ) : switchTarget.olderData ? (
+                <li className="warning">
+                  {t(
+                    "{version} 会回到升级前的数据；在 {current} 中所做的更改留在 {current}，切换回去时还在。",
+                    {
+                      version: switchTarget.version,
+                      current: current.config.version,
+                    },
+                  )}
+                </li>
+              ) : (
+                <li>
+                  {switchTarget.sameData
+                    ? t("继续使用当前的数据。")
+                    : t(
+                        "此版本使用单独的数据文件夹。当前数据会保留，切换回来时恢复。",
+                      )}
+                </li>
+              )}
               {(() => {
                 const releases = packageOf(current.config)?.releases ?? [];
                 const from = releases.find(
